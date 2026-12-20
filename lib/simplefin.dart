@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -15,10 +16,30 @@ class BridgeImport {
   final String? warning;
 }
 
+const _timedOut =
+    'SimpleFin took too long to respond. Try again in a few minutes.';
+const _unreachable =
+    'Couldn’t reach SimpleFin. Check your connection and try again.';
+
 class SimpleFin {
-  SimpleFin(this.client);
+  SimpleFin(
+    this.client, {
+    this.claimTimeout = const Duration(seconds: 25),
+    this.fetchTimeout = const Duration(seconds: 90),
+    this.retryDelay = const Duration(seconds: 2),
+  });
 
   final http.Client client;
+
+  /// Deadline for the one-time setup-token claim.
+  final Duration claimTimeout;
+
+  /// Overall deadline for an account fetch, including any retry. Bridge
+  /// gathers data from institutions during the request, so it can be slow.
+  final Duration fetchTimeout;
+
+  /// Pause before the single retry of a read-only fetch.
+  final Duration retryDelay;
   static const _hosts = {'bridge.simplefin.org', 'beta-bridge.simplefin.org'};
 
   Uri _bridgeUrl(String raw) {
@@ -51,7 +72,11 @@ class SimpleFin {
         url.pathSegments[2].isEmpty) {
       throw const BridgeException('Paste a valid SimpleFin setup token.');
     }
-    final response = await _send(http.Request('POST', url));
+    // Never retried: a claim can succeed even when the reply is lost.
+    final response = await _send(
+      (abort) => http.AbortableRequest('POST', url, abortTrigger: abort),
+      claimTimeout,
+    );
     if (response.statusCode == 403 || response.statusCode == 404) {
       throw const BridgeException(
         'This setup token could not be claimed. Revoke it in SimpleFin if it may have been used by someone else, then generate a new token.',
@@ -78,10 +103,14 @@ class SimpleFin {
         'pending': '1',
       },
     );
-    final request = http.Request('GET', endpoint)
-      ..headers['Authorization'] =
-          'Basic ${base64.encode(utf8.encode(credentials))}';
-    final response = await _send(request);
+    final authorization = 'Basic ${base64.encode(utf8.encode(credentials))}';
+    final response = await _send(
+      (abort) =>
+          http.AbortableRequest('GET', endpoint, abortTrigger: abort)
+            ..headers['Authorization'] = authorization,
+      fetchTimeout,
+      retryTransport: true,
+    );
     _checkStatus(response);
     try {
       final payload =
@@ -109,17 +138,48 @@ class SimpleFin {
     return fields.map(Uri.decodeComponent).join(':');
   }
 
-  Future<http.Response> _send(http.Request request) async {
-    request.followRedirects = false;
-    try {
-      return await client
-          .send(request)
-          .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 25));
-    } on Exception {
-      throw const BridgeException(
-        'Couldn’t reach SimpleFin. Check your connection and try again.',
-      );
+  /// Sends a request built by [build] within [deadline].
+  ///
+  /// A timeout aborts the request and is never retried. With
+  /// [retryTransport], one connection-level failure (no HTTP status) is
+  /// retried if time remains, only when no response headers arrived. HTTP
+  /// statuses, including 429, and broken response bodies are never retried.
+  Future<http.Response> _send(
+    http.BaseRequest Function(Future<void> abort) build,
+    Duration deadline, {
+    bool retryTransport = false,
+  }) async {
+    final clock = Stopwatch()..start();
+    for (var attempt = 0; ; attempt++) {
+      final abort = Completer<void>();
+      final request = build(abort.future)..followRedirects = false;
+      // Once headers arrive Bridge has answered (maybe with 429); a broken
+      // body after that is not a connection failure and is not retried.
+      var answered = false;
+      try {
+        return await client
+            .send(request)
+            .then((response) {
+              answered = true;
+              return http.Response.fromStream(response);
+            })
+            .timeout(deadline - clock.elapsed);
+      } on TimeoutException {
+        abort.complete();
+        throw const BridgeException(_timedOut);
+      } on http.ClientException {
+        // IOClient wraps socket and HTTP-protocol failures in ClientException.
+        final remaining = deadline - clock.elapsed - retryDelay;
+        if (!retryTransport ||
+            answered ||
+            attempt > 0 ||
+            remaining < deadline ~/ 4) {
+          throw const BridgeException(_unreachable);
+        }
+        await Future<void>.delayed(retryDelay);
+      } on Exception {
+        throw const BridgeException(_unreachable);
+      }
     }
   }
 
