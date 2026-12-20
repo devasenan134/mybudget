@@ -12,6 +12,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'accounts_page.dart';
+import 'app_updates.dart';
 import 'app_updates_page.dart';
 import 'bank_data.dart';
 import 'bank_store.dart';
@@ -146,14 +147,22 @@ Future<void> main() async {
     }
     await preferences.setString('reportingTimeZone', zone);
   }
+  final client = http.Client();
+  // Releases are public now; drop any token an earlier build saved.
+  unawaited(
+    const FlutterSecureStorage()
+        .delete(key: legacyUpdateTokenKey)
+        .catchError((Object _) {}),
+  );
   runApp(
     MyBudget(
       preferences: preferences,
       bankStore: BankStore(
         preferences,
-        SimpleFin(http.Client()),
+        SimpleFin(client),
         const FlutterSecureStorage(),
       ),
+      updates: UpdateChecker(UpdateClient(client), preferences),
       reportingZone: tz.getLocation(zone),
     ),
   );
@@ -165,9 +174,11 @@ class MyBudget extends StatelessWidget {
     required this.preferences,
     this.bankStore,
     this.reportingZone,
+    this.updates,
   });
   final BankStore? bankStore;
   final tz.Location? reportingZone;
+  final UpdateChecker? updates;
   final SharedPreferences preferences;
 
   @override
@@ -184,6 +195,7 @@ class MyBudget extends StatelessWidget {
         preferences: preferences,
         bankStore: bankStore,
         reportingZone: reportingZone,
+        updates: updates,
       ),
     );
   }
@@ -195,9 +207,11 @@ class Wallet extends StatefulWidget {
     required this.preferences,
     this.bankStore,
     this.reportingZone,
+    this.updates,
   });
   final BankStore? bankStore;
   final tz.Location? reportingZone;
+  final UpdateChecker? updates;
   final SharedPreferences preferences;
 
   @override
@@ -238,6 +252,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(loadBank());
+    WidgetsBinding.instance.addPostFrameCallback((_) => checkForUpdate());
   }
 
   @override
@@ -250,6 +265,17 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(syncBank(automatic: true));
+    }
+  }
+
+  Future<void> checkForUpdate() async {
+    final updates = widget.updates;
+    if (updates == null || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    final update = await updates.checkOnStart(DateTime.now());
+    if (update != null && mounted) {
+      await showUpdatePrompt(context, update, updates);
     }
   }
 
@@ -1067,8 +1093,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       onDisconnect: disconnectBank,
       onToggleSample: () => setState(() => setWorkspace(!sampleMode)),
     ),
-    if (widget.bankStore case final store?
-        when defaultTargetPlatform == TargetPlatform.android)
+    if (widget.bankStore != null &&
+        defaultTargetPlatform == TargetPlatform.android)
       Padding(
         padding: const EdgeInsets.only(top: 8),
         child: OutlinedButton.icon(
@@ -1076,7 +1102,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           label: const Text('App updates'),
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (_) => AppUpdatesPage(storage: store.secureStorage),
+              builder: (_) => AppUpdatesPage(client: widget.updates?.client),
             ),
           ),
         ),

@@ -1,6 +1,6 @@
 # Android releases
 
-MyBudget publishes installable Android builds in the private [GitHub repository](https://github.com/devasenan134/mybudget/releases). The phone build targets ARM64.
+MyBudget publishes installable Android builds in its public [GitHub repository](https://github.com/devasenan134/mybudget/releases). The phone build targets ARM64.
 
 ## Version and naming
 
@@ -25,8 +25,19 @@ Builds up to 0.3.0 used the ABI split, which added 2000 to the Flutter build num
    The script requires a clean working tree, an unused tag and a build number above the latest release. It runs analysis and tests, builds the ARM64 APK and checks its package, version, ABI and signing certificate. It writes the APK and checksum to `build/release/vX.Y.Z/`. With `--publish`, it tags the commit, creates the GitHub release and confirms the published digest matches.
 3. Before publishing, install the APK over the previous build on Android and confirm it opens with its existing data.
 
-The existing phone builds use the release variant signed with the development machine’s local debug signing identity. Build on the same machine or use the same key from protected storage so installed copies can upgrade. Keep the signing key, credentials, personal access tokens and APK build output outside Git history.
+## Signing
+
+Android installs an update only when it is signed by the installed app's key or a key that rotation links to it.
+
+- Releases from 0.3.2 are signed with the MyBudget release key, together with a rotation record from the original development key. Android 9 and later check the release key. Older versions still check the original key.
+- The release key, a copy of the original key and the rotation record live in `~/keys`. `~/.gradle/gradle.properties` points to them with `MYBUDGET_KEYSTORE`, `MYBUDGET_KEYSTORE_PASSWORD`, `MYBUDGET_KEY_ALIAS`, `MYBUDGET_LEGACY_KEYSTORE` and `MYBUDGET_LINEAGE`.
+- Back up `~/keys` and the password to protected storage. If they are lost, installed copies can't be updated and every phone has to reinstall, which removes its on-device data.
+- Keep keys, passwords and APK build output out of Git.
 
 ## Update from the app
 
-Open **Accounts → App updates**. You can open the private Releases page with your signed-in GitHub browser session. For an in-app check and download, create a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new) scoped to **only** `mybudget` with **Contents: Read-only**, then enter it in App updates. The token is stored on your device. After downloading an update, confirm installation in Android.
+MyBudget checks the latest release when it opens, at most every 6 hours. When a newer build is available, it shows the release notes with **Update** and **Later**. **Later** hides the prompt until a newer build appears. **Update** downloads the APK, checks its size, checksum, package, build number and signer, and opens Android's installer. The first time, Android asks you to allow installs from MyBudget.
+
+You can also check from **Accounts → App updates**, or open **Releases** in the browser to download the APK yourself.
+
+Copies before 0.3.2 can't update without a GitHub token, so install 0.3.2 once from the Releases page.

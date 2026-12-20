@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The only repository MyBudget checks for Android builds.
 const updateRepository = 'devasenan134/mybudget';
@@ -14,8 +15,9 @@ final latestReleaseUri = Uri.https(
 );
 final releasesPageUri = Uri.https('github.com', '/$updateRepository/releases');
 
-/// Secure-storage key for the optional GitHub access token.
-const updateTokenKey = 'github.updates.token';
+/// Secure-storage key of the access token older builds could save. It is
+/// deleted on start; releases are public and need no credentials.
+const legacyUpdateTokenKey = 'github.updates.token';
 
 /// Hosts GitHub hands release downloads to. Anything else is refused.
 const downloadHosts = {
@@ -34,7 +36,8 @@ final _assetName = RegExp(
   r'^MyBudget-android-arm64-build-([1-9][0-9]{0,9})\.apk$',
 );
 final _assetDigest = RegExp(r'^sha256:([0-9a-f]{64})$');
-final _fineGrainedToken = RegExp(r'^github_pat_[A-Za-z0-9_]{22,255}$');
+final _releaseTag = RegExp(r'^v([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})$');
+const _maxNotesLength = 2000;
 
 /// A failure with a message that is safe to show and never contains secrets.
 class UpdateException implements Exception {
@@ -52,8 +55,6 @@ const _badFormat = UpdateException(
   'GitHub returned release details MyBudget can’t read.',
 );
 
-bool isFineGrainedToken(String token) => _fineGrainedToken.hasMatch(token);
-
 /// The Android build attached to the latest published MyBudget release.
 class ReleaseAsset {
   const ReleaseAsset({
@@ -61,11 +62,23 @@ class ReleaseAsset {
     required this.buildCode,
     required this.size,
     this.sha256,
+    this.versionName,
+    this.notes = '',
   });
 
   final int id;
   final int buildCode;
   final int size;
+
+  /// Release name from the vX.Y.Z tag, when the tag follows that form.
+  final String? versionName;
+
+  /// Release notes, shortened for display.
+  final String notes;
+
+  String get label => versionName == null
+      ? 'build $buildCode'
+      : '$versionName (build $buildCode)';
 
   /// Lower-case hex digest, when GitHub reports one.
   final String? sha256;
@@ -121,7 +134,19 @@ ReleaseAsset parseLatestRelease(Object? json) {
     if (match == null) throw _badFormat;
     sha256 = match[1];
   }
-  return ReleaseAsset(id: id, buildCode: buildCode, size: size, sha256: sha256);
+  final tag = json['tag_name'];
+  final body = json['body'];
+  final notes = body is String ? body.trim() : '';
+  return ReleaseAsset(
+    id: id,
+    buildCode: buildCode,
+    size: size,
+    sha256: sha256,
+    versionName: tag is String ? (_releaseTag.firstMatch(tag)?[1]) : null,
+    notes: notes.length > _maxNotesLength
+        ? '${notes.substring(0, _maxNotesLength)}…'
+        : notes,
+  );
 }
 
 /// Accepts a redirect only to a GitHub download host over plain HTTPS.
@@ -147,16 +172,15 @@ class UpdateClient {
 
   final http.Client _http;
 
-  Map<String, String> _headers(String token, String accept) => {
-    'Accept': accept,
-    'Authorization': 'Bearer $token',
+  static const _apiHeaders = {
+    'Accept': 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
   };
 
-  Future<ReleaseAsset> latest(String token) async {
+  Future<ReleaseAsset> latest() async {
     final request = http.Request('GET', latestReleaseUri)
       ..followRedirects = false
-      ..headers.addAll(_headers(token, 'application/vnd.github+json'));
+      ..headers.addAll(_apiHeaders);
     final http.StreamedResponse response;
     final List<int> body;
     try {
@@ -182,10 +206,8 @@ class UpdateClient {
 
   /// Streams [asset] into [target], following only safe redirects.
   ///
-  /// The token goes to api.github.com only; redirected requests carry no
-  /// credentials. A partial or oversized file is deleted.
+  /// No request carries credentials. A partial or oversized file is deleted.
   Future<void> download(
-    String token,
     ReleaseAsset asset,
     File target, {
     void Function(int received)? onProgress,
@@ -194,12 +216,11 @@ class UpdateClient {
       'api.github.com',
       '/repos/$updateRepository/releases/assets/${asset.id}',
     );
-    var headers = _headers(token, 'application/octet-stream');
     try {
       for (var hop = 0; ; hop++) {
         final request = http.Request('GET', uri)
           ..followRedirects = false
-          ..headers.addAll(headers);
+          ..headers['Accept'] = 'application/octet-stream';
         final response = await _http.send(request).timeout(_requestTimeout);
         if (response.isRedirect || _isRedirect(response.statusCode)) {
           unawaited(response.stream.drain<void>().catchError((_) {}));
@@ -210,7 +231,6 @@ class UpdateClient {
             );
           }
           uri = next;
-          headers = const {'Accept': 'application/octet-stream'};
           continue;
         }
         if (response.statusCode != 200) {
@@ -250,17 +270,7 @@ UpdateException _statusFailure(http.BaseResponse response) {
     );
   }
   return switch (status) {
-    401 => const UpdateException(
-      'GitHub didn’t accept the access token. Replace or remove it.',
-    ),
-    403 => const UpdateException(
-      'The access token can’t read MyBudget releases. It needs read-only '
-      'Contents access to the MyBudget repository.',
-    ),
-    404 => const UpdateException(
-      'No published release was found, or the token can’t see the MyBudget '
-      'repository.',
-    ),
+    404 => const UpdateException('No published MyBudget release was found.'),
     _ when _isRedirect(status) => const UpdateException(
       'GitHub answered with an unexpected redirect.',
     ),
@@ -365,4 +375,51 @@ class AppUpdatePlatform {
       });
     }
   }
+}
+
+/// Checks for a newer build when the app starts, at most every few hours.
+class UpdateChecker {
+  UpdateChecker(
+    this.client,
+    this.preferences, {
+    this.platform = const AppUpdatePlatform(),
+  });
+
+  final UpdateClient client;
+  final SharedPreferences preferences;
+  final AppUpdatePlatform platform;
+
+  static const _lastCheckKey = 'updates.lastCheck';
+  static const _dismissedKey = 'updates.dismissedBuild';
+  static const checkEvery = Duration(hours: 6);
+
+  /// A newer build the person hasn't dismissed, or null. Never throws.
+  Future<ReleaseAsset?> checkOnStart(DateTime now) async {
+    final last = preferences.getInt(_lastCheckKey);
+    if (last != null &&
+        now.difference(DateTime.fromMillisecondsSinceEpoch(last)) <
+            checkEvery) {
+      return null;
+    }
+    try {
+      final installed = await platform.installedBuild();
+      final latest = await client.latest();
+      await preferences.setInt(_lastCheckKey, now.millisecondsSinceEpoch);
+      final dismissed = preferences.getInt(_dismissedKey);
+      return latest.buildCode > installed.buildCode &&
+              latest.buildCode != dismissed
+          ? latest
+          : null;
+    } on UpdateException {
+      return null;
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
+  /// Stops the start-up prompt for [asset]; a later build prompts again.
+  Future<void> dismiss(ReleaseAsset asset) =>
+      preferences.setInt(_dismissedKey, asset.buildCode);
 }

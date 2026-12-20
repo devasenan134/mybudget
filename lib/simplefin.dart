@@ -91,15 +91,17 @@ class SimpleFin {
   Future<BridgeImport> fetch(Uri access, DateTime now) async {
     final uri = _bridgeUrl(access.toString());
     final credentials = _credentials(uri);
-    final start = now.subtract(const Duration(days: 89));
+    final end = now.millisecondsSinceEpoch ~/ 1000 + 1;
+    // SimpleFin flags any wider range with a gen.api notice.
+    final start = end - _fetchWindow.inSeconds;
     final path = uri.path.endsWith('/') ? uri.path : '${uri.path}/';
     final endpoint = uri.replace(
       userInfo: '',
       path: '${path}accounts',
       queryParameters: {
         'version': '2',
-        'start-date': '${start.millisecondsSinceEpoch ~/ 1000}',
-        'end-date': '${now.millisecondsSinceEpoch ~/ 1000 + 1}',
+        'start-date': '$start',
+        'end-date': '$end',
         'pending': '1',
       },
     );
@@ -206,6 +208,10 @@ class SimpleFin {
     }
   }
 }
+
+/// Longest history SimpleFin recommends per request. Older imported entries
+/// are kept when refreshes merge.
+const _fetchWindow = Duration(days: 45);
 
 const _fallbackIssue =
     'SimpleFin reported incomplete data. Check your connections in SimpleFin Bridge.';

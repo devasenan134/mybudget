@@ -13,7 +13,6 @@ import 'package:mybudget/main.dart';
 import 'package:mybudget/simplefin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const token = 'github_pat_11AAAAAAA0abcdefghijklmnopqrstuvwxyz';
 const apkSize = 1 << 20;
 
 class FakePlatform extends AppUpdatePlatform {
@@ -25,7 +24,7 @@ class FakePlatform extends AppUpdatePlatform {
 
   @override
   Future<InstalledBuild> installedBuild() async =>
-      const InstalledBuild('0.2.1', 5005);
+      const InstalledBuild('0.3.1', 5008);
 
   @override
   Future<String> prepareStaging() async => folder.path;
@@ -40,35 +39,41 @@ class FakePlatform extends AppUpdatePlatform {
   }
 }
 
-http.Client github({int build = 5006}) =>
-    MockClient.streaming((request, _) async {
-      if (request.url.path.endsWith('/releases/latest')) {
-        final body = jsonEncode({
-          'draft': false,
-          'prerelease': false,
-          'assets': [
-            {
-              'id': 7,
-              'name': 'MyBudget-android-arm64-build-$build.apk',
-              'size': apkSize,
-              'state': 'uploaded',
-            },
-          ],
-        });
-        return http.StreamedResponse(Stream.value(utf8.encode(body)), 200);
-      }
-      return http.StreamedResponse(
-        Stream.value(List.filled(apkSize, 0)),
-        200,
-        contentLength: apkSize,
-      );
-    });
+UpdateClient github({int build = 5009}) => UpdateClient(
+  MockClient.streaming((request, _) async {
+    if (request.url.path.endsWith('/releases/latest')) {
+      final body = jsonEncode({
+        'tag_name': 'v0.3.2',
+        'body': 'SimpleFin sync fixes.',
+        'draft': false,
+        'prerelease': false,
+        'assets': [
+          {
+            'id': 7,
+            'name': 'MyBudget-android-arm64-build-$build.apk',
+            'size': apkSize,
+            'state': 'uploaded',
+          },
+        ],
+      });
+      return http.StreamedResponse(Stream.value(utf8.encode(body)), 200);
+    }
+    return http.StreamedResponse(
+      Stream.value(List.filled(apkSize, 0)),
+      200,
+      contentLength: apkSize,
+    );
+  }),
+);
 
-Future<void> addToken(WidgetTester tester, String value) async {
-  await tester.tap(find.text('Add token'));
-  await tester.pumpAndSettle();
-  await tester.enterText(find.byType(TextField), value);
-  await tester.tap(find.text('Save'));
+/// Lets real file and HTTP futures finish until [done] holds.
+Future<void> settle(WidgetTester tester, bool Function() done) async {
+  await tester.runAsync(() async {
+    for (var i = 0; i < 100 && !done(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await tester.pump();
+    }
+  });
   await tester.pumpAndSettle();
 }
 
@@ -80,100 +85,59 @@ void main() {
   });
   tearDown(() => folder.delete(recursive: true));
 
-  testWidgets('without a token only the browser fallback is offered', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: AppUpdatesPage(
-          storage: const FlutterSecureStorage(),
-          client: github(),
-          platform: FakePlatform(folder),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('0.2.1 · build 5005'), findsOneWidget);
-    expect(find.text('Check for update'), findsNothing);
-    expect(find.text('Open Releases'), findsOneWidget);
-
-    await addToken(tester, 'ghp_${'a' * 36}');
-    expect(find.textContaining('fine-grained token'), findsWidgets);
-    expect(
-      await const FlutterSecureStorage().read(key: updateTokenKey),
-      isNull,
-    );
-  });
-
-  testWidgets('a saved token finds the update and asks for install access', (
+  testWidgets('finds a newer build, downloads it and asks for install access', (
     tester,
   ) async {
     final platform = FakePlatform(folder);
     await tester.pumpWidget(
       MaterialApp(
-        home: AppUpdatesPage(
-          storage: const FlutterSecureStorage(),
-          client: github(),
-          platform: platform,
-        ),
+        home: AppUpdatesPage(client: github(), platform: platform),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.runAsync(() => addToken(tester, token));
-    await tester.pumpAndSettle();
-    expect(await const FlutterSecureStorage().read(key: updateTokenKey), token);
-    expect(find.text('Build 5006 is available.'), findsOneWidget);
+    expect(find.text('0.3.1 · build 5008'), findsOneWidget);
+    expect(find.text('Open Releases'), findsOneWidget);
 
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Download and install build 5006'));
-      for (var i = 0; i < 50 && platform.installed == null; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        await tester.pump();
-      }
-    });
-    await tester.pumpAndSettle();
-    expect(platform.installed?.buildCode, 5006);
+    await tester.tap(find.text('Check for update'));
+    await settle(
+      tester,
+      () => find.text('Install 0.3.2 (build 5009)').evaluate().isNotEmpty,
+    );
+    expect(find.text('SimpleFin sync fixes.'), findsOneWidget);
+
+    await tester.tap(find.text('Install 0.3.2 (build 5009)'));
+    await settle(tester, () => platform.installed != null);
+    expect(platform.installed?.buildCode, 5009);
     expect(File('${folder.path}/update.apk').lengthSync(), apkSize);
     expect(File('${folder.path}/update.apk.part').existsSync(), isFalse);
     await tester.tap(find.text('Allow installs'));
     expect(platform.settingsOpened, 1);
-
-    await tester.tap(find.text('Remove token'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove'));
-    await tester.pumpAndSettle();
-    expect(
-      await const FlutterSecureStorage().read(key: updateTokenKey),
-      isNull,
-    );
-    expect(find.text('Add token'), findsOneWidget);
-    expect(find.textContaining('Download and install'), findsNothing);
   });
 
   testWidgets('an equal or older build reports up to date', (tester) async {
-    FlutterSecureStorage.setMockInitialValues({updateTokenKey: token});
     await tester.pumpWidget(
       MaterialApp(
         home: AppUpdatesPage(
-          storage: const FlutterSecureStorage(),
-          client: github(build: 5005),
+          client: github(build: 5008),
           platform: FakePlatform(folder),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Check for update'));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
-    await tester.pumpAndSettle();
-    expect(find.text('MyBudget is up to date.'), findsOneWidget);
-    expect(find.textContaining('Download and install'), findsNothing);
+    await tester.tap(find.text('Check for update'));
+    await settle(
+      tester,
+      () => find.text('MyBudget is up to date.').evaluate().isNotEmpty,
+    );
+    expect(find.textContaining('Install 0.3.2'), findsNothing);
   });
 
-  testWidgets('Accounts opens App updates', (tester) async {
+  Future<(SharedPreferences, FakePlatform)> openWallet(
+    WidgetTester tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
+    final platform = FakePlatform(folder)..outcome = InstallOutcome.started;
     await tester.pumpWidget(
       MyBudget(
         preferences: preferences,
@@ -182,15 +146,42 @@ void main() {
           SimpleFin(MockClient((_) async => http.Response('', 500))),
           const FlutterSecureStorage(),
         ),
+        updates: UpdateChecker(github(), preferences, platform: platform),
       ),
     );
+    await settle(
+      tester,
+      () => find.text('MyBudget 0.3.2 is available').evaluate().isNotEmpty,
+    );
+    return (preferences, platform);
+  }
+
+  testWidgets('start-up prompt installs on Update', (tester) async {
+    final (_, platform) = await openWallet(tester);
+    expect(find.text('SimpleFin sync fixes.'), findsOneWidget);
+    await tester.tap(find.text('Update'));
+    await settle(tester, () => platform.installed != null);
+    expect(platform.installed?.buildCode, 5009);
+    expect(
+      find.text('Android’s installer is open. Follow its prompts.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Later hides the prompt for that build', (tester) async {
+    final (preferences, platform) = await openWallet(tester);
+    await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
+    expect(find.text('MyBudget 0.3.2 is available'), findsNothing);
+    expect(preferences.getInt('updates.dismissedBuild'), 5009);
+    expect(platform.installed, isNull);
+
     await tester.tap(find.text('Accounts'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('App updates'), 200);
     await tester.tap(find.text('App updates'));
     await tester.pumpAndSettle();
-    expect(find.text('GitHub access token'), findsOneWidget);
+    expect(find.text('Check for update'), findsOneWidget);
     expect(find.text('Open Releases'), findsOneWidget);
   });
 }

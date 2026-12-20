@@ -64,6 +64,11 @@ void main() {
       expect(fetch.url.queryParameters['pending'], '1');
       expect(fetch.headers['Authorization'], 'Basic ZGVtbzpzZWNyZXQ=');
       expect(fetch.followRedirects, isFalse);
+      // Wider ranges make SimpleFin return a gen.api notice on every refresh.
+      final start = int.parse(fetch.url.queryParameters['start-date']!);
+      final end = int.parse(fetch.url.queryParameters['end-date']!);
+      expect(end - start, lessThanOrEqualTo(45 * 24 * 60 * 60));
+      expect(end, greaterThan(now.millisecondsSinceEpoch ~/ 1000));
     },
   );
 

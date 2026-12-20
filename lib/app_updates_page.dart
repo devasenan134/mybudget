@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -12,29 +11,76 @@ const _ink = Color(0xff192f28);
 const _green = Color(0xff275c48);
 const _paper = Color(0xfff8f7f2);
 
-/// Accounts > App updates: checks the MyBudget repository for a newer Android
-/// build and hands a verified download to the system installer.
+/// Asks whether to install [update], found when the app started.
+///
+/// Opens App updates and starts the download on Update; Later hides the
+/// prompt until a newer build appears.
+Future<void> showUpdatePrompt(
+  BuildContext context,
+  ReleaseAsset update,
+  UpdateChecker checker,
+) async {
+  final accepted = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text('MyBudget ${update.versionName ?? 'update'} is available'),
+      scrollable: true,
+      content: Text(
+        update.notes.isEmpty
+            ? 'Build ${update.buildCode} is ready to install.'
+            : update.notes,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, false),
+          child: const Text('Later'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialog, true),
+          child: const Text('Update'),
+        ),
+      ],
+    ),
+  );
+  if (accepted == false) await checker.dismiss(update);
+  if (accepted != true || !context.mounted) return;
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => AppUpdatesPage(
+        client: checker.client,
+        platform: checker.platform,
+        update: update,
+      ),
+    ),
+  );
+}
+
+/// Accounts > App updates: checks MyBudget's public releases for a newer
+/// Android build and hands a verified download to the system installer.
 class AppUpdatesPage extends StatefulWidget {
   const AppUpdatesPage({
     super.key,
-    required this.storage,
     this.client,
     this.platform = const AppUpdatePlatform(),
+    this.update,
   });
 
-  final FlutterSecureStorage storage;
-  final http.Client? client;
+  /// Shared client, or null to create one for this page.
+  final UpdateClient? client;
   final AppUpdatePlatform platform;
+
+  /// A build found by the start-up check; its download starts immediately.
+  final ReleaseAsset? update;
 
   @override
   State<AppUpdatesPage> createState() => _AppUpdatesPageState();
 }
 
 class _AppUpdatesPageState extends State<AppUpdatesPage> {
-  late final http.Client _http = widget.client ?? http.Client();
-  late final UpdateClient _updates = UpdateClient(_http);
+  http.Client? _ownHttp;
+  late final UpdateClient _updates =
+      widget.client ?? UpdateClient(_ownHttp = http.Client());
   InstalledBuild? _installed;
-  bool _hasToken = false;
   bool _busy = true;
   String? _status;
   String? _error;
@@ -45,18 +91,18 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
   @override
   void initState() {
     super.initState();
+    _available = widget.update;
     _load();
   }
 
   @override
   void dispose() {
-    if (widget.client == null) _http.close();
+    _ownHttp?.close();
     super.dispose();
   }
 
   Future<void> _load() async {
     InstalledBuild? installed;
-    String? token;
     try {
       installed = await widget.platform.installedBuild();
     } on PlatformException {
@@ -64,17 +110,12 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
     } on MissingPluginException {
       installed = null;
     }
-    try {
-      token = await widget.storage.read(key: updateTokenKey);
-    } on PlatformException {
-      token = null;
-    }
     if (!mounted) return;
     setState(() {
       _installed = installed;
-      _hasToken = token != null;
       _busy = false;
     });
+    if (_available != null) await _downloadAndInstall();
   }
 
   void _show({String? status, String? error}) => setState(() {
@@ -82,35 +123,22 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
     _error = error;
   });
 
-  Future<String?> _token() async {
-    try {
-      return await widget.storage.read(key: updateTokenKey);
-    } on PlatformException {
-      _show(
-        error: 'Couldn’t read the saved token. Remove it and add it again.',
-      );
-      return null;
-    }
-  }
-
   Future<void> _check() async {
     final installed = _installed;
     if (_busy || installed == null) return;
-    final token = await _token();
-    if (token == null) return;
     setState(() {
       _busy = true;
       _available = null;
       _needsPermission = false;
       _progress = null;
     });
-    _show(status: 'Checking GitHub…');
+    _show(status: 'Checking for updates…');
     try {
-      final asset = await _updates.latest(token);
+      final latest = await _updates.latest();
       if (!mounted) return;
-      if (asset.buildCode > installed.buildCode) {
-        setState(() => _available = asset);
-        _show(status: 'Build ${asset.buildCode} is available.');
+      if (latest.buildCode > installed.buildCode) {
+        setState(() => _available = latest);
+        _show(status: 'MyBudget ${latest.label} is available.');
       } else {
         _show(status: 'MyBudget is up to date.');
       }
@@ -122,16 +150,14 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
   }
 
   Future<void> _downloadAndInstall() async {
-    final asset = _available;
-    if (_busy || asset == null) return;
-    final token = await _token();
-    if (token == null) return;
+    final update = _available;
+    if (_busy || update == null) return;
     setState(() {
       _busy = true;
       _needsPermission = false;
       _progress = 0;
     });
-    _show(status: 'Downloading build ${asset.buildCode}…');
+    _show(status: 'Downloading ${update.label}…');
     try {
       final String folder;
       try {
@@ -141,17 +167,16 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
       }
       final partial = File('$folder/update.apk.part');
       await _updates.download(
-        token,
-        asset,
+        update,
         partial,
         onProgress: (received) {
-          if (mounted) setState(() => _progress = received / asset.size);
+          if (mounted) setState(() => _progress = received / update.size);
         },
       );
       await partial.rename('$folder/update.apk');
       if (!mounted) return;
       _show(status: 'Checking the download…');
-      await _install(asset);
+      await _install(update);
     } on UpdateException catch (failure) {
       if (mounted) _show(error: failure.message);
     } on FileSystemException {
@@ -166,8 +191,8 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
     }
   }
 
-  Future<void> _install(ReleaseAsset asset) async {
-    final outcome = await widget.platform.install(asset);
+  Future<void> _install(ReleaseAsset update) async {
+    final outcome = await widget.platform.install(update);
     if (!mounted) return;
     if (outcome == InstallOutcome.needsPermission) {
       setState(() => _needsPermission = true);
@@ -181,11 +206,11 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
   }
 
   Future<void> _retryInstall() async {
-    final asset = _available;
-    if (_busy || asset == null) return;
+    final update = _available;
+    if (_busy || update == null) return;
     setState(() => _busy = true);
     try {
-      await _install(asset);
+      await _install(update);
     } on UpdateException catch (failure) {
       if (mounted) _show(error: failure.message);
     } finally {
@@ -209,102 +234,6 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
         mounted) {
       _show(error: 'Couldn’t open the browser.');
     }
-  }
-
-  Future<void> _addToken() async {
-    var token = '';
-    final entered = await showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('GitHub access token'),
-        scrollable: true,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Create a fine-grained token limited to the MyBudget repository '
-              'with read-only Contents access. MyBudget sends it only to '
-              'api.github.com.',
-            ),
-            TextField(
-              decoration: const InputDecoration(labelText: 'Token'),
-              obscureText: true,
-              enableSuggestions: false,
-              enableIMEPersonalizedLearning: false,
-              autocorrect: false,
-              onChanged: (value) => token = value.trim(),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, token),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (entered == null || entered.isEmpty || !mounted) return;
-    if (!isFineGrainedToken(entered)) {
-      _show(
-        error:
-            'Use a fine-grained token. It starts with github_pat_. '
-            'Classic tokens aren’t accepted.',
-      );
-      return;
-    }
-    try {
-      await widget.storage.write(key: updateTokenKey, value: entered);
-    } on PlatformException {
-      _show(error: 'Couldn’t save the token on this phone.');
-      return;
-    }
-    if (!mounted) return;
-    setState(() => _hasToken = true);
-    _show(status: 'Token saved.');
-    await _check();
-  }
-
-  Future<void> _removeToken() async {
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Remove the access token?'),
-        content: const Text(
-          'MyBudget will stop checking GitHub. You can still open Releases '
-          'in the browser.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
-    if (approved != true || !mounted) return;
-    try {
-      await widget.storage.delete(key: updateTokenKey);
-    } on PlatformException {
-      _show(error: 'Couldn’t remove the token. Try again.');
-      return;
-    }
-    if (!mounted) return;
-    setState(() {
-      _hasToken = false;
-      _available = null;
-      _needsPermission = false;
-    });
-    _show(status: 'Token removed.');
   }
 
   @override
@@ -343,15 +272,14 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Check for updates',
+                      'Updates',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 6),
-                    if (!_hasToken)
-                      const Text(
-                        'Add an access token to check from here, or open '
-                        'Releases in the browser.',
-                      ),
+                    const Text(
+                      'MyBudget checks for a new version when it opens, at '
+                      'most every 6 hours. Android asks before installing.',
+                    ),
                     if (_status case final status?) ...[
                       const SizedBox(height: 6),
                       Text(status),
@@ -369,27 +297,29 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                       const SizedBox(height: 10),
                       LinearProgressIndicator(value: progress, color: _green),
                     ],
+                    if (available != null && available.notes.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'What’s new',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      Text(available.notes),
+                    ],
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 8,
                       runSpacing: 4,
                       children: [
-                        if (_hasToken)
-                          FilledButton.tonalIcon(
-                            icon: const Icon(Icons.refresh),
-                            onPressed: _busy || installed == null
-                                ? null
-                                : _check,
-                            label: const Text('Check for update'),
-                          ),
+                        FilledButton.tonalIcon(
+                          icon: const Icon(Icons.refresh),
+                          onPressed: _busy || installed == null ? null : _check,
+                          label: const Text('Check for update'),
+                        ),
                         if (available != null && !_needsPermission)
                           FilledButton.icon(
                             icon: const Icon(Icons.download),
                             onPressed: _busy ? null : _downloadAndInstall,
-                            label: Text(
-                              'Download and install build '
-                              '${available.buildCode}',
-                            ),
+                            label: Text('Install ${available.label}'),
                           ),
                         if (_needsPermission) ...[
                           FilledButton(
@@ -406,45 +336,6 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                           onPressed: _openReleases,
                           label: const Text('Open Releases'),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'GitHub access token',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _hasToken
-                          ? 'A token is saved in this phone’s secure storage.'
-                          : 'Optional. A fine-grained, read-only Contents '
-                                'token for the MyBudget repository only.',
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        TextButton(
-                          onPressed: _busy ? null : _addToken,
-                          child: Text(
-                            _hasToken ? 'Replace token' : 'Add token',
-                          ),
-                        ),
-                        if (_hasToken)
-                          TextButton(
-                            onPressed: _busy ? null : _removeToken,
-                            child: const Text('Remove token'),
-                          ),
                       ],
                     ),
                   ],

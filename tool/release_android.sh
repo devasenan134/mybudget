@@ -12,8 +12,13 @@ set -euo pipefail
 
 repo=devasenan134/mybudget
 package=com.devasenan134.mybudget
-# Certificate the installed builds are signed with; updates must keep it.
-signer=326ef4b5f0080a54cd2f8c2a8442c7ad94eadeb2d6e134502223008d8c9b47bd
+# Signing: the release key, with a rotation record from the original key so
+# installed copies upgrade. Android 9+ checks the release key; older versions
+# check the original key. Paths and the password come from
+# ~/.gradle/gradle.properties (MYBUDGET_KEYSTORE, MYBUDGET_KEYSTORE_PASSWORD,
+# MYBUDGET_KEY_ALIAS, MYBUDGET_LEGACY_KEYSTORE, MYBUDGET_LINEAGE).
+legacy_signer=326ef4b5f0080a54cd2f8c2a8442c7ad94eadeb2d6e134502223008d8c9b47bd
+release_signer=f6f519d308d026d51f8ce2d9b8a2dd0093a39fe2cf2e57563c13b850685fbd4a
 
 die() { echo "release: $*" >&2; exit 1; }
 
@@ -30,6 +35,14 @@ fi
 cd "$(dirname "$0")/.."
 tools=$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/*/ | sort -V | tail -1)
 [[ -x ${tools}aapt2 && -x ${tools}apksigner ]] || die "Android build-tools not found"
+
+prop() { sed -n "s/^$1=//p" "$HOME/.gradle/gradle.properties" 2>/dev/null | tail -1; }
+keystore=$(prop MYBUDGET_KEYSTORE)
+key_alias=$(prop MYBUDGET_KEY_ALIAS)
+legacy_keystore=$(prop MYBUDGET_LEGACY_KEYSTORE)
+lineage=$(prop MYBUDGET_LINEAGE)
+[[ -f $keystore && -f $legacy_keystore && -f $lineage && -n $key_alias ]] ||
+  die "release signing isn't set up in ~/.gradle/gradle.properties"
 
 version=$(sed -n 's/^version: *//p' pubspec.yaml)
 [[ $version =~ ^([0-9]+\.[0-9]+\.[0-9]+)\+([1-9][0-9]{0,9})$ ]] ||
@@ -61,8 +74,24 @@ badging=$("${tools}aapt2" dump badging "$apk")
 grep -q "^package: name='$package' versionCode='$build' versionName='$name'" <<<"$badging" ||
   die "APK identity does not match $package $name ($build)"
 grep -qx "native-code: 'arm64-v8a'" <<<"$badging" || die "APK is not ARM64-only"
-"${tools}apksigner" verify --print-certs "$apk" | grep -q "SHA-256 digest: $signer$" ||
-  die "APK is not signed with the MyBudget update key"
+
+signed=$(mktemp -d)/signed.apk
+MYBUDGET_KEYSTORE_PASSWORD=$(prop MYBUDGET_KEYSTORE_PASSWORD) \
+  "${tools}apksigner" sign \
+  --ks "$legacy_keystore" --ks-pass pass:android --ks-key-alias androiddebugkey \
+  --next-signer --ks "$keystore" --ks-pass env:MYBUDGET_KEYSTORE_PASSWORD \
+  --ks-key-alias "$key_alias" \
+  --lineage "$lineage" --rotation-min-sdk-version 28 \
+  --out "$signed" "$apk" 2>/dev/null
+certs=$("${tools}apksigner" verify --verbose --print-certs "$signed" 2>/dev/null)
+grep -q "SHA-256 digest: $legacy_signer$" <<<"$certs" ||
+  die "APK lacks the original signer for older Android versions"
+grep -q "SHA-256 digest: $release_signer$" <<<"$certs" ||
+  die "APK lacks the MyBudget release signer"
+"${tools}apksigner" lineage --in "$signed" --print-certs 2>/dev/null |
+  grep -A0 "Signer #1" | grep -q "$legacy_signer" ||
+  die "APK rotation record doesn't start at the original key"
+apk=$signed
 
 out=build/release/$tag
 rm -rf "$out"
