@@ -83,10 +83,12 @@ MYBUDGET_KEYSTORE_PASSWORD=$(prop MYBUDGET_KEYSTORE_PASSWORD) \
   --ks-key-alias "$key_alias" \
   --lineage "$lineage" --rotation-min-sdk-version 28 \
   --out "$signed" "$apk" 2>/dev/null
-certs=$("${tools}apksigner" verify --verbose --print-certs "$signed" 2>/dev/null)
-grep -q "SHA-256 digest: $legacy_signer$" <<<"$certs" ||
+# Android 7-8 check the v2 signer; Android 9+ check the rotated v3 signer.
+"${tools}apksigner" verify --print-certs --max-sdk-version 27 "$signed" 2>/dev/null |
+  grep -q "SHA-256 digest: $legacy_signer$" ||
   die "APK lacks the original signer for older Android versions"
-grep -q "SHA-256 digest: $release_signer$" <<<"$certs" ||
+"${tools}apksigner" verify --print-certs --min-sdk-version 28 "$signed" 2>/dev/null |
+  grep -q "SHA-256 digest: $release_signer$" ||
   die "APK lacks the MyBudget release signer"
 "${tools}apksigner" lineage --in "$signed" --print-certs 2>/dev/null |
   grep -A0 "Signer #1" | grep -q "$legacy_signer" ||
