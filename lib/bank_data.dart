@@ -1,0 +1,89 @@
+import 'dart:math' as math;
+
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:timezone/timezone.dart' as tz;
+
+import 'simplefin.dart';
+import 'wallet_models.dart';
+
+class BankData {
+  const BankData(this.accounts, this.entries);
+
+  final List<Account> accounts;
+  final List<Entry> entries;
+}
+
+int currencyDigits(String currency) =>
+    NumberFormat.simpleCurrency(name: currency).decimalDigits!;
+
+int _minorUnits(String amount, String currency) {
+  final result = RegExp(r'^(-?)(\d+)(?:\.(\d+))?$').firstMatch(amount);
+  if (result == null) throw const FormatException('Invalid balance or amount');
+  final digits = currencyDigits(currency);
+  final fraction = (result[3] ?? '').padRight(digits + 1, '0');
+  final scale = math.pow(10, digits).toInt();
+  final minor =
+      int.parse(result[2]!) * scale +
+      (digits == 0 ? 0 : int.parse(fraction.substring(0, digits))) +
+      (int.parse(fraction[digits]) >= 5 ? 1 : 0);
+  return result[1] == '-' ? -minor : minor;
+}
+
+DateTime _day(int seconds, tz.Location? zone) {
+  final instant = DateTime.fromMillisecondsSinceEpoch(
+    seconds * 1000,
+    isUtc: true,
+  );
+  final projected = zone == null
+      ? instant.toLocal()
+      : tz.TZDateTime.from(instant, zone);
+  return DateTime(projected.year, projected.month, projected.day);
+}
+
+BankData readBankData(Map<String, dynamic> snapshot, tz.Location? zone) {
+  final accounts = <Account>[];
+  final entries = <Entry>[];
+  for (final raw in (snapshot['accounts'] as List?) ?? const []) {
+    final record = raw as Map<String, dynamic>;
+    final currency = record['currency'] as String;
+    final account = Account(
+      record['name'] as String,
+      currency,
+      _minorUnits(record['balance'] as String, currency),
+      Icons.account_balance_outlined,
+      bankId: bankAccountId(record),
+      institution:
+          record['conn_name'] as String? ??
+          (record['org'] as Map?)?['name'] as String?,
+    );
+    accounts.add(account);
+    for (final rawEntry in (record['transactions'] as List?) ?? const []) {
+      final entry = rawEntry as Map<String, dynamic>;
+      final posted = entry['posted'] as int;
+      final pending = entry['pending'] == true || posted == 0;
+      final fallback =
+          DateTime.tryParse(snapshot['lastImport'] as String? ?? '') ??
+          DateTime.now();
+      final seconds = posted == 0
+          ? (entry['transacted_at'] as int? ??
+                fallback.millisecondsSinceEpoch ~/ 1000)
+          : posted;
+      final amount = _minorUnits(entry['amount'] as String, currency);
+      final description = (entry['description'] as String).trim();
+      entries.add(
+        Entry(
+          bankEntryId(account.key, entry['id'] as String),
+          account,
+          _day(seconds, zone),
+          description.isEmpty ? 'Bank transaction' : description,
+          amount.abs(),
+          amount < 0 ? Kind.expense : Kind.inflow,
+          pending: pending,
+        ),
+      );
+    }
+  }
+  entries.sort((a, b) => b.date.compareTo(a.date));
+  return BankData(accounts, entries);
+}

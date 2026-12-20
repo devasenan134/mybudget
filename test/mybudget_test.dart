@@ -1,0 +1,113 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:mybudget/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('overview cards open the matching transactions and accounts', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MyBudget(preferences: preferences));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Income'));
+    await tester.pumpAndSettle();
+    expect(find.text('Income deposits'), findsOneWidget);
+    expect(find.text('Northline Payroll'), findsOneWidget);
+
+    await tester.tap(find.text('Overview'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Spending'));
+    await tester.pumpAndSettle();
+    expect(find.text('Northline Payroll'), findsNothing);
+    expect(find.text('Online transfer'), findsOneWidget);
+
+    await tester.tap(find.text('Overview'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Latest account balance'));
+    await tester.pumpAndSettle();
+    expect(find.text('Everyday chequing'), findsOneWidget);
+  });
+
+  testWidgets('account selection applies across months in its currency', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MyBudget(preferences: preferences));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('CAD'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('USD').last);
+    await tester.pumpAndSettle();
+    final usd = NumberFormat.simpleCurrency(name: 'USD');
+    expect(find.text(usd.format(206.35)), findsOneWidget);
+
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
+    final travelAccount = find.ancestor(
+      of: find.text('Travel savings'),
+      matching: find.byType(Card),
+    );
+    final include = find.descendant(
+      of: travelAccount,
+      matching: find.byType(SwitchListTile),
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, -360));
+    await tester.pumpAndSettle();
+    await tester.tap(include);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Overview'));
+    await tester.pumpAndSettle();
+    expect(find.text(usd.format(0)), findsNWidgets(3));
+
+    await tester.tap(find.byTooltip('Previous month'));
+    await tester.pumpAndSettle();
+    expect(find.text(usd.format(206.35)), findsNothing);
+    expect(preferences.getStringList('excluded'), ['Travel savings']);
+  });
+
+  testWidgets('confirming a transfer updates spending and survives reopening', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MyBudget(preferences: preferences));
+    await tester.pumpAndSettle();
+    expect(find.text('Monthly overview'), findsOneWidget);
+    final cad = NumberFormat.simpleCurrency(name: 'CAD');
+    expect(find.text(cad.format(375.73)), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Spending breakdown'), 100);
+    expect(find.text('Spending breakdown'), findsOneWidget);
+
+    await tester.tap(find.text('Transactions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Needs review'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Online transfer'));
+    await tester.tap(find.text('Online transfer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use suggested transfer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save transaction'));
+    await tester.pumpAndSettle();
+    expect(find.text('Online transfer'), findsNothing);
+    expect(preferences.getString('edits'), contains('"kind":"transfer"'));
+    await tester.tap(find.text('Overview'));
+    await tester.pumpAndSettle();
+    expect(find.text(cad.format(500.73)), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(MyBudget(preferences: preferences));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transactions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Needs review'));
+    await tester.pumpAndSettle();
+    expect(find.text('Online transfer'), findsNothing);
+  });
+}
