@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mybudget/bank_store.dart';
+import 'package:mybudget/budget_db.dart';
 import 'package:mybudget/main.dart';
 import 'package:mybudget/simplefin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,9 +40,11 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({'simplefin.access': access});
       var requests = 0;
       final preferences = await SharedPreferences.getInstance();
+      final database = BudgetDb.memory(preferences);
       await tester.pumpWidget(
         MyBudget(
           preferences: preferences,
+          database: database,
           bankStore: BankStore(
             preferences,
             SimpleFin(
@@ -103,8 +106,7 @@ void main() {
       expect(find.text('Demo account 9'), findsOneWidget);
       await tester.tap(find.text('Bank sync'));
       await tester.pumpAndSettle();
-      final saved =
-          jsonDecode(preferences.getString('simplefin.snapshot')!) as Map;
+      final saved = database.snapshot;
       expect(saved['lastSync'], isNull);
       expect(
         DateTime.parse(saved['lastImport'] as String).isAfter(fetchedAt),

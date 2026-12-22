@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mybudget/budget_db.dart';
 import 'package:mybudget/main.dart';
 import 'package:mybudget/monthly_report.dart';
 import 'package:mybudget/transfers.dart';
@@ -131,7 +132,10 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
-    await tester.pumpWidget(MyBudget(preferences: preferences));
+    final database = BudgetDb.memory(preferences);
+    await tester.pumpWidget(
+      MyBudget(preferences: preferences, database: database),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Transactions'));
     await tester.pumpAndSettle();
@@ -148,9 +152,12 @@ void main() {
     expect(find.text('Everyday chequing'), findsWidgets);
     await tester.tap(find.text('Save transaction'));
     await tester.pumpAndSettle();
-    final edits = preferences.getString('edits')!;
-    expect(edits, contains('"kind":"cardPayment"'));
-    expect(edits, contains('"pair"'));
+    final edits = database.edits.values;
+    expect(
+      edits.where((value) => value.kind == Kind.cardPayment),
+      hasLength(2),
+    );
+    expect(edits.every((value) => value.pair != null), isTrue);
     expect(
       find.textContaining('Also linked Credit card payment'),
       findsOneWidget,
@@ -168,7 +175,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save transaction'));
     await tester.pumpAndSettle();
-    final released = preferences.getString('edits')!;
-    expect(released, isNot(contains('cardPayment')));
+    expect(
+      database.edits.values.where((value) => value.kind == Kind.cardPayment),
+      isEmpty,
+    );
   });
 }

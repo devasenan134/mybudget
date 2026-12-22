@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:mybudget/budget_db.dart';
 import 'package:mybudget/main.dart';
+import 'package:mybudget/wallet_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -37,7 +39,10 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
-    await tester.pumpWidget(MyBudget(preferences: preferences));
+    final database = BudgetDb.memory(preferences);
+    await tester.pumpWidget(
+      MyBudget(preferences: preferences, database: database),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('CAD'));
@@ -74,7 +79,7 @@ void main() {
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
     expect(find.text(usd.format(206.35)), findsNothing);
-    expect(preferences.getStringList('excluded'), ['Travel savings']);
+    expect(database.hidden, {'Travel savings'});
   });
 
   testWidgets('confirming a transfer updates spending and survives reopening', (
@@ -82,7 +87,10 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     final preferences = await SharedPreferences.getInstance();
-    await tester.pumpWidget(MyBudget(preferences: preferences));
+    final database = BudgetDb.memory(preferences);
+    await tester.pumpWidget(
+      MyBudget(preferences: preferences, database: database),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Monthly overview'), findsOneWidget);
     final cad = NumberFormat.simpleCurrency(name: 'CAD');
@@ -103,13 +111,18 @@ void main() {
     await tester.tap(find.text('Save transaction'));
     await tester.pumpAndSettle();
     expect(find.text('Online transfer'), findsNothing);
-    expect(preferences.getString('edits'), contains('"kind":"transfer"'));
+    expect(
+      database.edits.values.map((value) => value.kind),
+      contains(Kind.transfer),
+    );
     await tester.tap(find.text('Overview'));
     await tester.pumpAndSettle();
     expect(find.text(cad.format(500.73)), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(MyBudget(preferences: preferences));
+    await tester.pumpWidget(
+      MyBudget(preferences: preferences, database: database),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Transactions'));
     await tester.pumpAndSettle();

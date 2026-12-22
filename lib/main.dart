@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
@@ -11,6 +10,8 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart' show SqliteException;
 import 'package:http/http.dart' as http;
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -22,6 +23,7 @@ import 'app_updates.dart';
 import 'app_updates_page.dart';
 import 'bank_data.dart';
 import 'bank_store.dart';
+import 'budget_db.dart';
 import 'categories_page.dart';
 import 'ivy_style.dart';
 import 'monthly_report.dart';
@@ -60,15 +62,6 @@ const accounts = [
   ),
   Account('Travel savings', 'USD', 68000, Icons.savings_outlined),
 ];
-const defaultCategories = [
-  'Groceries',
-  'Dining',
-  'Transport',
-  'Housing',
-  'Bills',
-  'Shopping',
-];
-
 List<Entry> sampleEntries(DateTime month) {
   final rows = <Entry>[];
   final today = DateTime.now();
@@ -170,6 +163,10 @@ Future<void> main() async {
     }
     await preferences.setString('reportingTimeZone', zone);
   }
+  final database = BudgetDb.open(
+    '${(await getApplicationSupportDirectory()).path}/budget.db',
+    preferences,
+  );
   final client = http.Client();
   // Releases are public now; drop any token an earlier build saved.
   unawaited(
@@ -180,6 +177,7 @@ Future<void> main() async {
   runApp(
     MyBudget(
       preferences: preferences,
+      database: database,
       bankStore: BankStore(
         preferences,
         SimpleFin(client),
@@ -195,6 +193,7 @@ class MyBudget extends StatefulWidget {
   const MyBudget({
     super.key,
     required this.preferences,
+    this.database,
     this.bankStore,
     this.reportingZone,
     this.updates,
@@ -204,11 +203,17 @@ class MyBudget extends StatefulWidget {
   final UpdateChecker? updates;
   final SharedPreferences preferences;
 
+  /// Budget data; tests leave it out to get an in-memory copy of
+  /// [preferences].
+  final BudgetDb? database;
+
   @override
   State<MyBudget> createState() => _MyBudgetState();
 }
 
 class _MyBudgetState extends State<MyBudget> {
+  late final BudgetDb database =
+      widget.database ?? BudgetDb.memory(widget.preferences);
   late ThemeMode themeMode = ThemeMode.values.firstWhere(
     (mode) => mode.name == widget.preferences.getString('themeMode'),
     orElse: () => ThemeMode.system,
@@ -229,6 +234,7 @@ class _MyBudgetState extends State<MyBudget> {
       themeMode: themeMode,
       home: Wallet(
         preferences: widget.preferences,
+        database: database,
         bankStore: widget.bankStore,
         reportingZone: widget.reportingZone,
         updates: widget.updates,
@@ -243,6 +249,7 @@ class Wallet extends StatefulWidget {
   const Wallet({
     super.key,
     required this.preferences,
+    required this.database,
     this.bankStore,
     this.reportingZone,
     this.updates,
@@ -253,6 +260,7 @@ class Wallet extends StatefulWidget {
   final tz.Location? reportingZone;
   final UpdateChecker? updates;
   final SharedPreferences preferences;
+  final BudgetDb database;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeMode;
 
@@ -325,7 +333,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final store = widget.bankStore;
     if (store == null) return;
     try {
-      final snapshot = store.readSnapshot();
+      final snapshot = widget.database.snapshot;
       final data = readBankData(
         snapshot,
         widget.reportingZone,
@@ -396,7 +404,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         });
       }
       await store.recordAttempt(now);
-      final previous = store.readSnapshot();
+      final previous = widget.database.snapshot;
       final result = await store.bridge.fetch(access!, now);
       final snapshot = <String, dynamic>{
         'accounts': mergeBankAccounts(
@@ -415,7 +423,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         widget.reportingZone,
         overrides: accountOverrides,
       );
-      await store.saveSnapshot(snapshot);
+      try {
+        widget.database.saveSnapshot(snapshot);
+      } on SqliteException {
+        throw const BridgeException(
+          'The updated bank data could not be saved on this device.',
+        );
+      }
       if (!mounted) return;
       setState(() {
         bank = updated;
@@ -546,28 +560,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     }
   }
 
-  late final List<String> categories =
-      widget.preferences.getStringList('categories') ?? [...defaultCategories];
+  late final List<String> categories = widget.database.categories;
 
   /// Account renames and types by [Account.key]; see [readBankData].
-  late final Map<String, dynamic> accountOverrides = jsonDecode(
-    widget.preferences.getString('accountOverrides') ?? '{}',
-  ) as Map<String, dynamic>;
+  late final Map<String, dynamic> accountOverrides =
+      widget.database.accountOverrides;
 
   /// Accounts switched off in Settings › Accounts: hidden everywhere.
-  late final Set<String> excluded =
-      (widget.preferences.getStringList('excluded') ?? <String>[]).toSet();
-  late final Map<String, Classification> edits = {
-    for (final item in (jsonDecode(
-      widget.preferences.getString('edits') ?? '{}',
-    ) as Map).entries)
-      item.key as String: Classification(
-        Kind.values.byName(item.value['kind'] as String),
-        item.value['category'] as String?,
-        counterpart: item.value['counterpart'] as String?,
-        pair: item.value['pair'] as String?,
-      ),
-  };
+  late final Set<String> excluded = widget.database.hidden;
+  late final Map<String, Classification> edits = widget.database.edits;
 
   /// Transfers and card payments found in unedited transactions; they count
   /// right away and stay in Needs review until confirmed. Recomputed when
@@ -590,7 +591,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   int _detectedEdits = -1;
   int _editsVersion = 0;
 
-  late final CategoryStyles styles = CategoryStyles(widget.preferences);
+  late final CategoryStyles styles = CategoryStyles(widget.database);
 
   /// Colors for the current light or dark theme.
   IvyColors get c => context.ivy;
@@ -718,19 +719,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   Future<void> persistEdits() async {
     _editsVersion++;
-    await widget.preferences.setString(
-      'edits',
-      jsonEncode({
-        for (final item in edits.entries)
-          item.key: {
-            'kind': item.value.kind.name,
-            'category': item.value.category,
-            if (item.value.counterpart != null)
-              'counterpart': item.value.counterpart,
-            if (item.value.pair != null) 'pair': item.value.pair,
-          },
-      }),
-    );
+    widget.database.saveEdits(edits);
   }
 
   @override
@@ -1676,7 +1665,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         show ? excluded.remove(account.key) : excluded.add(account.key);
         _editsVersion++; // detection skips hidden cards
       });
-      await widget.preferences.setStringList('excluded', excluded.toList());
+      widget.database.setHidden(account.key, !show);
     },
     onEdit: editAccount,
   );
@@ -1697,12 +1686,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         'name': result.name,
       'type': result.isCard ? 'card' : 'bank',
     };
-    await widget.preferences.setString(
-      'accountOverrides',
-      jsonEncode(accountOverrides),
+    widget.database.saveAccountSettings(
+      account.key,
+      name: accountOverrides[account.key]['name'] as String?,
+      type: accountOverrides[account.key]['type'] as String?,
     );
     final data = readBankData(
-      store.readSnapshot(),
+      widget.database.snapshot,
       widget.reportingZone,
       overrides: accountOverrides,
     );
@@ -1860,7 +1850,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       });
       await persistEdits();
       await styles.remove(old!);
-      await widget.preferences.setStringList('categories', categories);
+      widget.database.saveCategories(categories);
       return;
     }
     final name = result.name;
@@ -1893,7 +1883,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       }
     });
     if (old != null && name != old) await persistEdits();
-    await widget.preferences.setStringList('categories', categories);
+    widget.database.saveCategories(categories);
   }
 
   String? suggestedCategory(Entry entry) {

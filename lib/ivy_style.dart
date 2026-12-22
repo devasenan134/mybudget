@@ -1,7 +1,6 @@
-import 'dart:convert';
-
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import 'budget_db.dart';
 
 /// MyBudget's Ivy-inspired look: bold Raleway type, large amounts with small
 /// decimals, pill chips, round cards, a green income card and a near-black
@@ -372,18 +371,13 @@ const _defaultStyles = {
 
 /// Saved category colors and icons, keyed by category name.
 class CategoryStyles {
-  CategoryStyles(this.preferences)
+  CategoryStyles(this.database)
     : _saved = {
-        for (final MapEntry(:key, :value)
-            in (jsonDecode(preferences.getString(_key) ?? '{}') as Map).entries)
-          key as String: CategoryStyle(
-            Color(value['color'] as int),
-            value['icon'] as String,
-          ),
+        for (final MapEntry(:key, :value) in database.styles.entries)
+          key: CategoryStyle(Color(value.color), value.icon),
       };
 
-  static const _key = 'categoryStyles';
-  final SharedPreferences preferences;
+  final BudgetDb database;
   final Map<String, CategoryStyle> _saved;
 
   /// Saved style, else a default for the starter categories, else a color
@@ -399,22 +393,18 @@ class CategoryStyles {
         );
   }
 
-  Future<void> save(String name, CategoryStyle style, {String? previous}) {
-    if (previous != null) _saved.remove(previous);
+  Future<void> save(
+    String name,
+    CategoryStyle style, {
+    String? previous,
+  }) async {
+    if (previous != null) remove(previous);
     _saved[name] = style;
-    return _persist();
+    database.saveStyle(name, style.color.toARGB32(), style.iconKey);
   }
 
-  Future<void> remove(String name) {
+  Future<void> remove(String name) async {
     _saved.remove(name);
-    return _persist();
+    database.removeStyle(name);
   }
-
-  Future<void> _persist() => preferences.setString(
-    _key,
-    jsonEncode({
-      for (final MapEntry(:key, :value) in _saved.entries)
-        key: {'color': value.color.toARGB32(), 'icon': value.iconKey},
-    }),
-  );
 }
