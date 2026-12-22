@@ -7,10 +7,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_updates.dart';
 
-const _ink = Color(0xff192f28);
-const _green = Color(0xff275c48);
-const _paper = Color(0xfff8f7f2);
-
 /// Asks whether to install [update], found when the app started.
 ///
 /// Opens App updates and starts the download on Update; Later hides the
@@ -241,12 +237,10 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
     final installed = _installed;
     final available = _available;
     return Scaffold(
-      backgroundColor: _paper,
       appBar: AppBar(
-        backgroundColor: _paper,
         title: const Text(
           'App updates',
-          style: TextStyle(fontWeight: FontWeight.w800, color: _ink),
+          style: TextStyle(fontWeight: FontWeight.w800),
         ),
       ),
       body: SafeArea(
@@ -255,7 +249,10 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
           children: [
             Card(
               child: ListTile(
-                leading: const Icon(Icons.phone_android, color: _green),
+                leading: Icon(
+                  Icons.phone_android,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
                 title: const Text('Installed version'),
                 subtitle: Text(
                   installed == null
@@ -295,7 +292,10 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                     ],
                     if (_progress case final progress?) ...[
                       const SizedBox(height: 10),
-                      LinearProgressIndicator(value: progress, color: _green),
+                      LinearProgressIndicator(
+                        value: progress,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
                     ],
                     if (available != null && available.notes.isNotEmpty) ...[
                       const SizedBox(height: 10),

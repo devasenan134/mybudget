@@ -29,21 +29,23 @@ class SpendingDonut extends StatelessWidget {
     required this.slices,
     this.size = 220,
     this.stroke = 34,
-    this.track = ivyDarkSurface,
+    this.track,
     this.center,
   });
 
   final List<ChartSlice> slices;
   final double size;
   final double stroke;
-  final Color track;
+
+  /// Null uses the theme surface.
+  final Color? track;
   final Widget? center;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
     child: CustomPaint(
-      painter: _DonutPainter(slices, stroke, track),
+      painter: _DonutPainter(slices, stroke, track ?? context.ivy.surface),
       child: Center(child: center),
     ),
   );
@@ -87,7 +89,7 @@ class _DonutPainter extends CustomPainter {
       old.slices != slices || old.track != track;
 }
 
-/// Dark full-screen spending view: total, ring, then each category with its
+/// Full-screen spending view: total, ring, then each category with its
 /// share. Rows open that category's transactions.
 class SpendingChartPage extends StatelessWidget {
   const SpendingChartPage({
@@ -114,33 +116,36 @@ class SpendingChartPage extends StatelessWidget {
       children: [
         period,
         const SizedBox(height: 18),
-        const Text(
+        Text(
           'Spending',
-          style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            color: context.ivy.muted,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-        MoneyText(total, size: 40, color: Colors.white),
+        MoneyText(total, size: 40, color: context.ivy.ink),
         const SizedBox(height: 22),
         Center(
           child: SpendingDonut(
             slices: slices,
-            center: const Icon(
+            center: Icon(
               Icons.north_east_rounded,
-              color: Colors.white,
+              color: context.ivy.ink,
               size: 34,
             ),
           ),
         ),
         const SizedBox(height: 26),
         if (slices.isEmpty)
-          const Text(
+          Text(
             'No posted spending for the selected accounts.',
-            style: TextStyle(color: Colors.white70),
+            style: TextStyle(color: context.ivy.muted),
           ),
         for (final slice in slices)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Material(
-              color: ivyDarkSurface,
+              color: context.ivy.card,
               borderRadius: BorderRadius.circular(24),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
@@ -164,23 +169,23 @@ class SpendingChartPage extends StatelessWidget {
                           children: [
                             Text(
                               slice.name,
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: context.ivy.ink,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             MoneyText(
                               money(slice.amount),
                               size: 18,
-                              color: Colors.white,
+                              color: context.ivy.ink,
                             ),
                           ],
                         ),
                       ),
                       Text(
                         '${slicePercent(slice, slices)}%',
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: context.ivy.ink,
                           fontWeight: FontWeight.w800,
                           fontFeatures: moneyFigures,
                         ),

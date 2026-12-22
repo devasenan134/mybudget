@@ -2,8 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'ivy_style.dart';
 
-const overviewCanvas = ivyCanvas;
-const overviewInk = ivyInk;
 const overviewIndigo = ivyPurple;
 
 class CashFlowSummary extends StatelessWidget {
@@ -43,7 +41,11 @@ class CashFlowSummary extends StatelessWidget {
       label: 'Spending',
       amount: spending,
       icon: Icons.north_east_rounded,
-      gradient: const [ivyDark, Color(0xff3a3a46)],
+      gradient: [
+        context.ivy.inverse,
+        Color.lerp(context.ivy.inverse, ivyMuted, 0.35)!,
+      ],
+      foreground: context.ivy.onInverse,
       onTap: onSpending,
     );
 
@@ -59,18 +61,21 @@ class CashFlowSummary extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Flexible(
                         child: Text(
                           'Latest account balance',
                           style: TextStyle(
-                            color: ivyMuted,
+                            color: context.ivy.muted,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                      Icon(Icons.chevron_right_rounded, color: ivyMuted),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: context.ivy.muted,
+                      ),
                     ],
                   ),
                   MoneyText(balance, size: 42),
@@ -107,7 +112,7 @@ class CashFlowSummary extends StatelessWidget {
         Container(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
           decoration: BoxDecoration(
-            color: ivySurface,
+            color: context.ivy.surface,
             borderRadius: BorderRadius.circular(22),
           ),
           child: Row(
@@ -145,7 +150,10 @@ class _FlowTile extends StatelessWidget {
     required this.icon,
     required this.gradient,
     required this.onTap,
+    this.foreground = Colors.white,
   });
+
+  final Color foreground;
 
   final String label;
   final String amount;
@@ -184,15 +192,15 @@ class _FlowTile extends StatelessWidget {
                 children: [
                   CircleAvatar(
                     radius: 15,
-                    backgroundColor: Colors.white24,
-                    child: Icon(icon, color: Colors.white, size: 17),
+                    backgroundColor: foreground.withValues(alpha: 0.16),
+                    child: Icon(icon, color: foreground, size: 17),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       label,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: foreground,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -200,7 +208,7 @@ class _FlowTile extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 14),
-              MoneyText(amount, size: 22, color: Colors.white),
+              MoneyText(amount, size: 22, color: foreground),
             ],
           ),
         ),

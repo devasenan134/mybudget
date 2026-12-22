@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'accounts_page.dart';
-
-const _accent = Color(0xff275c48);
-const _subtle = Color(0xff5d6b64);
+import 'ivy_style.dart';
 
 /// SimpleFin status and controls. Holds no state; the wallet owns storage
 /// and sync, so this must be rebuilt by the wallet to stay current.
@@ -109,7 +107,11 @@ class BankConnectionCard extends StatelessWidget {
                   key: ValueKey(status),
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(icon, size: 20, color: _accent),
+                    Icon(
+                      icon,
+                      size: 20,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -124,7 +126,7 @@ class BankConnectionCard extends StatelessWidget {
             for (final line in details)
               Padding(
                 padding: const EdgeInsets.only(top: 4, left: 28),
-                child: Text(line, style: const TextStyle(color: _subtle)),
+                child: Text(line, style: TextStyle(color: context.ivy.muted)),
               ),
             if (warning != null) ...[const SizedBox(height: 8), Text(warning!)],
             if (message != null) ...[
@@ -181,7 +183,16 @@ class SettingsPage extends StatelessWidget {
     required this.onManageCategories,
     this.onAppUpdates,
     this.reportingZone,
+    this.themeMode = ThemeMode.system,
+    this.onThemeMode,
+    this.onAccounts,
   });
+
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeMode;
+
+  /// Opens the account list; null hides it (no bank store).
+  final VoidCallback? onAccounts;
 
   /// Null hides the bank section (no bank store, e.g. tests and demos).
   final Widget? connection;
@@ -197,13 +208,64 @@ class SettingsPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (connection != null) ...[const _Heading('Bank sync'), connection!],
+        const _Heading('Appearance'),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Theme',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<ThemeMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        label: Text('System'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        label: Text('Light'),
+                      ),
+                      ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                    ],
+                    selected: {themeMode},
+                    showSelectedIcon: false,
+                    onSelectionChanged: onThemeMode == null
+                        ? null
+                        : (picked) => onThemeMode!(picked.single),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
         const _Heading('Budget'),
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
+              if (onAccounts != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.account_balance_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('Accounts'),
+                  subtitle: const Text('Show, hide, rename and set card type'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onAccounts,
+                ),
               ListTile(
-                leading: const Icon(Icons.category_outlined, color: _accent),
+                leading: Icon(
+                  Icons.category_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
                 title: const Text('Manage categories'),
                 subtitle: const Text('Add or rename spending categories'),
                 trailing: const Icon(Icons.chevron_right),
@@ -211,7 +273,10 @@ class SettingsPage extends StatelessWidget {
               ),
               if (reportingZone != null)
                 ListTile(
-                  leading: const Icon(Icons.public, color: _accent),
+                  leading: Icon(
+                    Icons.public,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   title: const Text('Reporting time zone'),
                   subtitle: Text(reportingZone!),
                 ),
@@ -225,9 +290,9 @@ class SettingsPage extends StatelessWidget {
             children: [
               if (onAppUpdates != null)
                 ListTile(
-                  leading: const Icon(
+                  leading: Icon(
                     Icons.system_update_outlined,
-                    color: _accent,
+                    color: Theme.of(context).colorScheme.primary,
                   ),
                   title: const Text('App updates'),
                   subtitle: const Text('Check for a newer MyBudget release'),
@@ -235,7 +300,10 @@ class SettingsPage extends StatelessWidget {
                   onTap: onAppUpdates,
                 ),
               ListTile(
-                leading: const Icon(Icons.description_outlined, color: _accent),
+                leading: Icon(
+                  Icons.description_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
                 title: const Text('Open-source licenses'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => showLicensePage(
@@ -263,7 +331,7 @@ class _Heading extends StatelessWidget {
       header: true,
       child: Text(
         text,
-        style: const TextStyle(color: _subtle, fontWeight: FontWeight.w700),
+        style: TextStyle(color: context.ivy.muted, fontWeight: FontWeight.w700),
       ),
     ),
   );

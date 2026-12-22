@@ -17,6 +17,142 @@ const ivyGreenLight = Color(0xff3fd9a3);
 const ivyPurple = Color(0xff6a4cf5);
 const ivyRed = Color(0xfff04e4e);
 
+/// Theme-dependent colors. Every screen reads these so light and dark modes
+/// stay consistent; only category, income and account colors are fixed.
+@immutable
+class IvyColors extends ThemeExtension<IvyColors> {
+  const IvyColors({
+    required this.canvas,
+    required this.card,
+    required this.surface,
+    required this.ink,
+    required this.muted,
+    required this.inverse,
+    required this.onInverse,
+  });
+
+  /// Page background.
+  final Color canvas;
+
+  /// Raised cards and rows.
+  final Color card;
+
+  /// Pills, tracks and quiet fills inside cards.
+  final Color surface;
+  final Color ink;
+  final Color muted;
+
+  /// The spending card: dark in light mode, light in dark mode.
+  final Color inverse;
+  final Color onInverse;
+
+  static const light = IvyColors(
+    canvas: ivyCanvas,
+    card: Colors.white,
+    surface: ivySurface,
+    ink: ivyInk,
+    muted: ivyMuted,
+    inverse: ivyDark,
+    onInverse: Colors.white,
+  );
+
+  static const dark = IvyColors(
+    canvas: Color(0xff111116),
+    card: Color(0xff1e1e26),
+    surface: Color(0xff2c2c36),
+    ink: Color(0xfff2f2f6),
+    muted: Color(0xff9e9eab),
+    inverse: Color(0xfff2f2f6),
+    onInverse: ivyInk,
+  );
+
+  @override
+  IvyColors copyWith({
+    Color? canvas,
+    Color? card,
+    Color? surface,
+    Color? ink,
+    Color? muted,
+    Color? inverse,
+    Color? onInverse,
+  }) => IvyColors(
+    canvas: canvas ?? this.canvas,
+    card: card ?? this.card,
+    surface: surface ?? this.surface,
+    ink: ink ?? this.ink,
+    muted: muted ?? this.muted,
+    inverse: inverse ?? this.inverse,
+    onInverse: onInverse ?? this.onInverse,
+  );
+
+  @override
+  IvyColors lerp(IvyColors? other, double t) {
+    if (other == null) return this;
+    return IvyColors(
+      canvas: Color.lerp(canvas, other.canvas, t)!,
+      card: Color.lerp(card, other.card, t)!,
+      surface: Color.lerp(surface, other.surface, t)!,
+      ink: Color.lerp(ink, other.ink, t)!,
+      muted: Color.lerp(muted, other.muted, t)!,
+      inverse: Color.lerp(inverse, other.inverse, t)!,
+      onInverse: Color.lerp(onInverse, other.onInverse, t)!,
+    );
+  }
+}
+
+extension IvyContext on BuildContext {
+  /// Falls back by brightness for themes built without [ivyTheme].
+  IvyColors get ivy {
+    final theme = Theme.of(this);
+    return theme.extension<IvyColors>() ??
+        (theme.brightness == Brightness.dark
+            ? IvyColors.dark
+            : IvyColors.light);
+  }
+}
+
+/// The app theme for [brightness], with matching [IvyColors].
+ThemeData ivyTheme(Brightness brightness) {
+  final colors = brightness == Brightness.dark
+      ? IvyColors.dark
+      : IvyColors.light;
+  final base = ThemeData(brightness: brightness, useMaterial3: true);
+  return ThemeData(
+    brightness: brightness,
+    useMaterial3: true,
+    fontFamily: 'Raleway',
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: ivyPurple,
+      brightness: brightness,
+      primary: brightness == Brightness.dark
+          ? const Color(0xff9d88ff)
+          : ivyPurple,
+      surface: colors.canvas,
+    ),
+    scaffoldBackgroundColor: colors.canvas,
+    textTheme: ivyTextTheme(base.textTheme, colors.ink),
+    cardTheme: CardThemeData(
+      color: colors.card,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: colors.card,
+      indicatorColor: colors.surface,
+      elevation: 0,
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: colors.canvas,
+      foregroundColor: colors.ink,
+      surfaceTintColor: Colors.transparent,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: colors.card),
+    dialogTheme: DialogThemeData(backgroundColor: colors.card),
+    chipTheme: const ChipThemeData(shape: StadiumBorder()),
+    extensions: [colors],
+  );
+}
+
 /// Raleway draws old-style digits by default; money needs lining, even-width
 /// digits so columns line up.
 const moneyFigures = [
@@ -24,11 +160,11 @@ const moneyFigures = [
   FontFeature.tabularFigures(),
 ];
 
-TextTheme ivyTextTheme(TextTheme base) {
+TextTheme ivyTextTheme(TextTheme base, Color ink) {
   final themed = base.apply(
     fontFamily: 'Raleway',
-    bodyColor: ivyInk,
-    displayColor: ivyInk,
+    bodyColor: ink,
+    displayColor: ink,
   );
   TextStyle? lining(TextStyle? style) =>
       style?.copyWith(fontFeatures: const [FontFeature.liningFigures()]);
@@ -51,13 +187,15 @@ class MoneyText extends StatelessWidget {
     this.formatted, {
     super.key,
     this.size = 16,
-    this.color = ivyInk,
+    this.color,
     this.weight = FontWeight.w800,
   });
 
   final String formatted;
   final double size;
-  final Color color;
+
+  /// Null uses the theme's ink.
+  final Color? color;
   final FontWeight weight;
 
   @override
@@ -66,7 +204,7 @@ class MoneyText extends StatelessWidget {
         .firstMatch(formatted);
     final style = TextStyle(
       fontFamily: 'Raleway',
-      color: color,
+      color: color ?? context.ivy.ink,
       fontSize: size,
       fontWeight: weight,
       fontFeatures: moneyFigures,
@@ -109,50 +247,55 @@ class Pill extends StatelessWidget {
     super.key,
     required this.label,
     this.icon,
-    this.background = Colors.white,
-    this.foreground = ivyInk,
+    this.background,
+    this.foreground,
     this.onTap,
   });
 
   final String label;
   final IconData? icon;
-  final Color background;
-  final Color foreground;
+
+  /// Null uses the theme's surface and ink.
+  final Color? background;
+  final Color? foreground;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: background,
-    shape: const StadiumBorder(),
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 16, color: foreground),
-              const SizedBox(width: 6),
-            ],
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: foreground,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) {
+    final foreground = this.foreground ?? context.ivy.ink;
+    return Material(
+      color: background ?? context.ivy.surface,
+      shape: const StadiumBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 16, color: foreground),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Picks black or white text for a colored background.

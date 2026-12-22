@@ -79,7 +79,10 @@ class _CategoriesPageState extends State<CategoriesPage> {
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: ivyDark),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.ivy.inverse,
+              foregroundColor: context.ivy.onInverse,
+            ),
             icon: const Icon(Icons.add),
             label: const Text('Add category'),
             onPressed: widget.onAdd,
@@ -96,7 +99,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
       key: ValueKey(name),
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: Colors.white,
+        color: context.ivy.card,
         borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -142,7 +145,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
                   stats.count == 1
                       ? '1 transaction'
                       : '${stats.count} transactions',
-                  style: const TextStyle(color: ivyMuted),
+                  style: TextStyle(color: context.ivy.muted),
                 ),
               ],
             ),
@@ -157,8 +160,8 @@ class _CategoriesPageState extends State<CategoriesPage> {
     children: [
       Text(
         label,
-        style: const TextStyle(
-          color: ivyMuted,
+        style: TextStyle(
+          color: context.ivy.muted,
           fontSize: 11,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.4,
@@ -303,10 +306,12 @@ Future<CategoryEdit?> showCategoryEditor(
                       tooltip: key,
                       isSelected: key == iconKey,
                       style: IconButton.styleFrom(
-                        backgroundColor: key == iconKey ? color : ivySurface,
+                        backgroundColor: key == iconKey
+                            ? color
+                            : context.ivy.surface,
                         foregroundColor: key == iconKey
                             ? onColor(color)
-                            : ivyInk,
+                            : context.ivy.ink,
                       ),
                       icon: Icon(value),
                       onPressed: () => update(() => iconKey = key),
@@ -316,7 +321,8 @@ Future<CategoryEdit?> showCategoryEditor(
               const SizedBox(height: 22),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: ivyDark,
+                  backgroundColor: context.ivy.inverse,
+                  foregroundColor: context.ivy.onInverse,
                   minimumSize: const Size.fromHeight(50),
                 ),
                 onPressed: () => Navigator.pop(

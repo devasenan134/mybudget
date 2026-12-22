@@ -34,8 +34,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const ink = ivyInk;
-const paper = ivyCanvas;
 const green = ivyGreen;
 
 /// The first three are tabs; the rest open over them with a back arrow.
@@ -183,7 +181,7 @@ Future<void> main() async {
   );
 }
 
-class MyBudget extends StatelessWidget {
+class MyBudget extends StatefulWidget {
   const MyBudget({
     super.key,
     required this.preferences,
@@ -197,39 +195,35 @@ class MyBudget extends StatelessWidget {
   final SharedPreferences preferences;
 
   @override
+  State<MyBudget> createState() => _MyBudgetState();
+}
+
+class _MyBudgetState extends State<MyBudget> {
+  late ThemeMode themeMode = ThemeMode.values.firstWhere(
+    (mode) => mode.name == widget.preferences.getString('themeMode'),
+    orElse: () => ThemeMode.system,
+  );
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    setState(() => themeMode = mode);
+    await widget.preferences.setString('themeMode', mode.name);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'MyBudget',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        fontFamily: 'Raleway',
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: ivyPurple,
-          primary: ivyPurple,
-          surface: paper,
-        ),
-        scaffoldBackgroundColor: paper,
-        textTheme: ivyTextTheme(ThemeData.light().textTheme),
-        cardTheme: CardThemeData(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-        ),
-        navigationBarTheme: const NavigationBarThemeData(
-          backgroundColor: Colors.white,
-          indicatorColor: ivySurface,
-          elevation: 0,
-        ),
-        chipTheme: const ChipThemeData(shape: StadiumBorder()),
-      ),
+      theme: ivyTheme(Brightness.light),
+      darkTheme: ivyTheme(Brightness.dark),
+      themeMode: themeMode,
       home: Wallet(
-        preferences: preferences,
-        bankStore: bankStore,
-        reportingZone: reportingZone,
-        updates: updates,
+        preferences: widget.preferences,
+        bankStore: widget.bankStore,
+        reportingZone: widget.reportingZone,
+        updates: widget.updates,
+        themeMode: themeMode,
+        onThemeMode: setThemeMode,
       ),
     );
   }
@@ -242,11 +236,15 @@ class Wallet extends StatefulWidget {
     this.bankStore,
     this.reportingZone,
     this.updates,
+    this.themeMode = ThemeMode.system,
+    this.onThemeMode,
   });
   final BankStore? bankStore;
   final tz.Location? reportingZone;
   final UpdateChecker? updates;
   final SharedPreferences preferences;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeMode;
 
   @override
   State<Wallet> createState() => _WalletState();
@@ -546,6 +544,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   late final CategoryStyles styles = CategoryStyles(widget.preferences);
 
+  /// Colors for the current light or dark theme.
+  IvyColors get c => context.ivy;
+
   Screen screen = Screen.overview;
 
   /// Screens to return to from Settings, Categories and the chart.
@@ -632,9 +633,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final dark = screen == Screen.chart;
-    final background = dark ? ivyDark : paper;
-    final foreground = dark ? Colors.white : ink;
+    final background = c.canvas;
+    final foreground = c.ink;
     return PopScope(
       canPop: backStack.isEmpty,
       onPopInvokedWithResult: (didPop, _) {
@@ -718,11 +718,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     padding: const EdgeInsets.only(bottom: 10),
     child: Text(
       text,
-      style: const TextStyle(
-        fontSize: 29,
-        fontWeight: FontWeight.w800,
-        color: ink,
-      ),
+      style: TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: c.ink),
     ),
   );
 
@@ -768,11 +764,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// Month and currency controls; [compactLine] fades in on the Overview
   /// header once the summary scrolls under it.
-  Widget dateControls({String? compactLine, bool dark = false}) {
+  Widget dateControls({String? compactLine}) {
     final motion = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
-    final foreground = dark ? Colors.white : ink;
+    final foreground = c.ink;
     final row = Row(
       children: [
         IconButton(
@@ -867,7 +863,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           icon: const Icon(Icons.chevron_right),
         ),
         DropdownButton<String>(
-          dropdownColor: dark ? ivyDarkSurface : null,
+          dropdownColor: c.card,
           underline: const SizedBox(),
           style: TextStyle(
             color: foreground,
@@ -1014,11 +1010,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ),
           PinnedHeaderSliver(
             child: ColoredBox(
-              color: overviewCanvas,
+              color: c.canvas,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
                 child: Material(
-                  color: Colors.white,
+                  color: c.card,
                   borderRadius: BorderRadius.circular(16),
                   elevation: compactHeader ? 2 : 0,
                   animationDuration: MediaQuery.disableAnimationsOf(context)
@@ -1049,8 +1045,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             Expanded(
               child: Text(
                 text,
-                style: const TextStyle(
-                  color: ink,
+                style: TextStyle(
+                  color: c.ink,
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
                 ),
@@ -1071,7 +1067,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   Widget spendingPreview(MonthlyReport report) {
     final all = slices(report);
     return Material(
-      color: ivyDark,
+      color: c.card,
       borderRadius: BorderRadius.circular(26),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1101,16 +1097,16 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                                 slice.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                style: TextStyle(
+                                  color: c.ink,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
                             Text(
                               '${slicePercent(slice, all)}%',
-                              style: const TextStyle(
-                                color: Colors.white70,
+                              style: TextStyle(
+                                color: c.muted,
                                 fontWeight: FontWeight.w800,
                                 fontFeatures: moneyFigures,
                               ),
@@ -1147,7 +1143,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       key: Key('category-$name'),
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: Colors.white,
+        color: c.card,
         borderRadius: BorderRadius.circular(22),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1184,7 +1180,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                         minHeight: 6,
                         borderRadius: BorderRadius.circular(6),
                         value: share,
-                        backgroundColor: ivySurface,
+                        backgroundColor: c.surface,
                         color: style.color,
                       ),
                     ],
@@ -1205,11 +1201,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       total: money(report.spending),
       money: money,
       period: Material(
-        color: ivyDarkSurface,
+        color: c.card,
         borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: const EdgeInsets.only(right: 10),
-          child: dateControls(dark: true),
+          child: dateControls(),
         ),
       ),
       onCategory: (name) =>
@@ -1244,7 +1240,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         drillHeader(heading, line, report),
       const SizedBox(height: 10),
       Material(
-        color: Colors.white,
+        color: c.card,
         borderRadius: BorderRadius.circular(18),
         child: Padding(
           padding: const EdgeInsets.only(right: 10),
@@ -1285,9 +1281,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final (color, icon, gradient) = switch (line?.kind) {
       _ when style != null => (style.color, style.icon, null),
       Kind.income => (ivyGreen, Icons.south_west_rounded, ivyGreenLight),
-      Kind.expense => (ivyDark, Icons.north_east_rounded, null),
+      Kind.expense => (c.inverse, Icons.north_east_rounded, null),
       Kind.inflow => (ivyPurple, Icons.rule_rounded, null),
-      _ => (ivyDark, accountFilter?.icon ?? Icons.account_balance, null),
+      _ => (c.inverse, accountFilter?.icon ?? Icons.account_balance, null),
     };
     final text = onColor(color);
     return Container(
@@ -1393,15 +1389,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 children: [
                   Text(
                     label,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
-                      color: ink,
+                      color: c.ink,
                     ),
                   ),
                   Text(
                     DateFormat('EEEE').format(day),
-                    style: const TextStyle(color: ivyMuted, fontSize: 12),
+                    style: TextStyle(color: c.muted, fontSize: 12),
                   ),
                 ],
               ),
@@ -1409,10 +1405,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             if (showTotals && group.any((entry) => !entry.pending))
               Text(
                 money(total, group.first.account.currency),
-                style: const TextStyle(
-                  color: Color(0xff5d6b64),
-                  fontWeight: FontWeight.w600,
-                ),
+                style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
               ),
           ],
         ),
@@ -1457,7 +1450,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: Colors.white,
+        color: c.card,
         borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1480,7 +1473,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     Pill(
                       label: entry.account.name,
                       icon: entry.account.icon,
-                      background: ivySurface,
+                      background: c.surface,
                     ),
                   ],
                 ),
@@ -1513,7 +1506,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       radius: 13,
                       backgroundColor: incoming
                           ? ivyGreen.withValues(alpha: 0.15)
-                          : ivySurface,
+                          : c.surface,
                       child: Icon(
                         incoming
                             ? Icons.south_west_rounded
@@ -1521,7 +1514,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                             ? Icons.swap_horiz_rounded
                             : Icons.north_east_rounded,
                         size: 15,
-                        color: incoming ? ivyGreen : ink,
+                        color: incoming ? ivyGreen : c.ink,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1529,7 +1522,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       child: MoneyText(
                         money(cents, entry.account.currency),
                         size: 19,
-                        color: incoming ? ivyGreen : ink,
+                        color: incoming ? ivyGreen : c.ink,
                       ),
                     ),
                   ],
@@ -1621,6 +1614,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ),
     onManageCategories: () => navigate(Screen.categories),
     reportingZone: widget.reportingZone?.name,
+    themeMode: widget.themeMode,
+    onThemeMode: widget.onThemeMode,
     onAppUpdates:
         widget.bankStore != null &&
             defaultTargetPlatform == TargetPlatform.android

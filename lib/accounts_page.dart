@@ -9,7 +9,6 @@ import 'wallet_models.dart';
 import 'ivy_style.dart';
 
 const _green = ivyGreen;
-const _muted = ivyMuted;
 
 /// Card colors, assigned by position so each account keeps its color.
 const _accountColors = [
@@ -81,10 +80,10 @@ class AccountsPage extends StatelessWidget {
             ),
           ),
         if (accounts.isNotEmpty) ...[
-          const Text(
+          Text(
             'Choose which accounts appear in your monthly overview. '
             'Excluded accounts keep their activity.',
-            style: TextStyle(color: _muted),
+            style: TextStyle(color: context.ivy.muted),
           ),
           const SizedBox(height: 12),
         ],
@@ -138,15 +137,18 @@ class _BalanceSummary extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 18),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.ivy.card,
         borderRadius: BorderRadius.circular(26),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Total balance',
-            style: TextStyle(color: _muted, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: context.ivy.muted,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           const SizedBox(height: 6),
           for (final MapEntry(key: currency, value: total) in totals.entries)
@@ -163,7 +165,7 @@ class _BalanceSummary extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(
                       '$currency · ${_counted(currency)}',
-                      style: const TextStyle(color: _muted),
+                      style: TextStyle(color: context.ivy.muted),
                     ),
                   ),
                 ],
@@ -208,8 +210,8 @@ class _AccountCard extends StatelessWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
-              color: Colors.white70,
+            style: TextStyle(
+              color: context.ivy.muted,
               fontSize: 10.5,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.4,
@@ -219,14 +221,14 @@ class _AccountCard extends StatelessWidget {
           MoneyText(
             formatMoney(amount, account.currency),
             size: 15,
-            color: Colors.white,
+            color: context.ivy.ink,
           ),
         ],
       ),
     );
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
-      color: ivyDark,
+      color: context.ivy.card,
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
@@ -295,10 +297,10 @@ class _AccountCard extends StatelessWidget {
           SwitchListTile(
             dense: true,
             activeThumbColor: ivyGreenLight,
-            title: const Text(
+            title: Text(
               'Include in overview',
               style: TextStyle(
-                color: Colors.white,
+                color: context.ivy.ink,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -309,7 +311,7 @@ class _AccountCard extends StatelessWidget {
                     ? 'Counts toward monthly totals'
                     : 'Activity still available',
                 key: ValueKey(included),
-                style: const TextStyle(color: Colors.white70),
+                style: TextStyle(color: context.ivy.muted),
               ),
             ),
             value: included,

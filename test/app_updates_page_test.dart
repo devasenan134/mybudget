@@ -179,6 +179,8 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('App updates'), 200);
+    await tester.ensureVisible(find.text('App updates'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('App updates'));
     await tester.pumpAndSettle();
     expect(find.text('Check for update'), findsOneWidget);
