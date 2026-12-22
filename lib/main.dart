@@ -41,6 +41,7 @@ import 'simplefin.dart';
 import 'budgets.dart';
 import 'period.dart';
 import 'planned.dart';
+import 'reminder.dart';
 import 'privacy.dart';
 import 'reports.dart';
 import 'rules.dart';
@@ -208,6 +209,9 @@ Future<void> main() async {
       appLock: defaultTargetPlatform == TargetPlatform.android
           ? const AppLock()
           : null,
+      reminder: defaultTargetPlatform == TargetPlatform.android
+          ? Reminder(tz.getLocation(zone))
+          : null,
     ),
   );
 }
@@ -221,8 +225,12 @@ class MyBudget extends StatefulWidget {
     this.reportingZone,
     this.updates,
     this.appLock,
+    this.reminder,
   });
   final BankStore? bankStore;
+
+  /// Null hides Daily reminder.
+  final Reminder? reminder;
 
   /// Null hides App lock (tests, and platforms without it).
   final AppLock? appLock;
@@ -269,6 +277,7 @@ class _MyBudgetState extends State<MyBudget> {
         reportingZone: widget.reportingZone,
         updates: widget.updates,
         appLock: widget.appLock,
+        reminder: widget.reminder,
         themeMode: themeMode,
         onThemeMode: setThemeMode,
       ),
@@ -288,6 +297,7 @@ class Wallet extends StatefulWidget {
     this.onThemeMode,
     this.onRestored,
     this.appLock,
+    this.reminder,
   });
   final BankStore? bankStore;
   final tz.Location? reportingZone;
@@ -300,6 +310,7 @@ class Wallet extends StatefulWidget {
   /// Called after a restore so a fresh wallet reads the new data.
   final VoidCallback? onRestored;
   final AppLock? appLock;
+  final Reminder? reminder;
 
   @override
   State<Wallet> createState() => _WalletState();
@@ -356,6 +367,49 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final ok = await widget.appLock!.unlock('Unlock MyBudget');
     unlocking = false;
     if (ok && mounted) setState(() => locked = false);
+  }
+
+  /// The daily reminder's time as "HH:mm", or null when it's off.
+  late String? reminderAt = widget.reminder == null
+      ? null
+      : widget.database.setting('reminder');
+
+  TimeOfDay? get reminderTime => switch (reminderAt?.split(':')) {
+    [final h, final m] => TimeOfDay(
+      hour: int.tryParse(h) ?? 20,
+      minute: int.tryParse(m) ?? 0,
+    ),
+    _ => null,
+  };
+
+  Future<void> setReminder(bool on) async {
+    final reminder = widget.reminder;
+    if (reminder == null) return;
+    TimeOfDay? time;
+    if (on) {
+      time = await showTimePicker(
+        context: context,
+        initialTime: reminderTime ?? const TimeOfDay(hour: 20, minute: 0),
+        helpText: 'Remind me every day at',
+      );
+      if (time == null || !mounted) return;
+      if (!await reminder.allow()) {
+        showBankNotice(
+          'Notifications are off for MyBudget. Allow them in Android '
+          'settings to get the reminder.',
+        );
+        return;
+      }
+      await reminder.schedule(time);
+    } else {
+      await reminder.cancel();
+    }
+    final saved = time == null
+        ? null
+        : '${time.hour.toString().padLeft(2, '0')}:'
+              '${time.minute.toString().padLeft(2, '0')}';
+    widget.database.setSetting('reminder', saved);
+    if (mounted) setState(() => reminderAt = saved);
   }
 
   Future<void> setLock(bool on) async {
@@ -1179,6 +1233,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     if (manual.accounts.isNotEmpty) setWorkspace(false);
     unawaited(loadBank());
+    // Keeps the reminder scheduled after updates and time zone changes.
+    if (reminderTime case final time?) {
+      unawaited(widget.reminder!.schedule(time).catchError((Object _) {}));
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       checkForUpdate();
       if (locked) unlock();
@@ -3045,6 +3103,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     hideIncome: hideIncome,
     lockOn: lockOn,
     onLock: widget.appLock == null ? null : setLock,
+    reminder: reminderTime?.format(context),
+    onReminder: widget.reminder == null ? null : setReminder,
     onHideBalance: (on) {
       widget.database.setSetting('hideBalance', on ? 'true' : null);
       setState(() => hideBalance = on);

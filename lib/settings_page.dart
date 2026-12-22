@@ -205,6 +205,8 @@ class SettingsPage extends StatelessWidget {
     this.onHideIncome,
     this.lockOn = false,
     this.onLock,
+    this.reminder,
+    this.onReminder,
     this.themeMode = ThemeMode.system,
     this.onThemeMode,
     this.onAccounts,
@@ -257,6 +259,10 @@ class SettingsPage extends StatelessWidget {
   /// Null hides App lock.
   final bool lockOn;
   final ValueChanged<bool>? onLock;
+
+  /// The reminder time, or null when off; null [onReminder] hides it.
+  final String? reminder;
+  final ValueChanged<bool>? onReminder;
 
   @override
   Widget build(BuildContext context) {
@@ -510,6 +516,21 @@ class SettingsPage extends StatelessWidget {
                   ),
                   value: lockOn,
                   onChanged: onLock,
+                ),
+              if (onReminder != null)
+                SwitchListTile(
+                  secondary: Icon(
+                    Icons.notifications_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('Daily reminder'),
+                  subtitle: Text(
+                    reminder == null
+                        ? 'A nudge to check your transactions'
+                        : 'Every day at $reminder',
+                  ),
+                  value: reminder != null,
+                  onChanged: onReminder,
                 ),
             ],
           ),
