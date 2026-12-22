@@ -156,4 +156,50 @@ void main() {
     expect(find.text('Farmers market'), findsNothing);
     expect(db.manualData.accounts.single.balance, 0);
   });
+
+  testWidgets('renaming a category moves manual expenses without edits', (
+    tester,
+  ) async {
+    final cash = account(db, 'Cash');
+    final id = db.saveManual(
+      kind: Kind.expense,
+      account: cash,
+      date: DateTime.now(),
+      name: 'Diner',
+      cents: 1500,
+      category: 'Dining',
+    );
+    final preferences = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manage categories'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit Dining'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'Eating out');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(db.manualData.entries.single.category, 'Eating out');
+    expect(db.edits.containsKey(id), isFalse);
+
+    // Later changes to the manual row still take effect.
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transactions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Diner'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Income'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save transaction'));
+    await tester.tap(find.text('Save transaction'));
+    await tester.pumpAndSettle();
+    expect(find.text('Eating out'), findsNothing);
+    expect(db.manualData.entries.single.kind, Kind.income);
+  });
 }

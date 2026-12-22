@@ -515,6 +515,13 @@ class BudgetDb {
     return changed;
   }
 
+  /// Moves manual transactions from category [old] to [name], or to
+  /// Uncategorized when [name] is null.
+  void renameManualCategory(String old, String? name) => database.execute(
+    'update transactions set category = ? where category = ?',
+    [name, old],
+  );
+
   void renameTransaction(String id, String name) => database.execute(
     'update transactions set name = ? where id = ?',
     [name, rowId(id)],

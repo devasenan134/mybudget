@@ -32,6 +32,14 @@ void main() {
                   'amount': '-60.00',
                   'description': 'ATM withdrawal',
                 },
+                {
+                  'id': 't2',
+                  'posted': 0,
+                  'pending': true,
+                  'transacted_at': posted,
+                  'amount': '-20.00',
+                  'description': 'Pending ATM',
+                },
               ],
             },
           ],
@@ -63,6 +71,27 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Transactions'));
       await tester.pumpAndSettle();
+      // A pending one can't link to a manual account yet.
+      await tester.drag(find.text('ATM withdrawal'), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pending ATM'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Expense').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Transfer').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Manual accounts are available once it posts.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Not in MyBudget').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Cash'), findsNothing);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('ATM withdrawal'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Expense').last);

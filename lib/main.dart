@@ -710,15 +710,23 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         .format(cents / math.pow(10, currencyDigits(code ?? currency)));
   }
 
-  Classification classification(Entry entry) =>
-      edits[entry.id] ??
-      detected[entry.id] ??
-      Classification(
-        entry.kind,
-        entry.suggestion == Kind.refund ? null : entry.category,
-        counterpart: entry.counterpart,
-        pair: entry.pair,
-      );
+  /// A manual transaction's own row is its classification; bank
+  /// transactions use the user's edit, then detection, then the import.
+  Classification classification(Entry entry) => entry.account.manual
+      ? Classification(
+          entry.kind,
+          entry.category,
+          counterpart: entry.counterpart,
+          pair: entry.pair,
+        )
+      : edits[entry.id] ??
+            detected[entry.id] ??
+            Classification(
+              entry.kind,
+              entry.suggestion == Kind.refund ? null : entry.category,
+              counterpart: entry.counterpart,
+              pair: entry.pair,
+            );
 
   bool needsReview(Entry entry) {
     final value = classification(entry);
@@ -2081,10 +2089,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         categories.remove(old);
         for (final entry in entries) {
           final value = classification(entry);
-          if (value.category == old) {
+          if (value.category == old && !entry.account.manual) {
             edits[entry.id] = Classification(value.kind, null);
           }
         }
+        widget.database.renameManualCategory(old!, null);
+        manual = widget.database.manualData;
         if (reportLine?.category == old) reportLine = null;
       });
       await persistEdits();
@@ -2112,10 +2122,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         categories[categories.indexOf(old)] = name;
         for (final entry in entries) {
           final value = classification(entry);
-          if (value.category == old) {
+          if (value.category == old && !entry.account.manual) {
             edits[entry.id] = Classification(value.kind, name);
           }
         }
+        widget.database.renameManualCategory(old, name);
+        manual = widget.database.manualData;
         if (reportLine?.category == old) {
           reportLine = ReportLine.category(name);
         }
@@ -2305,10 +2317,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     var counterpart = original.counterpart;
     final suggestion = suggestedCategory(entry);
     final incoming = signedCents(entry) > 0;
+    // A pending transaction often posts with a new id, which would strand
+    // the manual side, so manual accounts wait until it posts.
     final others = [
       for (final account in activeAccounts)
         if (account.key != entry.account.key &&
-            account.currency == entry.account.currency)
+            account.currency == entry.account.currency &&
+            !(entry.pending && account.manual))
           account,
     ];
     final cards = [
@@ -2416,9 +2431,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                         : null,
                     decoration: InputDecoration(
                       labelText: incoming ? 'From account' : 'To account',
-                      helperText: kind == Kind.cardPayment
-                          ? 'Not counted as spending: the card’s purchases are.'
-                          : 'Left out of income and spending.',
+                      helperText: [
+                        kind == Kind.cardPayment
+                            ? 'Not counted as spending: the card’s purchases are.'
+                            : 'Left out of income and spending.',
+                        if (entry.pending && manual.accounts.isNotEmpty)
+                          'Manual accounts are available once it posts.',
+                      ].join(' '),
+                      helperMaxLines: 3,
                     ),
                     items: [
                       for (final account in options(kind))
