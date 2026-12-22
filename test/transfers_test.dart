@@ -10,6 +10,7 @@ const chequing = Account('Chequing', 'CAD', 0, Icons.abc, bankId: 'chq');
 const savings = Account('Savings', 'CAD', 0, Icons.abc, bankId: 'sav');
 const card = Account('Card', 'CAD', 0, Icons.abc, bankId: 'card', isCard: true);
 const usd = Account('USD', 'USD', 0, Icons.abc, bankId: 'usd');
+const other = Account('Other', 'CAD', 0, Icons.abc, bankId: 'oth');
 
 Entry out(String id, Account a, int day, int cents) =>
     Entry(id, a, DateTime(2026, 12, day), id, cents, Kind.expense);
@@ -72,6 +73,36 @@ void main() {
     ]);
     expect(found['a']!.pair, 'b');
     expect(found.containsKey('c'), isFalse);
+  });
+
+  test('a tied entry is not matched to a farther candidate either', () {
+    final found = detectTransfers([
+      out('a', chequing, 5, 100),
+      into('b', savings, 4, 100),
+      into('c', card, 6, 100),
+      into('d', other, 8, 100),
+    ]);
+    expect(found, isEmpty);
+  });
+
+  test('a card purchase never pairs with a deposit elsewhere', () {
+    expect(
+      detectTransfers([
+        out('meal', card, 3, 2500),
+        into('etr', chequing, 4, 2500),
+      ]),
+      isEmpty,
+    );
+  });
+
+  test('paying a hidden card stays spending', () {
+    expect(
+      detectTransfers(
+        [out('pay', chequing, 10, 300), into('recv', card, 11, 300)],
+        hidden: {'card'},
+      ),
+      isEmpty,
+    );
   });
 
   test('card payment pairs leave spending and net cash flow alone', () {

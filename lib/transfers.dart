@@ -20,10 +20,14 @@ int dayGap(DateTime a, DateTime b) => DateTime.utc(
 /// Pairs are one-to-one, closest dates first. An entry with two equally
 /// close candidates is left alone rather than guessed. Pending entries and
 /// [skip] (transactions the user already classified) are never matched.
-/// Arriving on a credit card from a non-card account makes a card payment.
+/// A credit card is never the sending side: its outflows are purchases.
+/// Arriving on a credit card from a bank account makes a card payment,
+/// unless the card is in [hidden]: its purchases aren't counted, so the
+/// payment stays spending.
 Map<String, Classification> detectTransfers(
   Iterable<Entry> entries, {
   Set<String> skip = const {},
+  Set<String> hidden = const {},
   int window = 5,
 }) {
   final open = [
@@ -32,11 +36,12 @@ Map<String, Classification> detectTransfers(
   ];
   final pairs = <(int, Entry, Entry)>[];
   for (final out in open) {
-    if (signedAmount(out) >= 0) continue;
+    if (signedAmount(out) >= 0 || out.account.isCard) continue;
     for (final into in open) {
       if (signedAmount(into) != -signedAmount(out) ||
           into.account.key == out.account.key ||
-          into.account.currency != out.account.currency) {
+          into.account.currency != out.account.currency ||
+          (into.account.isCard && hidden.contains(into.account.key))) {
         continue;
       }
       final gap = dayGap(out.date, into.date);
@@ -49,15 +54,20 @@ Map<String, Classification> detectTransfers(
   final result = <String, Classification>{};
   for (final (gap, out, into) in pairs) {
     if (used.contains(out.id) || used.contains(into.id)) continue;
-    // Another open pair just as close on either side: don't guess.
-    final ambiguous = pairs.any(
-      (p) =>
-          p.$1 == gap &&
-          ((p.$2 == out && p.$3 != into) || (p.$3 == into && p.$2 != out)) &&
-          !used.contains(p.$2.id) &&
-          !used.contains(p.$3.id),
+    // Another open pair just as close on either side: don't guess, and keep
+    // the tied entry out of later, farther pairs too.
+    bool free(Entry e) => !used.contains(e.id);
+    final outTied = pairs.any(
+      (p) => p.$1 == gap && p.$2 == out && p.$3 != into && free(p.$3),
     );
-    if (ambiguous) continue;
+    final intoTied = pairs.any(
+      (p) => p.$1 == gap && p.$3 == into && p.$2 != out && free(p.$2),
+    );
+    if (outTied || intoTied) {
+      if (outTied) used.add(out.id);
+      if (intoTied) used.add(into.id);
+      continue;
+    }
     final kind = into.account.isCard && !out.account.isCard
         ? Kind.cardPayment
         : Kind.transfer;

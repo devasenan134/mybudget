@@ -574,7 +574,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   /// the transactions or edits change.
   Map<String, Classification> get detected {
     if (!identical(_detectedFor, entries) || _detectedEdits != _editsVersion) {
-      _detected = detectTransfers(entries, skip: edits.keys.toSet());
+      _detected = detectTransfers(
+        entries,
+        skip: edits.keys.toSet(),
+        hidden: excluded,
+      );
       _detectedFor = entries;
       _detectedEdits = _editsVersion;
     }
@@ -1668,9 +1672,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     accounts: activeAccounts,
     hiddenKeys: excluded,
     onShow: (account, show) async {
-      setState(
-        () => show ? excluded.remove(account.key) : excluded.add(account.key),
-      );
+      setState(() {
+        show ? excluded.remove(account.key) : excluded.add(account.key);
+        _editsVersion++; // detection skips hidden cards
+      });
       await widget.preferences.setStringList('excluded', excluded.toList());
     },
     onEdit: editAccount,
@@ -1917,7 +1922,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     ];
     final cards = [
       for (final account in others)
-        if (account.isCard) account,
+        if (account.isCard && !excluded.contains(account.key)) account,
     ];
     // Accounts the picker offers for [kind]; null means not in MyBudget.
     List<Account?> options(Kind kind) => switch (kind) {
