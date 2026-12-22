@@ -22,6 +22,36 @@ Future<BudgetDb> openCategories(WidgetTester tester) async {
 }
 
 void main() {
+  test('every category gets its own icon', () async {
+    SharedPreferences.setMockInitialValues({});
+    final db = BudgetDb.memory(await SharedPreferences.getInstance());
+    // Two categories saved with the same icon, as older builds allowed.
+    db.saveStyle('Food', 0xff13b886, 'tag');
+    db.saveStyle('Lend', 0xff6a4cf5, 'tag');
+    final names = [
+      'Food',
+      'Lend',
+      'Rent',
+      'Online Shopping',
+      'Shopping',
+      'Health',
+      'Entertainment',
+      'Subscription',
+      'Fashion',
+      'Groceries',
+    ];
+    final styles = CategoryStyles(db, names);
+    final icons = [for (final name in names) styles.of(name).iconKey];
+    expect(icons.toSet(), hasLength(names.length));
+    expect(icons, isNot(contains('other'))); // kept for Uncategorized
+    expect(styles.of('Food').iconKey, 'fastfood'); // old default replaced
+    expect(styles.of('Lend').iconKey, 'lend');
+    expect(styles.of('Rent').iconKey, 'rent');
+    expect(styles.of('Fashion').iconKey, 'clothes');
+    expect(styles.of('Food').color, const Color(0xff13b886));
+    expect(styles.usedIcons(except: 'Rent'), isNot(contains('rent')));
+  });
+
   test('percent shares ignore categories netted to zero or below', () {
     const style = uncategorizedStyle;
     const slices = [

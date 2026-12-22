@@ -332,8 +332,108 @@ const categoryIcons = <String, IconData>{
   'subscriptions': Icons.subscriptions_outlined,
   'savings': Icons.savings_outlined,
   'work': Icons.work_outline,
+  'fastfood': Icons.fastfood_outlined,
+  'online': Icons.shopping_cart_outlined,
+  'rent': Icons.key_outlined,
+  'lend': Icons.handshake_outlined,
+  'charity': Icons.volunteer_activism_outlined,
+  'taxes': Icons.account_balance_outlined,
+  'beauty': Icons.spa_outlined,
+  'books': Icons.menu_book_outlined,
+  'music': Icons.music_note_outlined,
+  'electricity': Icons.bolt_outlined,
+  'water': Icons.water_drop_outlined,
+  'parking': Icons.local_parking_outlined,
+  'bike': Icons.pedal_bike_outlined,
+  'tools': Icons.build_outlined,
+  'baby': Icons.baby_changing_station_outlined,
   'other': Icons.category_outlined,
 };
+
+/// Icons a category name suggests, best first.
+const _iconHints = <String, List<String>>{
+  'food': ['fastfood', 'dining'],
+  'groc': ['groceries'],
+  'dining': ['dining'],
+  'restaurant': ['dining'],
+  'coffee': ['coffee'],
+  'cafe': ['coffee'],
+  'transport': ['transport'],
+  'transit': ['transport'],
+  'bus': ['transport'],
+  'car': ['car'],
+  'auto': ['car'],
+  'gas': ['fuel'],
+  'fuel': ['fuel'],
+  'rent': ['rent', 'home'],
+  'hous': ['home'],
+  'home': ['home'],
+  'bill': ['bills'],
+  'utilit': ['electricity', 'bills'],
+  'electric': ['electricity'],
+  'water': ['water'],
+  'phone': ['phone'],
+  'mobile': ['phone'],
+  'internet': ['internet'],
+  'online': ['online'],
+  'shop': ['shopping'],
+  'fashion': ['clothes'],
+  'cloth': ['clothes'],
+  'health': ['health'],
+  'medic': ['health'],
+  'pharm': ['pharmacy'],
+  'gym': ['fitness'],
+  'fitness': ['fitness'],
+  'sport': ['fitness'],
+  'educ': ['education'],
+  'school': ['education'],
+  'tuition': ['education'],
+  'book': ['books'],
+  'entertain': ['entertainment'],
+  'game': ['entertainment'],
+  'fun': ['entertainment'],
+  'movie': ['movies'],
+  'music': ['music'],
+  'travel': ['travel'],
+  'trip': ['travel'],
+  'gift': ['gifts'],
+  'pet': ['pets'],
+  'kid': ['kids'],
+  'child': ['kids'],
+  'baby': ['baby'],
+  'insur': ['insurance'],
+  'subscri': ['subscriptions'],
+  'saving': ['savings'],
+  'work': ['work'],
+  'salary': ['work'],
+  'lend': ['lend'],
+  'loan': ['lend'],
+  'debt': ['lend'],
+  'charit': ['charity'],
+  'donat': ['charity'],
+  'tax': ['taxes'],
+  'beauty': ['beauty'],
+  'salon': ['beauty'],
+  'parking': ['parking'],
+  'bike': ['bike'],
+  'repair': ['tools'],
+};
+
+/// An icon for [name] that isn't in [used]: one the name suggests, else
+/// the first free one. 'tag' only when every icon is taken.
+String pickCategoryIcon(String name, Set<String> used) {
+  final lower = name.toLowerCase();
+  for (final MapEntry(:key, :value) in _iconHints.entries) {
+    if (!lower.contains(key)) continue;
+    for (final icon in value) {
+      if (!used.contains(icon)) return icon;
+    }
+  }
+  return categoryIcons.keys.firstWhere(
+    (icon) => !used.contains(icon) && icon != 'other',
+    orElse: () => 'tag',
+  );
+}
 
 const categoryColors = <Color>[
   Color(0xff13b886),
@@ -369,29 +469,67 @@ const _defaultStyles = {
   'shopping': CategoryStyle(Color(0xffe84fd8), 'shopping'),
 };
 
-/// Saved category colors and icons, keyed by category name.
+/// Category colors and icons, keyed by category name. Every category in
+/// [categories] gets its own icon: a saved icon another category already
+/// uses (earlier in the list), or the old default 'tag', is replaced by a
+/// free one the name suggests.
 class CategoryStyles {
-  CategoryStyles(this.database)
+  CategoryStyles(this.database, this.categories)
     : _saved = {
         for (final MapEntry(:key, :value) in database.styles.entries)
           key: CategoryStyle(Color(value.color), value.icon),
       };
 
   final BudgetDb database;
-  final Map<String, CategoryStyle> _saved;
 
-  /// Saved style, else a default for the starter categories, else a color
-  /// picked from the name so it stays stable between launches.
+  /// The wallet's live category list.
+  final List<String> categories;
+  final Map<String, CategoryStyle> _saved;
+  Map<String, CategoryStyle> _resolved = const {};
+  String _resolvedFor = '';
+  int _version = 0;
+
+  Color _colorFor(String name) =>
+      categoryColors[name.codeUnits.fold(0, (a, b) => a + b) %
+          (categoryColors.length - 2)];
+
+  Map<String, CategoryStyle> get _styles {
+    final key = '$_version\u0000${categories.join('\u0000')}';
+    if (key != _resolvedFor) {
+      final used = {uncategorizedStyle.iconKey};
+      _resolved = {
+        for (final name in categories)
+          name: () {
+            final base = _saved[name] ?? _defaultStyles[name.toLowerCase()];
+            var icon = base?.iconKey;
+            // 'tag' was every new category's default before 0.7.4.
+            if (icon == null || icon == 'tag' || used.contains(icon)) {
+              icon = pickCategoryIcon(name, used);
+            }
+            used.add(icon);
+            return CategoryStyle(base?.color ?? _colorFor(name), icon);
+          }(),
+      };
+      _resolvedFor = key;
+    }
+    return _resolved;
+  }
+
   CategoryStyle of(String? name) {
     if (name == null || name == 'Uncategorized') return uncategorizedStyle;
-    return _saved[name] ??
-        _defaultStyles[name.toLowerCase()] ??
+    return _styles[name] ??
         CategoryStyle(
-          categoryColors[name.codeUnits.fold(0, (a, b) => a + b) %
-              (categoryColors.length - 2)],
-          'tag',
+          _colorFor(name),
+          pickCategoryIcon(name, usedIcons().keys.toSet()),
         );
   }
+
+  /// Icon keys in use, with the category using each, leaving out [except].
+  Map<String, String> usedIcons({String? except}) => {
+    uncategorizedStyle.iconKey: 'Uncategorized',
+    for (final MapEntry(:key, :value) in _styles.entries)
+      if (key != except) value.iconKey: key,
+  };
 
   Future<void> save(
     String name,
@@ -400,11 +538,13 @@ class CategoryStyles {
   }) async {
     if (previous != null) remove(previous);
     _saved[name] = style;
+    _version++;
     database.saveStyle(name, style.color.toARGB32(), style.iconKey);
   }
 
   Future<void> remove(String name) async {
     _saved.remove(name);
+    _version++;
     database.removeStyle(name);
   }
 }

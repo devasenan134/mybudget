@@ -767,7 +767,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   int _detectedEdits = -1;
   int _editsVersion = 0;
 
-  late final CategoryStyles styles = CategoryStyles(widget.database);
+  late final CategoryStyles styles = CategoryStyles(
+    widget.database,
+    categories,
+  );
 
   /// Colors for the current light or dark theme.
   IvyColors get c => context.ivy;
@@ -2197,6 +2200,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       context,
       name: old,
       style: styles.of(old ?? 'New category'),
+      taken: styles.usedIcons(except: old),
     );
     if (!mounted || result == null) return;
     if (result.delete) {

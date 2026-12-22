@@ -359,18 +359,6 @@ class SettingsPage extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: onAppUpdates,
                 ),
-              ListTile(
-                leading: Icon(
-                  Icons.description_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                title: const Text('Open-source licenses'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => showLicensePage(
-                  context: context,
-                  applicationName: 'MyBudget',
-                ),
-              ),
             ],
           ),
         ),

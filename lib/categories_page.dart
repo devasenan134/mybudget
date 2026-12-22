@@ -190,6 +190,7 @@ Future<CategoryEdit?> showCategoryEditor(
   BuildContext context, {
   String? name,
   required CategoryStyle style,
+  Map<String, String> taken = const {},
 }) {
   var proposed = name ?? '';
   var color = style.color;
@@ -282,6 +283,7 @@ Future<CategoryEdit?> showCategoryEditor(
                 iconKey,
                 color,
                 (key) => update(() => iconKey = key),
+                taken: taken,
               ),
               const SizedBox(height: 22),
               FilledButton(
@@ -334,21 +336,24 @@ Widget iconChoices(
   Map<String, IconData> icons,
   String selected,
   Color color,
-  ValueChanged<String> onPick,
-) => Wrap(
+  ValueChanged<String> onPick, {
+  Map<String, String> taken = const {},
+}) => Wrap(
   spacing: 6,
   runSpacing: 6,
   children: [
     for (final MapEntry(:key, :value) in icons.entries)
       IconButton.filledTonal(
-        tooltip: key,
+        tooltip: taken[key] == null ? key : '$key (used by ${taken[key]})',
         isSelected: key == selected,
         style: IconButton.styleFrom(
           backgroundColor: key == selected ? color : context.ivy.surface,
           foregroundColor: key == selected ? onColor(color) : context.ivy.ink,
         ),
         icon: Icon(value),
-        onPressed: () => onPick(key),
+        onPressed: taken.containsKey(key) && key != selected
+            ? null
+            : () => onPick(key),
       ),
   ],
 );
