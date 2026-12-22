@@ -2,7 +2,7 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
-## Unreleased
+## 1.2.1 (build 5026)
 
 - The Liquid Glass icon no longer shows as a small tile in a white square when the phone is in dark mode.
 
