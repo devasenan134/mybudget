@@ -16,6 +16,7 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 
+import 'account_settings_page.dart';
 import 'accounts_page.dart';
 import 'app_updates.dart';
 import 'app_updates_page.dart';
@@ -37,11 +38,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 const green = ivyGreen;
 
 /// The first three are tabs; the rest open over them with a back arrow.
-enum Screen { overview, transactions, accounts, settings, categories, chart }
+enum Screen {
+  overview,
+  transactions,
+  accounts,
+  settings,
+  categories,
+  chart,
+  accountSettings,
+}
 
 const accounts = [
   Account('Everyday chequing', 'CAD', 423580, Icons.account_balance_outlined),
-  Account('Rewards credit card', 'CAD', -64219, Icons.credit_card_outlined),
+  Account(
+    'Rewards credit card',
+    'CAD',
+    -64219,
+    Icons.credit_card_outlined,
+    isCard: true,
+  ),
   Account('Travel savings', 'USD', 68000, Icons.savings_outlined),
 ];
 const defaultCategories = [
@@ -316,7 +331,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (store == null) return;
     try {
       final snapshot = store.readSnapshot();
-      final data = readBankData(snapshot, widget.reportingZone);
+      final data = readBankData(
+        snapshot,
+        widget.reportingZone,
+        overrides: accountOverrides,
+      );
       final credential = await store.access();
       if (!mounted) return;
       setState(() {
@@ -396,7 +415,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         'lastImport': now.toIso8601String(),
         'warning': result.warning,
       };
-      final updated = readBankData(snapshot, widget.reportingZone);
+      final updated = readBankData(
+        snapshot,
+        widget.reportingZone,
+        overrides: accountOverrides,
+      );
       await store.saveSnapshot(snapshot);
       if (!mounted) return;
       setState(() {
@@ -530,6 +553,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   late final List<String> categories =
       widget.preferences.getStringList('categories') ?? [...defaultCategories];
+
+  /// Account renames and types by [Account.key]; see [readBankData].
+  late final Map<String, dynamic> accountOverrides = jsonDecode(
+    widget.preferences.getString('accountOverrides') ?? '{}',
+  ) as Map<String, dynamic>;
+
+  /// Accounts switched off in Settings › Accounts: hidden everywhere.
   late final Set<String> excluded =
       (widget.preferences.getStringList('excluded') ?? <String>[]).toSet();
   late final Map<String, Classification> edits = {
@@ -577,9 +607,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         (entry.suggestion != null && !edits.containsKey(entry.id));
   }
 
+  List<Account> get shownAccounts => [
+    for (final account in activeAccounts)
+      if (!excluded.contains(account.key)) account,
+  ];
+
   List<Entry> get visibleMonth => entries
       .where(
         (entry) =>
+            !excluded.contains(entry.account.key) &&
             entry.date.year == month.year &&
             entry.date.month == month.month &&
             entry.account.currency == currency,
@@ -651,6 +687,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             Screen.settings => 'Settings',
             Screen.categories => 'Categories',
             Screen.chart => 'Spending by category',
+            Screen.accountSettings => 'Accounts',
             _ => 'MyBudget',
           }, style: TextStyle(fontWeight: FontWeight.w800, color: foreground)),
           actions: [
@@ -679,6 +716,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 Screen.transactions => transactions(),
                 Screen.settings => [settings()],
                 Screen.categories => [categoryList()],
+                Screen.accountSettings => [accountSettings()],
                 _ => accountList(),
               },
             ),
@@ -1538,24 +1576,57 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   List<Widget> accountList() => [
     title('Accounts'),
     AccountsPage(
-      accounts: activeAccounts,
-      excludedKeys: excluded,
+      accounts: shownAccounts,
+      hiddenCount: activeAccounts.length - shownAccounts.length,
+      onManageAccounts: () => navigate(Screen.accountSettings),
       syncStatus: syncStatus,
       syncProblem: bankMessage != null || importWarning != null,
       onOpenSettings: () => navigate(Screen.settings),
       thisMonth: accountMonthTotals(),
       onOpenAccount: (account) =>
           navigate(Screen.transactions, account: account),
-      onOverviewChanged: (account, include) async {
-        setState(
-          () => include
-              ? excluded.remove(account.key)
-              : excluded.add(account.key),
-        );
-        await widget.preferences.setStringList('excluded', excluded.toList());
-      },
     ),
   ];
+
+  Widget accountSettings() => AccountSettingsPage(
+    accounts: activeAccounts,
+    hiddenKeys: excluded,
+    onShow: (account, show) async {
+      setState(
+        () => show ? excluded.remove(account.key) : excluded.add(account.key),
+      );
+      await widget.preferences.setStringList('excluded', excluded.toList());
+    },
+    onEdit: editAccount,
+  );
+
+  /// Renames a bank account or sets its type, then rereads bank data so
+  /// every transaction shows the new name.
+  Future<void> editAccount(Account account) async {
+    if (account.bankId == null) {
+      showBankNotice('Sample accounts can’t be edited.');
+      return;
+    }
+    final result = await showAccountEditor(context, account, canRename: true);
+    final store = widget.bankStore;
+    if (result == null || store == null || !mounted) return;
+    accountOverrides[account.key] = {
+      if (result.name != null &&
+          result.name != (account.importedName ?? account.name))
+        'name': result.name,
+      'type': result.isCard ? 'card' : 'bank',
+    };
+    await widget.preferences.setString(
+      'accountOverrides',
+      jsonEncode(accountOverrides),
+    );
+    final data = readBankData(
+      store.readSnapshot(),
+      widget.reportingZone,
+      overrides: accountOverrides,
+    );
+    if (mounted) setState(() => bank = data);
+  }
 
   /// Posted money in and out this calendar month per account, transfers
   /// left out, for the account cards.
@@ -1616,6 +1687,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     reportingZone: widget.reportingZone?.name,
     themeMode: widget.themeMode,
     onThemeMode: widget.onThemeMode,
+    onAccounts: () => navigate(Screen.accountSettings),
     onAppUpdates:
         widget.bankStore != null &&
             defaultTargetPlatform == TargetPlatform.android

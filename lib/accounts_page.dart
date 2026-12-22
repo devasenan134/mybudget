@@ -10,7 +10,7 @@ import 'ivy_style.dart';
 
 const _green = ivyGreen;
 
-/// Card colors, assigned by position so each account keeps its color.
+/// Card colors, picked from the account key so each keeps its color.
 const _accountColors = [
   ivyGreen,
   Color(0xff243b7a),
@@ -20,16 +20,20 @@ const _accountColors = [
   Color(0xffe84f8a),
 ];
 
+Color accountColor(Account account) =>
+    _accountColors[account.key.codeUnits.fold(0, (a, b) => a + b) %
+        _accountColors.length];
+
 /// The Accounts tab: balances per currency, a sync status line that opens
-/// Settings, and one card per account. Holds no state; the wallet owns
+/// Settings, and one card per shown account. Holds no state; the wallet owns
 /// storage and sync.
 class AccountsPage extends StatelessWidget {
   const AccountsPage({
     super.key,
     required this.accounts,
-    required this.excludedKeys,
     required this.onOpenAccount,
-    required this.onOverviewChanged,
+    this.hiddenCount = 0,
+    this.onManageAccounts,
     this.syncStatus,
     this.syncProblem = false,
     this.onOpenSettings,
@@ -40,12 +44,13 @@ class AccountsPage extends StatelessWidget {
   /// transfers left out.
   final Map<String, ({int income, int expenses})> thisMonth;
 
+  /// Accounts switched on in Settings › Accounts.
   final List<Account> accounts;
-
-  /// [Account.key]s left out of the Monthly overview.
-  final Set<String> excludedKeys;
   final ValueChanged<Account> onOpenAccount;
-  final void Function(Account account, bool include) onOverviewChanged;
+
+  /// Accounts switched off, mentioned so they are easy to find again.
+  final int hiddenCount;
+  final VoidCallback? onManageAccounts;
 
   /// One-line bank sync summary; null hides it (no bank store).
   final String? syncStatus;
@@ -54,14 +59,11 @@ class AccountsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final motion = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 220);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (accounts.isNotEmpty) _BalanceSummary(accounts, excludedKeys),
+        if (accounts.isNotEmpty) _BalanceSummary(accounts),
         if (syncStatus case final status?)
           Card(
             margin: const EdgeInsets.only(bottom: 18),
@@ -79,23 +81,24 @@ class AccountsPage extends StatelessWidget {
               onTap: onOpenSettings,
             ),
           ),
-        if (accounts.isNotEmpty) ...[
-          Text(
-            'Choose which accounts appear in your monthly overview. '
-            'Excluded accounts keep their activity.',
-            style: TextStyle(color: context.ivy.muted),
-          ),
-          const SizedBox(height: 12),
-        ],
-        for (final (index, account) in accounts.indexed)
+        for (final account in accounts)
           _AccountCard(
             account: account,
-            color: _accountColors[index % _accountColors.length],
+            color: accountColor(account),
             month: thisMonth[account.key],
-            included: !excludedKeys.contains(account.key),
-            motion: motion,
             onOpen: () => onOpenAccount(account),
-            onIncluded: (include) => onOverviewChanged(account, include),
+          ),
+        if (hiddenCount > 0 || accounts.isEmpty)
+          TextButton.icon(
+            icon: const Icon(Icons.visibility_off_outlined),
+            label: Text(
+              hiddenCount == 1
+                  ? '1 hidden account · Manage accounts'
+                  : hiddenCount > 1
+                  ? '$hiddenCount hidden accounts · Manage accounts'
+                  : 'Manage accounts',
+            ),
+            onPressed: onManageAccounts,
           ),
       ],
     );
@@ -125,10 +128,9 @@ Map<String, int> balancesByCurrency(Iterable<Account> accounts) {
 }
 
 class _BalanceSummary extends StatelessWidget {
-  const _BalanceSummary(this.accounts, this.excludedKeys);
+  const _BalanceSummary(this.accounts);
 
   final List<Account> accounts;
-  final Set<String> excludedKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -177,9 +179,8 @@ class _BalanceSummary extends StatelessWidget {
   }
 
   String _counted(String currency) {
-    final inCurrency = accounts.where((a) => a.currency == currency);
-    final included = inCurrency.where((a) => !excludedKeys.contains(a.key));
-    return '${included.length} of ${inCurrency.length} in monthly overview';
+    final count = accounts.where((a) => a.currency == currency).length;
+    return count == 1 ? '1 account' : '$count accounts';
   }
 }
 
@@ -188,19 +189,13 @@ class _AccountCard extends StatelessWidget {
     required this.account,
     required this.color,
     required this.month,
-    required this.included,
-    required this.motion,
     required this.onOpen,
-    required this.onIncluded,
   });
 
   final Account account;
   final Color color;
   final ({int income, int expenses})? month;
-  final bool included;
-  final Duration motion;
   final VoidCallback onOpen;
-  final ValueChanged<bool> onIncluded;
 
   @override
   Widget build(BuildContext context) {
@@ -294,29 +289,7 @@ class _AccountCard extends StatelessWidget {
                 ],
               ),
             ),
-          SwitchListTile(
-            dense: true,
-            activeThumbColor: ivyGreenLight,
-            title: Text(
-              'Include in overview',
-              style: TextStyle(
-                color: context.ivy.ink,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            subtitle: AnimatedSwitcher(
-              duration: motion,
-              child: Text(
-                included
-                    ? 'Counts toward monthly totals'
-                    : 'Activity still available',
-                key: ValueKey(included),
-                style: TextStyle(color: context.ivy.muted),
-              ),
-            ),
-            value: included,
-            onChanged: onIncluded,
-          ),
+          const SizedBox(height: 10),
         ],
       ),
     );

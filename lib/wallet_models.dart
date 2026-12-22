@@ -10,8 +10,16 @@ class Account {
     this.icon, {
     this.bankId,
     this.institution,
+    this.isCard = false,
+    this.importedName,
   });
   final String? bankId;
+
+  /// A credit card: paying it from another account is a card payment.
+  final bool isCard;
+
+  /// The bank's own name when the user renamed the account.
+  final String? importedName;
   final String? institution;
   String get key => bankId ?? name;
   final String name;

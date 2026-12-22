@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mybudget/account_settings_page.dart';
 import 'package:mybudget/accounts_page.dart';
 import 'package:mybudget/settings_page.dart';
 import 'package:mybudget/wallet_models.dart';
@@ -35,16 +36,15 @@ Widget host(Widget page, {double textScale = 1, bool still = false}) =>
     );
 
 AccountsPage page({
-  Set<String> excluded = const {},
+  List<Account> accounts = demo,
+  int hiddenCount = 0,
   ValueChanged<Account>? onOpen,
-  void Function(Account, bool)? onInclude,
   String? syncStatus,
   VoidCallback? onOpenSettings,
 }) => AccountsPage(
-  accounts: demo,
-  excludedKeys: excluded,
+  accounts: accounts,
+  hiddenCount: hiddenCount,
   onOpenAccount: onOpen ?? (_) {},
-  onOverviewChanged: onInclude ?? (_, _) {},
   syncStatus: syncStatus,
   onOpenSettings: onOpenSettings,
 );
@@ -78,14 +78,32 @@ void main() {
     expect(balancesByCurrency(demo), {'CAD': 359361, 'USD': 68000});
   });
 
-  testWidgets('shows separate CAD and USD totals with overview counts', (
+  testWidgets('shows separate CAD and USD totals for shown accounts', (
     tester,
   ) async {
-    await tester.pumpWidget(host(page(excluded: {'Demo card'})));
+    await tester.pumpWidget(host(page()));
     expect(find.text(cad.format(3593.61)), findsOneWidget);
     expect(find.text(usd.format(680)), findsWidgets);
-    expect(find.text('CAD · 1 of 2 in monthly overview'), findsOneWidget);
-    expect(find.text('USD · 1 of 1 in monthly overview'), findsOneWidget);
+    expect(find.text('CAD · 2 accounts'), findsOneWidget);
+    expect(find.text('USD · 1 account'), findsOneWidget);
+  });
+
+  testWidgets('hidden accounts are counted, not shown', (tester) async {
+    var managed = 0;
+    await tester.pumpWidget(
+      host(
+        AccountsPage(
+          accounts: const [chequing, savings],
+          hiddenCount: 1,
+          onOpenAccount: (_) {},
+          onManageAccounts: () => managed++,
+        ),
+      ),
+    );
+    expect(find.text('Demo card'), findsNothing);
+    expect(find.byType(SwitchListTile), findsNothing);
+    await tester.tap(find.text('1 hidden account · Manage accounts'));
+    expect(managed, 1);
   });
 
   testWidgets('tapping a card opens that account', (tester) async {
@@ -96,11 +114,16 @@ void main() {
     expect(find.text('Demo Bank · CAD'), findsOneWidget);
   });
 
-  testWidgets('overview switch reports the account and choice', (tester) async {
+  testWidgets('settings switch reports the account and choice', (tester) async {
     (Account, bool)? change;
     await tester.pumpWidget(
       host(
-        page(excluded: {'Demo savings'}, onInclude: (a, v) => change = (a, v)),
+        AccountSettingsPage(
+          accounts: demo,
+          hiddenKeys: const {'Demo savings'},
+          onShow: (a, v) => change = (a, v),
+          onEdit: (_) {},
+        ),
       ),
     );
     final savingsCard = find.ancestor(
@@ -115,7 +138,7 @@ void main() {
     expect(
       find.descendant(
         of: savingsCard,
-        matching: find.text('Activity still available'),
+        matching: find.text('Hidden everywhere'),
       ),
       findsOneWidget,
     );

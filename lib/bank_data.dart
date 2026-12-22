@@ -41,21 +41,49 @@ DateTime _day(int seconds, tz.Location? zone) {
   return DateTime(projected.year, projected.month, projected.day);
 }
 
-BankData readBankData(Map<String, dynamic> snapshot, tz.Location? zone) {
+/// Guesses a credit card from the bank's account name or a balance owed.
+bool looksLikeCard(String name, int balance) =>
+    balance < 0 ||
+    RegExp(
+      r'card|credit|visa|mastercard|master card|amex|american express',
+      caseSensitive: false,
+    ).hasMatch(name);
+
+/// Reads the saved SimpleFin snapshot. [overrides] holds the user's account
+/// settings by [Account.key]: `name` (a rename) and `type` (`card` or
+/// `bank`). They are applied here, not saved into the snapshot, because each
+/// sync rewrites the snapshot's names.
+BankData readBankData(
+  Map<String, dynamic> snapshot,
+  tz.Location? zone, {
+  Map<String, dynamic> overrides = const {},
+}) {
   final accounts = <Account>[];
   final entries = <Entry>[];
   for (final raw in (snapshot['accounts'] as List?) ?? const []) {
     final record = raw as Map<String, dynamic>;
     final currency = record['currency'] as String;
+    final id = bankAccountId(record);
+    final imported = record['name'] as String;
+    final balance = _minorUnits(record['balance'] as String, currency);
+    final settings = overrides[id] as Map? ?? const {};
+    final rename = (settings['name'] as String?)?.trim();
+    final isCard = switch (settings['type']) {
+      'card' => true,
+      'bank' => false,
+      _ => looksLikeCard(imported, balance),
+    };
     final account = Account(
-      record['name'] as String,
+      rename == null || rename.isEmpty ? imported : rename,
       currency,
-      _minorUnits(record['balance'] as String, currency),
-      Icons.account_balance_outlined,
-      bankId: bankAccountId(record),
+      balance,
+      isCard ? Icons.credit_card_outlined : Icons.account_balance_outlined,
+      bankId: id,
       institution:
           record['conn_name'] as String? ??
           (record['org'] as Map?)?['name'] as String?,
+      isCard: isCard,
+      importedName: rename == null || rename.isEmpty ? null : imported,
     );
     accounts.add(account);
     for (final rawEntry in (record['transactions'] as List?) ?? const []) {

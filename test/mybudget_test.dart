@@ -47,6 +47,8 @@ void main() {
     final usd = NumberFormat.simpleCurrency(name: 'USD');
     expect(find.text(usd.format(206.35)), findsOneWidget);
 
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Accounts'));
     await tester.pumpAndSettle();
     final travelAccount = find.ancestor(
@@ -60,6 +62,10 @@ void main() {
     await tester.ensureVisible(include);
     await tester.pumpAndSettle();
     await tester.tap(include);
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(find.text('Overview'));
     await tester.pumpAndSettle();
