@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'accounts_page.dart';
+import 'period.dart' show dayLabel;
 import 'ivy_style.dart';
 
 /// SimpleFin status and controls. Holds no state; the wallet owns storage
@@ -189,6 +190,8 @@ class SettingsPage extends StatelessWidget {
     this.onImport,
     this.onAppUpdates,
     this.reportingZone,
+    this.startDay = 1,
+    this.onStartDay,
     this.themeMode = ThemeMode.system,
     this.onThemeMode,
     this.onAccounts,
@@ -217,6 +220,10 @@ class SettingsPage extends StatelessWidget {
   /// Null hides App updates (only Android builds update in-app).
   final VoidCallback? onAppUpdates;
   final String? reportingZone;
+
+  /// The day budget months start on; [onStartDay] changes it.
+  final int startDay;
+  final VoidCallback? onStartDay;
 
   @override
   Widget build(BuildContext context) {
@@ -362,6 +369,21 @@ class SettingsPage extends StatelessWidget {
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: onImport,
+                ),
+              if (onStartDay != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.event_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('Month starts on'),
+                  subtitle: Text(
+                    startDay == 1
+                        ? 'The 1st (calendar months)'
+                        : 'The ${dayLabel(startDay)}, e.g. your payday',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onStartDay,
                 ),
               if (reportingZone != null)
                 ListTile(

@@ -42,7 +42,7 @@ void main() {
 
     await tester.tap(find.text(monthName(0)));
     await tester.pumpAndSettle();
-    expect(find.text('Choose month'), findsOneWidget);
+    expect(find.text('Choose period'), findsOneWidget);
     // Sample history covers three months; nothing earlier is offered.
     expect(find.text(monthName(3)), findsNothing);
     await tester.tap(find.text(monthName(2)));

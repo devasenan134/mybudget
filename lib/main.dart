@@ -288,10 +288,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   DateTime get reportingNow => widget.reportingZone == null
       ? DateTime.now()
       : tz.TZDateTime.now(widget.reportingZone!);
-  DateTime get currentMonth {
-    final now = reportingNow;
-    return DateTime(now.year, now.month);
-  }
+
+  /// The month today falls in, counting from [startDay].
+  DateTime get currentMonth => monthOf(reportingNow, startDay);
+
+  late int startDay = widget.database.startDay;
+
+  /// A custom range, last N days or all time; null shows [month].
+  Period? customPeriod;
+  Period get period => customPeriod ?? Period.month(month, startDay: startDay);
 
   late DateTime month = currentMonth;
   late final List<Entry> sample = sampleEntries(currentMonth);
@@ -347,7 +352,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// Overview: each budget in the selected currency for the selected month.
   List<Widget> budgetSection(MonthlyReport report) {
-    if (sampleMode) return const [];
+    if (sampleMode || period.month == null) return const [];
     final shown = shownBudgets;
     return [
       const SizedBox(height: 22),
@@ -367,7 +372,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// Settings › Budgets: what's left this month, then every budget.
   List<Widget> budgetList() {
-    final report = monthReport;
+    final budgetPeriod = Period.month(month, startDay: startDay);
+    final report = MonthlyReport(
+      entries,
+      period: budgetPeriod,
+      currency: currency,
+      excluded: excluded,
+      classify: classification,
+    );
     final shown = shownBudgets;
     final left = leftToSpend(shown, report);
     return [
@@ -382,8 +394,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           children: [
             Text(
               left < 0
-                  ? 'Over budget in ${DateFormat.yMMMM().format(month)}'
-                  : 'Left to spend in ${DateFormat.yMMMM().format(month)}',
+                  ? 'Over budget in ${budgetPeriod.label}'
+                  : 'Left to spend in ${budgetPeriod.label}',
               style: TextStyle(color: c.onInverse),
             ),
             const SizedBox(height: 6),
@@ -529,7 +541,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// Overview cards: overdue payments, then those due in the next 30 days.
   List<Widget> plannedSection() {
-    if (sampleMode || month != currentMonth) return const [];
+    if (sampleMode || period.month != currentMonth) return const [];
     final shown = shownPlanned;
     final horizon = DateTime(today.year, today.month, today.day + 30);
     final overdue = [
@@ -844,6 +856,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     accountFilter = null;
     reportLine = null;
     reviewOnly = false;
+    customPeriod = null;
     month = currentMonth;
     if (currencies.isNotEmpty && !currencies.contains(currency)) {
       currency = currencies.first;
@@ -1160,15 +1173,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       .where(
         (entry) =>
             !excluded.contains(entry.account.key) &&
-            entry.date.year == month.year &&
-            entry.date.month == month.month &&
+            period.contains(entry.date) &&
             entry.account.currency == currency,
       )
       .toList();
 
   MonthlyReport get monthReport => MonthlyReport(
     entries,
-    period: Period.month(month),
+    period: period,
     currency: currency,
     excluded: excluded,
     classify: classification,
@@ -1414,10 +1426,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   DateTime get earliestMonth {
     if (sampleMode) return DateTime(currentMonth.year, currentMonth.month - 2);
-    final first = entries.isEmpty ? currentMonth : entries.last.date;
-    return DateTime(first.year, first.month);
+    if (entries.isEmpty) return currentMonth;
+    return monthOf(entries.last.date, startDay);
   }
 
+  /// Months back to the first transaction, plus last N days, all time and
+  /// a custom range.
   Future<void> pickMonth() async {
     final months = [
       for (
@@ -1427,20 +1441,40 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       )
         option,
     ];
-    final picked = await showDialog<DateTime>(
+    final today = this.today;
+    final presets = [
+      Period.lastDays(30, today),
+      Period.lastDays(90, today),
+      Period.all,
+    ];
+    final picked = await showDialog<Object>(
       context: context,
       builder: (dialog) => SimpleDialog(
-        title: const Text('Choose month'),
+        title: const Text('Choose period'),
         children: [
+          for (final (index, preset) in presets.indexed)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialog, preset),
+              child: Text(['Last 30 days', 'Last 90 days', 'All time'][index]),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialog, 'custom'),
+            child: const Text('Custom range…'),
+          ),
+          const Divider(),
           for (final option in months)
             Semantics(
-              selected: option == month,
+              selected: customPeriod == null && option == month,
               child: SimpleDialogOption(
                 onPressed: () => Navigator.pop(dialog, option),
                 child: Row(
                   children: [
-                    Expanded(child: Text(DateFormat.yMMMM().format(option))),
-                    if (option == month)
+                    Expanded(
+                      child: Text(
+                        Period.month(option, startDay: startDay).label,
+                      ),
+                    ),
+                    if (customPeriod == null && option == month)
                       const Icon(Icons.check, color: overviewIndigo, size: 20),
                   ],
                 ),
@@ -1449,7 +1483,54 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         ],
       ),
     );
-    if (picked != null && mounted) setState(() => month = picked);
+    if (picked == null || !mounted) return;
+    if (picked == 'custom') {
+      final range = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(earliestMonth.year - 1),
+        lastDate: DateTime(today.year + 1, 12, 31),
+        initialDateRange: DateTimeRange(start: period.from, end: period.last),
+      );
+      if (range == null || !mounted) return;
+      setState(() => customPeriod = Period.range(range.start, range.end));
+      return;
+    }
+    setState(() {
+      if (picked case final Period chosen) {
+        customPeriod = chosen;
+      } else {
+        customPeriod = null;
+        month = picked as DateTime;
+      }
+    });
+  }
+
+  Future<void> pickStartDay() async {
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: const Text('Month starts on'),
+        children: [
+          for (var day = 1; day <= 28; day++)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialog, day),
+              child: Row(
+                children: [
+                  Expanded(child: Text(dayLabel(day))),
+                  if (day == startDay)
+                    const Icon(Icons.check, color: overviewIndigo, size: 20),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    widget.database.startDay = picked;
+    setState(() {
+      startDay = picked;
+      month = currentMonth;
+    });
   }
 
   /// Month and currency controls; [compactLine] fades in on the Overview
@@ -1463,7 +1544,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       children: [
         IconButton(
           tooltip: 'Previous month',
-          onPressed: month.isAfter(earliestMonth)
+          onPressed: customPeriod == null && month.isAfter(earliestMonth)
               ? () => setState(
                   () => month = DateTime(month.year, month.month - 1),
                 )
@@ -1482,7 +1563,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     : Offset.zero,
                 duration: motion,
                 child: Semantics(
-                  hint: 'Choose month',
+                  hint: 'Choose period',
                   child: InkWell(
                     borderRadius: BorderRadius.circular(8),
                     onTap: pickMonth,
@@ -1495,7 +1576,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                           const SizedBox(width: 8),
                           Flexible(
                             child: Text(
-                              DateFormat.yMMMM().format(month),
+                              period.label,
                               style: const TextStyle(
                                 fontWeight: FontWeight.w800,
                               ),
@@ -1545,7 +1626,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         ),
         IconButton(
           tooltip: 'Next month',
-          onPressed: month.isBefore(currentMonth)
+          onPressed: customPeriod == null && month.isBefore(currentMonth)
               ? () => setState(
                   () => month = DateTime(month.year, month.month + 1),
                 )
@@ -1685,7 +1766,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         onAction: () => navigate(Screen.transactions),
       ),
       if (recent.isEmpty)
-        const Text('No activity this month yet.')
+        const Text('No activity in this period yet.')
       else
         ...groupedByDay(recent, showTotals: false),
     ];
@@ -2400,13 +2481,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   /// Posted money in and out this calendar month per account, transfers
   /// left out, for the account cards.
   Map<String, ({int income, int expenses})> accountMonthTotals() {
-    final now = reportingNow;
+    final now = Period.month(currentMonth, startDay: startDay);
     final totals = <String, ({int income, int expenses})>{};
     for (final entry in entries) {
       final kind = classification(entry).kind;
       if (entry.pending ||
-          entry.date.year != now.year ||
-          entry.date.month != now.month ||
+          !now.contains(entry.date) ||
           kind == Kind.transfer ||
           kind == Kind.cardPayment ||
           kind == Kind.adjustment) {
@@ -2463,6 +2543,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onExport: sampleMode ? null : exportTransactions,
     onImport: sampleMode ? null : importCategories,
     reportingZone: widget.reportingZone?.name,
+    startDay: startDay,
+    onStartDay: pickStartDay,
     themeMode: widget.themeMode,
     onThemeMode: widget.onThemeMode,
     onAccounts: () => navigate(Screen.accountSettings),
@@ -2492,9 +2574,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       }
       final first = firstByAccount[account.key];
       if (first != null &&
-          first.year == month.year &&
-          first.month == month.month &&
-          first.day > 1) {
+          period.contains(first) &&
+          first.isAfter(period.from)) {
         yield Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Text(

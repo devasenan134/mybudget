@@ -158,6 +158,10 @@ class BudgetDb {
     [key, value],
   );
 
+  /// The day of the month (1–28) each budget month starts on.
+  int get startDay => int.tryParse(_value('startDay') ?? '') ?? 1;
+  set startDay(int day) => _setValue('startDay', '$day');
+
   /// The last SimpleFin import, as saved by the sync.
   Map<String, dynamic> get snapshot =>
       jsonDecode(_value('snapshot') ?? '{}') as Map<String, dynamic>;

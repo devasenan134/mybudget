@@ -66,3 +66,12 @@ class Period {
 DateTime monthOf(DateTime day, int startDay) => day.day >= startDay
     ? DateTime(day.year, day.month)
     : DateTime(day.year, day.month - 1);
+
+/// "1st", "2nd", "15th" for the start day setting.
+String dayLabel(int day) =>
+    '$day${day >= 11 && day <= 13 ? 'th' : switch (day % 10) {
+            1 => 'st',
+            2 => 'nd',
+            3 => 'rd',
+            _ => 'th',
+          }}';
