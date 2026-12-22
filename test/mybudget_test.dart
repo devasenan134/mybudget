@@ -145,7 +145,13 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(find.text('Recent activity'), 200);
-    await tester.scrollUntilVisible(find.text('See all'), 200);
+    // Collapsed until opened.
+    expect(find.text('See all'), findsNothing);
+    await tester.tap(find.text('Recent activity'));
+    await tester.pumpAndSettle();
+    expect(find.text('Linden Kitchen'), findsOneWidget);
+    await tester.ensureVisible(find.text('See all'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('See all'));
     await tester.pumpAndSettle();
     expect(find.text('Transactions'), findsWidgets);

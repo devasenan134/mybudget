@@ -108,17 +108,17 @@ void main() {
     await openApp(tester);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('category-Housing')));
+    await tester.ensureVisible(find.textContaining(' categories'));
     await tester.pumpAndSettle();
     final offset = tester
         .state<ScrollableState>(find.byType(Scrollable).first)
         .position
         .pixels;
 
-    await tester.tap(find.byKey(const Key('category-Housing')));
+    await tester.tap(find.textContaining(' categories'));
     await tester.pumpAndSettle();
-    expect(find.text('Monthly rent'), findsOneWidget);
-    await tester.tap(find.text('Overview'));
+    expect(find.text('Spending by category'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
     final restored = tester

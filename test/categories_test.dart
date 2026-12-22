@@ -113,8 +113,8 @@ void main() {
     final preferences = await SharedPreferences.getInstance();
     await tester.pumpWidget(MyBudget(preferences: preferences));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Open chart'), 200);
-    await tester.tap(find.text('Open chart'));
+    await tester.scrollUntilVisible(find.textContaining(' categories'), 200);
+    await tester.tap(find.textContaining(' categories'));
     await tester.pumpAndSettle();
     expect(find.text('Spending by category'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);

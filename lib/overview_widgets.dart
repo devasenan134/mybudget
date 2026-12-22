@@ -129,7 +129,12 @@ class CashFlowSummary extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
-              Flexible(child: MoneyText(cashFlow, size: 22)),
+              Flexible(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: MoneyText(cashFlow, size: 22),
+                ),
+              ),
             ],
           ),
         ),

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Key, Offset, Scrollable;
+import 'package:material_ui/material_ui.dart' show Offset, Scrollable;
 import 'package:mybudget/budget_db.dart';
 import 'package:mybudget/main.dart';
 import 'package:mybudget/period.dart';
@@ -91,11 +91,9 @@ void main() {
       await tester.tap(find.byTooltip('Previous month'));
       await tester.pumpAndSettle();
     }
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('category-Rent')),
-      200,
-    );
-    expect(find.byKey(const Key('category-Rent')), findsOneWidget);
+    // The spending card's legend names the category.
+    await tester.scrollUntilVisible(find.text('Rent'), 200);
+    expect(find.text('Rent'), findsOneWidget);
   });
 
   testWidgets('All time, then a custom range, opens the range picker', (

@@ -2,6 +2,11 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## Unreleased
+
+- Overview is shorter. The spending card shows the top three categories and opens the chart, which now holds the full category list. Recent activity is a collapsed card with one-line rows; tap it to open.
+- Net cash flow's amount lines up on the right, and Overview leaves room under the + button.
+
 ## 0.10.0 (build 5020), phase 6
 
 - **Back up data** shares everything as one JSON file: accounts, manual transactions, edits, categories, rules, tags, planned payments, budgets, settings and the last SimpleFin import. It isn't encrypted. The SimpleFin access URL is never included.

@@ -143,6 +143,7 @@ class SpendingChartPage extends StatelessWidget {
           ),
         for (final slice in slices)
           Padding(
+            key: Key('category-${slice.name}'),
             padding: const EdgeInsets.only(bottom: 10),
             child: Material(
               color: context.ivy.card,

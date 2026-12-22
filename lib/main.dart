@@ -2169,11 +2169,6 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   Widget overview() {
     final report = monthReport;
     final categories = report.categories;
-    final scale = categories.fold<int>(
-      1,
-      (max, item) => item.value.abs() > max ? item.value.abs() : max,
-    );
-
     final balanceAccounts = activeAccounts
         .where(
           (account) =>
@@ -2226,37 +2221,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       ...plannedSection(),
       ...budgetSection(report),
       const SizedBox(height: 22),
-      sectionHeader(
-        'Spending breakdown',
-        action: categories.isEmpty ? null : 'Chart',
-        onAction: () => navigate(Screen.chart),
-      ),
+      // The full category list lives on the chart page, one tap away.
+      sectionHeader('Spending breakdown'),
       if (categories.isEmpty)
         const Text('No posted spending for the selected accounts.')
-      else ...[
-        spendingPreview(report),
-        const SizedBox(height: 10),
-        for (final item in categories)
-          categoryRow(
-            item.key,
-            money(item.value),
-            item.value.abs() / scale,
-            () => navigate(
-              Screen.transactions,
-              line: ReportLine.category(item.key),
-            ),
-          ),
-      ],
-      const SizedBox(height: 22),
-      sectionHeader(
-        'Recent activity',
-        action: recent.isEmpty ? null : 'See all',
-        onAction: () => navigate(Screen.transactions),
-      ),
-      if (recent.isEmpty)
-        const Text('No activity in this period yet.')
       else
-        ...groupedByDay(recent, showTotals: false),
+        spendingPreview(report),
+      const SizedBox(height: 22),
+      recentActivity(recent),
     ];
 
     return NotificationListener<Notification>(
@@ -2298,13 +2270,64 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            // Clears the add button so the last card stays reachable.
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
             sliver: SliverList.list(children: body),
           ),
         ],
       ),
     );
   }
+
+  /// Collapsed by default so the overview stays about totals; opens to the
+  /// latest rows and a link to the full list.
+  Widget recentActivity(List<Entry> recent) => Material(
+    color: c.card,
+    borderRadius: BorderRadius.circular(22),
+    clipBehavior: Clip.antiAlias,
+    child: ExpansionTile(
+      // Remembers open or closed across tab switches.
+      key: const PageStorageKey('recent-activity'),
+      shape: const Border(),
+      collapsedShape: const Border(),
+      iconColor: c.ink,
+      collapsedIconColor: c.muted,
+      tilePadding: const EdgeInsets.fromLTRB(18, 4, 14, 4),
+      title: Text(
+        'Recent activity',
+        style: TextStyle(
+          color: c.ink,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      subtitle: Text(
+        recent.isEmpty
+            ? 'No activity in this period yet.'
+            : recent.length == 1
+            ? 'Latest transaction'
+            : 'Latest ${recent.length} transactions',
+        style: TextStyle(color: c.muted),
+      ),
+      children: [
+        for (final entry in recent) compactTransactionTile(entry),
+        ListTile(
+          title: const Text(
+            'See all',
+            style: TextStyle(
+              color: overviewIndigo,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          trailing: const Icon(
+            Icons.chevron_right_rounded,
+            color: overviewIndigo,
+          ),
+          onTap: () => navigate(Screen.transactions),
+        ),
+      ],
+    ),
+  );
 
   Widget sectionHeader(String text, {String? action, VoidCallback? onAction}) =>
       Padding(
@@ -2383,80 +2406,31 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                           ],
                         ),
                       ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Open chart',
-                      style: TextStyle(
-                        color: ivyGreenLight,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            all.length > 3
+                                ? 'All ${all.length} categories'
+                                : 'All categories',
+                            style: const TextStyle(
+                              color: overviewIndigo,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: overviewIndigo,
+                          size: 20,
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget categoryRow(
-    String name,
-    String amount,
-    double share,
-    VoidCallback onTap,
-  ) {
-    final style = styles.of(name);
-    return Padding(
-      key: Key('category-$name'),
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: c.card,
-        borderRadius: BorderRadius.circular(22),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 21,
-                  backgroundColor: style.color,
-                  child: Icon(style.icon, color: onColor(style.color)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          MoneyText(amount, size: 15),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      LinearProgressIndicator(
-                        minHeight: 6,
-                        borderRadius: BorderRadius.circular(6),
-                        value: share,
-                        backgroundColor: c.surface,
-                        color: style.color,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -2753,7 +2727,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// Ivy-style transaction card: category and account pills, the name,
   /// then the amount beside a direction badge.
-  Widget transactionTile(Entry entry) {
+  /// Label, icon and color for an entry's classification.
+  (String, IconData, Color) entryLook(Entry entry) {
     final value = classification(entry);
     final label = switch (value.kind) {
       Kind.expense => value.category ?? 'Uncategorized',
@@ -2787,6 +2762,48 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         styles.of(value.category).color,
       ),
     };
+    return (label, icon, color);
+  }
+
+  /// One-line row for the Overview's recent activity.
+  Widget compactTransactionTile(Entry entry) {
+    final (label, icon, color) = entryLook(entry);
+    final cents = signedCents(entry);
+    final kind = classification(entry).kind;
+    final incoming =
+        cents > 0 &&
+        kind != Kind.transfer &&
+        kind != Kind.cardPayment &&
+        kind != Kind.adjustment;
+    return ListTile(
+      onTap: () => editTransaction(entry),
+      leading: CircleAvatar(
+        backgroundColor: color,
+        child: Icon(icon, color: onColor(color), size: 20),
+      ),
+      title: Text(
+        entry.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+      subtitle: Text(
+        '${entry.pending ? 'Pending · ' : ''}${DateFormat.MMMd().format(entry.date)} · $label',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: c.muted),
+      ),
+      trailing: MoneyText(
+        money(cents, entry.account.currency),
+        size: 16,
+        color: incoming ? ivyGreen : c.ink,
+      ),
+    );
+  }
+
+  Widget transactionTile(Entry entry) {
+    final value = classification(entry);
+    final (label, icon, color) = entryLook(entry);
     final cents = signedCents(entry);
     final moved =
         value.kind == Kind.transfer ||
