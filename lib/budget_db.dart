@@ -522,6 +522,11 @@ class BudgetDb {
     [name, old],
   );
 
+  void setManualCategory(String id, String? category) => database.execute(
+    'update transactions set category = ? where id = ?',
+    [category, rowId(id)],
+  );
+
   void renameTransaction(String id, String name) => database.execute(
     'update transactions set name = ? where id = ?',
     [name, rowId(id)],

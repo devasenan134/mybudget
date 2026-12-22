@@ -182,6 +182,8 @@ class SettingsPage extends StatelessWidget {
     this.connection,
     required this.onManageCategories,
     this.onManageTags,
+    this.onExport,
+    this.onImport,
     this.onAppUpdates,
     this.reportingZone,
     this.themeMode = ThemeMode.system,
@@ -199,6 +201,10 @@ class SettingsPage extends StatelessWidget {
   final Widget? connection;
   final VoidCallback onManageCategories;
   final VoidCallback? onManageTags;
+
+  /// Share transactions as CSV, and read categories back from one.
+  final VoidCallback? onExport;
+  final VoidCallback? onImport;
 
   /// Null hides App updates (only Android builds update in-app).
   final VoidCallback? onAppUpdates;
@@ -283,6 +289,32 @@ class SettingsPage extends StatelessWidget {
                   subtitle: const Text('Label transactions across categories'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: onManageTags,
+                ),
+              if (onExport != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.ios_share,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('Export transactions'),
+                  subtitle: const Text(
+                    'Share a CSV file with types and categories',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onExport,
+                ),
+              if (onImport != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.file_open_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('Import categories'),
+                  subtitle: const Text(
+                    'Apply types and categories from an edited CSV',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onImport,
                 ),
               if (reportingZone != null)
                 ListTile(

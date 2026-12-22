@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
@@ -10,7 +12,9 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 import 'package:http/http.dart' as http;
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -25,6 +29,7 @@ import 'bank_data.dart';
 import 'bank_store.dart';
 import 'budget_db.dart';
 import 'categories_page.dart';
+import 'csv_transfer.dart';
 import 'ivy_style.dart';
 import 'manual_entry_sheet.dart';
 import 'monthly_report.dart';
@@ -2002,6 +2007,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ),
     onManageCategories: () => navigate(Screen.categories),
     onManageTags: () => navigate(Screen.tags),
+    onExport: sampleMode ? null : exportTransactions,
+    onImport: sampleMode ? null : importCategories,
     reportingZone: widget.reportingZone?.name,
     themeMode: widget.themeMode,
     onThemeMode: widget.onThemeMode,
@@ -2307,6 +2314,100 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       db.renameTransaction(entry.id, result.name);
     }
     setState(() => manual = db.manualData);
+  }
+
+  /// Shares every transaction as CSV. The file leaves the phone only
+  /// where the user sends it.
+  Future<void> exportTransactions() async {
+    final csv = exportCsv(
+      entries,
+      classification,
+      (entry) => tagsOf(entry).map((tag) => tag.name),
+    );
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/mybudget-transactions.csv');
+    await file.writeAsString(csv);
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path, mimeType: 'text/csv')],
+        subject: 'MyBudget transactions',
+      ),
+    );
+  }
+
+  /// Reads an edited export and applies its types and categories, after
+  /// showing what will change.
+  Future<void> importCategories() async {
+    final picked = await FilePicker.pickFile();
+    if (picked == null || !mounted) return;
+    final List<Map<String, String>> rows;
+    try {
+      rows = parseCsv(utf8.decode(await picked.readAsBytes()));
+    } on FormatException {
+      showBankNotice('That file isn’t a readable CSV.');
+      return;
+    }
+    final plan = planImport(rows, entries, classification, categories);
+    if (!mounted) return;
+    if (plan.changes.isEmpty) {
+      showBankNotice(
+        plan.skipped.isEmpty
+            ? 'Nothing to change: the file matches MyBudget.'
+            : 'Nothing applied. ${plan.skipped.length} rows couldn’t be used.',
+      );
+      return;
+    }
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Apply ${plan.changes.length} changes?'),
+        content: SingleChildScrollView(
+          child: Text(
+            [
+              if (plan.newCategories.isNotEmpty)
+                'New categories: ${plan.newCategories.join(', ')}.',
+              for (final change in plan.changes.take(40))
+                '${change.entry.name}: ${change.category ?? change.kind.name}',
+              if (plan.changes.length > 40)
+                '…and ${plan.changes.length - 40} more.',
+              if (plan.skipped.isNotEmpty)
+                '\nSkipped ${plan.skipped.length}:\n${plan.skipped.take(10).join('\n')}',
+            ].join('\n'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Apply'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final db = widget.database;
+    setState(() {
+      categories.addAll(plan.newCategories);
+      for (final change in plan.changes) {
+        if (change.entry.account.manual) {
+          db.setManualCategory(change.entry.id, change.category);
+        } else {
+          final before = classification(change.entry);
+          if (before.pair case final pair?) {
+            if (edits[pair]?.pair == change.entry.id) edits.remove(pair);
+            if (BudgetDb.rowId(pair) != null) db.deleteManual(pair);
+          }
+          edits[change.entry.id] = Classification(change.kind, change.category);
+        }
+      }
+      manual = db.manualData;
+    });
+    db.saveCategories(categories);
+    await persistEdits();
+    showBankNotice('Applied ${plan.changes.length} changes.');
   }
 
   Future<void> editTransaction(Entry entry) async {
