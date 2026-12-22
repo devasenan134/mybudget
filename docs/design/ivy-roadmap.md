@@ -24,7 +24,7 @@ Each phase below ships as its own Android release.
 | Category color and icon, Categories screen with monthly income and expense per card, sort and reorder | Build | 1 |
 | Category detail: header with totals, period, history | Build | 1 |
 | Pie chart screen: income/expense switch, % per category, tap to drill in | Build (dark screen) | 1 |
-| Period selector: month, custom range, last N days, all time; start day of month | Build (moved from phase 1: it changes how monthly totals are calculated) | 5 |
+| Period selector: month, custom range, last N days, all time; start day of month | Done: last 30 and 90 days, all time, custom range; Settings › Month starts on (1st–28th) | 5 |
 | Manual accounts: name, currency, color, icon, starting balance, include in balance, reorder | Done in 0.7.0, except reorder. The starting balance is a balance adjustment; Show/Hide is the include switch | 2 |
 | Colored account cards with income and expenses this month; account detail screen | Done: every account picks its color and icon; a card opens its transactions | 2 |
 | + button: add income, expense or transfer, with amount keypad, title suggestions, description, date and time, duplicate, delete | Done in 0.7.0 for expense, income, transfer and balance adjustment, with date and delete. Still to do: keypad, title suggestions, time of day, duplicate. Manual transactions go on manual accounts only (see decision 2) | 2 |
@@ -32,8 +32,8 @@ Each phase below ships as its own Android release.
 | Planned payments, one-time and recurring, with Upcoming/Overdue on Overview and Pay, Skip, Skip all | Done. Pay on a connected account only marks the date paid; the bank brings the transaction | 3 |
 | Balance screen: current balance and balance after planned payments | Done as the top card of Settings › Planned payments, through the next 30 days | 3 |
 | Budgets: category, multi-category or total; spent-versus-limit bar; remaining total | Done. Monthly only, one currency each | 4 |
-| Search | Build | 5 |
-| Reports with filters (type, period, accounts, categories, amount, keywords, tags) and CSV export | Build | 5 |
+| Search | Done on the Transactions tab, across all periods and currencies | 5 |
+| Reports with filters (type, period, accounts, categories, amount, keywords, tags) and CSV export | Done; one currency at a time | 5 |
 | Backup and restore: all data as one JSON file | Build | 6 |
 | App lock with fingerprint or device PIN | Build | 6 |
 | Hide balance and hide income (tap to show for 5 seconds) | Build | 6 |

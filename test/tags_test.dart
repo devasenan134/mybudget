@@ -28,7 +28,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Transactions'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Juniper Coffee'), 300);
+    await tester.scrollUntilVisible(
+      find.text('Juniper Coffee'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Juniper Coffee'));
     await tester.pumpAndSettle();

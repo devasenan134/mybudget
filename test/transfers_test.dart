@@ -142,7 +142,11 @@ void main() {
     await tester.pumpAndSettle();
 
     // The sample card payment pair is found without any taps.
-    await tester.scrollUntilVisible(find.text('Payment received'), 300);
+    await tester.scrollUntilVisible(
+      find.text('Payment received'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('Card payment'), findsWidgets);
 
     await tester.ensureVisible(find.text('Payment received'));

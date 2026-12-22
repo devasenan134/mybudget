@@ -2,6 +2,13 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## Unreleased, phase 5
+
+- **Month starts on** (Settings): pick a day from the 1st to the 28th, such as your payday. With the 15th, December runs from Dec 15 to Jan 14. Overview, Transactions, budgets and the account cards' "this month" totals all follow it.
+- The period picker adds **Last 30 days**, **Last 90 days**, **All time** and **Custom range…** next to the months. Budgets and planned payments show only when a month is selected.
+- **Search** on the Transactions tab looks through every period and currency, matching the description, category, account and tags. Hidden accounts stay hidden.
+- **Reports** (the chart icon in the app bar): the selected period and currency, keywords, and filters for type, account, category, tag and amount range. Income, spending and net cash flow count the same way as Overview. **Export CSV** shares the matching transactions.
+
 ## 0.8.0 (build 5018), phases 3 and 4
 
 - **Planned payments** in Settings › Planned payments: expenses and income due once or every N days, weeks, months or years. Monthly and yearly dates keep their first day, so one set for the 31st lands on the last day of shorter months.

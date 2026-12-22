@@ -40,6 +40,7 @@ import 'simplefin.dart';
 import 'budgets.dart';
 import 'period.dart';
 import 'planned.dart';
+import 'reports.dart';
 import 'rules.dart';
 import 'spending_chart.dart';
 import 'tags.dart';
@@ -65,6 +66,7 @@ enum Screen {
   rules,
   planned,
   budgets,
+  reports,
 }
 
 const accounts = [
@@ -316,6 +318,129 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   late List<CategoryRule> rules = widget.database.rules;
   late List<PlannedPayment> planned = widget.database.planned;
   late List<Budget> budgets = widget.database.budgets;
+
+  final searchController = TextEditingController();
+  final reportController = TextEditingController();
+  ReportFilter reportFilter = const ReportFilter();
+
+  /// Reports: shown accounts' transactions in the period and currency that
+  /// pass the filters, with totals counted as Overview counts them.
+  List<Widget> reportList() {
+    final filter = reportFilter.withQuery(reportController.text.trim());
+    final rows = [
+      for (final entry in entries)
+        if (!excluded.contains(entry.account.key) &&
+            entry.account.currency == currency &&
+            period.contains(entry.date) &&
+            filter.matches(entry, classification(entry), tagsOf(entry)))
+          entry,
+    ];
+    final report = MonthlyReport(
+      rows,
+      period: period,
+      currency: currency,
+      excluded: excluded,
+      classify: classification,
+    );
+    Widget total(String label, int cents, {Color? color}) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(color: c.onInverse, fontSize: 13)),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: MoneyText(
+              money(cents),
+              size: 18,
+              color: color ?? c.onInverse,
+            ),
+          ),
+        ],
+      ),
+    );
+    return [
+      Material(
+        color: c.card,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: dateControls(),
+        ),
+      ),
+      const SizedBox(height: 10),
+      TextField(
+        controller: reportController,
+        decoration: InputDecoration(
+          hintText: 'Keywords',
+          prefixIcon: const Icon(Icons.search),
+          filled: true,
+          fillColor: c.card,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: BorderSide.none,
+          ),
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          OutlinedButton.icon(
+            icon: const Icon(Icons.tune),
+            label: Text(
+              filter.count == 0 ? 'Filters' : 'Filters (${filter.count})',
+            ),
+            onPressed: () async {
+              final chosen = await showReportFilters(
+                context,
+                filter: reportFilter,
+                accounts: shownAccounts,
+                categories: categories,
+                tags: tags.values.toList(),
+                currency: currency,
+              );
+              if (chosen != null && mounted) {
+                setState(() => reportFilter = chosen);
+              }
+            },
+          ),
+          const Spacer(),
+          if (!sampleMode)
+            TextButton.icon(
+              icon: const Icon(Icons.ios_share),
+              label: const Text('Export CSV'),
+              onPressed: rows.isEmpty
+                  ? null
+                  : () => exportTransactions(rows, 'mybudget-report'),
+            ),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: c.inverse,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          children: [
+            total('Income', report.income, color: ivyGreenLight),
+            total('Spending', report.spending),
+            total('Net cash flow', report.netCashFlow),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        '${rows.length} ${rows.length == 1 ? 'transaction' : 'transactions'}',
+        style: TextStyle(color: c.muted),
+      ),
+      const SizedBox(height: 8),
+      ...groupedByDay(rows),
+    ];
+  }
 
   List<Budget> get shownBudgets => [
     for (final budget in budgets)
@@ -795,6 +920,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    searchController.dispose();
+    reportController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -1339,6 +1466,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             Screen.rules => 'Rules',
             Screen.planned => 'Planned payments',
             Screen.budgets => 'Budgets',
+            Screen.reports => 'Reports',
             _ => 'MyBudget',
           }, style: TextStyle(fontWeight: FontWeight.w800, color: foreground)),
           actions: [
@@ -1346,6 +1474,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               const Padding(
                 padding: EdgeInsets.only(right: 4),
                 child: Chip(label: Text('Sample data')),
+              ),
+            if (onTab)
+              IconButton(
+                tooltip: 'Reports',
+                icon: const Icon(Icons.insights_outlined),
+                onPressed: () => navigate(Screen.reports),
               ),
             if (onTab)
               IconButton(
@@ -1372,6 +1506,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 Screen.rules => [ruleList()],
                 Screen.planned => plannedList(),
                 Screen.budgets => budgetList(),
+                Screen.reports => reportList(),
                 _ => accountList(),
               },
             ),
@@ -1996,16 +2131,33 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   List<Widget> transactions() {
     final line = reportLine;
     final report = monthReport;
-    final rows = (line == null ? visibleMonth : report.contributors(line))
-        .where(
-          (entry) =>
-              (accountFilter == null ||
-                  entry.account.key == accountFilter!.key) &&
-              (!reviewOnly || needsReview(entry)) &&
-              (tagFilter == null ||
-                  (entryTags[entry.id]?.contains(tagFilter) ?? false)),
-        )
-        .toList();
+    final query = searchController.text.trim();
+    // A search looks through every period and currency.
+    final searching = query.isNotEmpty && line == null && accountFilter == null;
+    final rows =
+        (searching
+                ? entries.where(
+                    (entry) =>
+                        !excluded.contains(entry.account.key) &&
+                        matchesQuery(
+                          query,
+                          entry,
+                          classification(entry),
+                          tagsOf(entry).map((tag) => tag.name),
+                        ),
+                  )
+                : line == null
+                ? visibleMonth
+                : report.contributors(line))
+            .where(
+              (entry) =>
+                  (accountFilter == null ||
+                      entry.account.key == accountFilter!.key) &&
+                  (!reviewOnly || needsReview(entry)) &&
+                  (tagFilter == null ||
+                      (entryTags[entry.id]?.contains(tagFilter) ?? false)),
+            )
+            .toList();
     final heading =
         line?.category ??
         accountFilter?.name ??
@@ -2021,14 +2173,45 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       else
         drillHeader(heading, line, report),
       const SizedBox(height: 10),
-      Material(
-        color: c.card,
-        borderRadius: BorderRadius.circular(18),
-        child: Padding(
-          padding: const EdgeInsets.only(right: 10),
-          child: dateControls(),
+      if (line == null && accountFilter == null) ...[
+        TextField(
+          controller: searchController,
+          decoration: InputDecoration(
+            hintText: 'Search all transactions',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: query.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear search',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => setState(searchController.clear),
+                  ),
+            filled: true,
+            fillColor: c.card,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: BorderSide.none,
+            ),
+          ),
+          onChanged: (_) => setState(() {}),
         ),
-      ),
+        const SizedBox(height: 8),
+      ],
+      if (searching)
+        Text(
+          '${rows.length} ${rows.length == 1 ? 'match' : 'matches'} in all '
+          'periods and currencies',
+          style: TextStyle(color: c.muted),
+        )
+      else
+        Material(
+          color: c.card,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: dateControls(),
+          ),
+        ),
       const SizedBox(height: 8),
       Align(
         alignment: Alignment.centerLeft,
@@ -2061,7 +2244,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           padding: EdgeInsets.symmetric(vertical: 24),
           child: Text('No matching transactions.'),
         ),
-      ...groupedByDay(rows),
+      ...groupedByDay(rows, showTotals: !searching),
     ];
   }
 
@@ -2866,14 +3049,17 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// Shares every transaction as CSV. The file leaves the phone only
   /// where the user sends it.
-  Future<void> exportTransactions() async {
+  Future<void> exportTransactions([
+    Iterable<Entry>? rows,
+    String name = 'mybudget-transactions',
+  ]) async {
     final csv = exportCsv(
-      entries,
+      rows ?? entries,
       classification,
       (entry) => tagsOf(entry).map((tag) => tag.name),
     );
     final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/mybudget-transactions.csv');
+    final file = File('${dir.path}/$name.csv');
     await file.writeAsString(csv);
     await SharePlus.instance.share(
       ShareParams(
