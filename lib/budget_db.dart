@@ -707,8 +707,9 @@ class BudgetDb {
       ),
   ]..sort((a, b) => a.next.compareTo(b.next));
 
-  /// Adds [payment] when its id is null; otherwise replaces it.
-  void savePlanned(PlannedPayment payment) {
+  /// Adds [payment] when its id is null; otherwise replaces it. Returns
+  /// its id.
+  int savePlanned(PlannedPayment payment) {
     final values = [
       payment.account,
       payment.kind.name,
@@ -726,12 +727,14 @@ class BudgetDb {
         'every, unit, done) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         values,
       );
+      return database.lastInsertRowId;
     } else {
       database.execute(
         'update planned set account = ?, kind = ?, name = ?, category = ?, '
         'cents = ?, start = ?, every = ?, unit = ?, done = ? where id = ?',
         [...values, payment.id],
       );
+      return payment.id!;
     }
   }
 

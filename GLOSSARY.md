@@ -79,6 +79,10 @@ _Avoid_: savings account, budget
 An expense or income the user expects on a date, once or repeating every N days, weeks, months or years. Each date is paid or skipped. Paying on a **Manual account** adds a **Manual transaction**; paying on a **Connected account** only marks the date paid, because the bank brings the transaction. A date before today is overdue. Planned payments never count in **Income** or **Spending** until they become transactions.
 _Avoid_: bill, subscription, recurring transaction
 
+**Detected subscription**
+A **Planned payment** MyBudget adds by itself for a merchant charged on a **Connected account** at least twice, a week, a month or a year apart, in a category whose name contains "subscri" (like Subscriptions). It starts paid through the latest charge, so it is never overdue when added, and each new charge marks its date paid. It shows "Detected subscription" until the user opens it. Each merchant is added once, so deleting one keeps it deleted.
+_Avoid_: recurring charge
+
 **Needs review** until confirmed or changed. Changing one side releases the other.
 
 **Refund**

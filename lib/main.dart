@@ -46,6 +46,7 @@ import 'privacy.dart';
 import 'reports.dart';
 import 'rules.dart';
 import 'spending_chart.dart';
+import 'subscriptions.dart';
 import 'tags.dart';
 import 'transfers.dart';
 import 'wallet_models.dart';
@@ -347,6 +348,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   late List<CategoryRule> rules = widget.database.rules;
   late List<PlannedPayment> planned = widget.database.planned;
+
+  /// Planned payments added from detected subscriptions and not yet
+  /// opened, by id.
+  late Set<int> newSubscriptions = {
+    for (final id in jsonDecode(
+      widget.database.setting('subscriptions.new') ?? '[]',
+    ))
+      id as int,
+  };
   late List<Budget> budgets = widget.database.budgets;
 
   late String? userName = widget.database.setting('name');
@@ -908,7 +918,95 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     } else {
       db.deletePlanned(payment!.id!);
     }
+    // Saving or deleting a detected subscription reviews it.
+    if (payment?.id case final id? when newSubscriptions.contains(id)) {
+      newSubscriptions.remove(id);
+      db.setSetting('subscriptions.new', jsonEncode([...newSubscriptions]));
+    }
     setState(() => planned = db.planned);
+  }
+
+  /// Adds a planned payment for each new subscription in the Subscriptions
+  /// category and moves known ones past charges that have posted. A
+  /// merchant is added once: deleting its planned payment keeps it away.
+  void updateSubscriptions() {
+    if (sampleMode) return;
+    final db = widget.database;
+    final known = <String>{
+      for (final key in jsonDecode(db.setting('subscriptions.known') ?? '[]'))
+        key as String,
+    };
+    final charges = <(Entry, String)>[];
+    for (final entry in entries) {
+      if (entry.pending ||
+          entry.account.manual ||
+          excluded.contains(entry.account.key)) {
+        continue;
+      }
+      final value = classification(entry);
+      if (value.kind == Kind.expense &&
+          isSubscriptionCategory(value.category)) {
+        charges.add((entry, value.category!));
+      }
+    }
+    var changed = false;
+    // Latest charge per merchant, to mark planned dates paid.
+    final latest = <String, DateTime>{};
+    for (final (entry, _) in charges) {
+      final key = subscriptionKey(entry.account.key, entry.name);
+      if (latest[key] case final date? when !entry.date.isAfter(date)) {
+        continue;
+      }
+      latest[key] = entry.date;
+    }
+    for (final payment in planned) {
+      final date = latest[subscriptionKey(payment.account, payment.name)];
+      if (date == null || payment.kind != Kind.expense) continue;
+      final done = paidThrough(payment, date);
+      if (done > payment.done) {
+        db.savePlanned(payment.withDone(done));
+        changed = true;
+      }
+    }
+    final found = findSubscriptions(
+      charges,
+      known: {
+        ...known,
+        for (final payment in planned)
+          subscriptionKey(payment.account, payment.name),
+      },
+    );
+    for (final (:key, :payment) in found) {
+      newSubscriptions.add(db.savePlanned(payment));
+      known.add(key);
+      changed = true;
+    }
+    if (found.isNotEmpty) {
+      db.setSetting('subscriptions.known', jsonEncode([...known]));
+      db.setSetting('subscriptions.new', jsonEncode([...newSubscriptions]));
+    }
+    if (changed) setState(() => planned = db.planned);
+  }
+
+  /// What [updateSubscriptions] last looked at.
+  Object? _subscriptionsFor;
+  Object? _subscriptionsRules;
+  int _subscriptionsEdits = -1;
+
+  /// Runs [updateSubscriptions] after a frame whenever the transactions,
+  /// edits or rules change.
+  void checkSubscriptions() {
+    if (identical(_subscriptionsFor, entries) &&
+        _subscriptionsEdits == _editsVersion &&
+        identical(_subscriptionsRules, rules)) {
+      return;
+    }
+    _subscriptionsFor = entries;
+    _subscriptionsEdits = _editsVersion;
+    _subscriptionsRules = rules;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) updateSubscriptions();
+    });
   }
 
   /// Moves [payment] past [count] occurrences; a one-time one is removed.
@@ -973,6 +1071,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       style: styles.of(payment.category),
       today: today,
       onTap: () => editPlanned(payment),
+      detected: newSubscriptions.contains(payment.id),
       payLabel: account.manual ? 'Pay' : 'Mark paid',
       onPay: actions ? () => payPlanned(payment) : null,
       onSkip: actions ? () => skipPlanned(payment) : null,
@@ -1772,6 +1871,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (locked) return lockScreen();
+    checkSubscriptions();
     final background = c.canvas;
     final foreground = c.ink;
     return PopScope(

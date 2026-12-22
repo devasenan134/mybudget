@@ -401,7 +401,11 @@ class PlannedTile extends StatelessWidget {
     this.payLabel = 'Pay',
     this.onPay,
     this.onSkip,
+    this.detected = false,
   });
+
+  /// Added from the Subscriptions category and not yet opened.
+  final bool detected;
 
   final PlannedPayment payment;
   final String amount;
@@ -452,6 +456,15 @@ class PlannedTile extends StatelessWidget {
                             payment.name,
                             style: const TextStyle(fontWeight: FontWeight.w800),
                           ),
+                          if (detected)
+                            const Text(
+                              'Detected subscription · tap to check',
+                              style: TextStyle(
+                                color: Color(0xffe08a00),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           Text(
                             [
                               late == 0
