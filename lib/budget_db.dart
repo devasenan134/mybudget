@@ -23,6 +23,7 @@ class BudgetDb {
   /// Opens [database], creating the tables and copying data saved by
   /// 0.6.0 and earlier from [preferences] the first time.
   BudgetDb(this.database, SharedPreferences preferences) {
+    database.execute('pragma foreign_keys = on');
     if (database.userVersion == 0) _migrate(preferences);
   }
 
@@ -56,6 +57,13 @@ class BudgetDb {
           date text not null, name text not null, cents integer not null,
           outgoing integer not null, kind text not null, category text,
           counterpart text, pair text);
+        create table tags(
+          id integer primary key autoincrement, name text not null unique,
+          color integer not null);
+        create table entry_tags(
+          entry_id text not null,
+          tag_id integer not null references tags(id) on delete cascade,
+          primary key(entry_id, tag_id));
       ''');
       if (preferences.getString('simplefin.snapshot') case final snapshot?) {
         _setValue('snapshot', snapshot);
@@ -283,6 +291,9 @@ class BudgetDb {
         entryId(row['id'] as int),
     };
     _transaction(() {
+      for (final id in ids) {
+        database.execute('delete from entry_tags where entry_id = ?', [id]);
+      }
       database.execute('delete from transactions where account = ?', [key]);
       database.execute(
         'update transactions set counterpart = null, pair = null '
@@ -364,8 +375,10 @@ class BudgetDb {
     ],
   );
 
-  void deleteTransaction(String id) =>
-      database.execute('delete from transactions where id = ?', [rowId(id)]);
+  void deleteTransaction(String id) {
+    database.execute('delete from transactions where id = ?', [rowId(id)]);
+    database.execute('delete from entry_tags where entry_id = ?', [id]);
+  }
 
   /// Saves a manual transaction, inserting when [id] is null, and returns
   /// its id. A transfer or card payment to manual account [to] keeps a
@@ -580,6 +593,59 @@ class BudgetDb {
     counterpart: row['counterpart'] as String?,
     pair: row['pair'] as String?,
   );
+
+  /// Tags by id, in name order. They label transactions and never change
+  /// totals.
+  Map<int, Tag> get tags => {
+    for (final row in database.select('select * from tags order by name'))
+      row['id'] as int: Tag(
+        row['id'] as int,
+        row['name'] as String,
+        Color(row['color'] as int),
+      ),
+  };
+
+  /// Saves a tag, adding it when [id] is null; returns its id. Names are
+  /// unique, so saving an existing name throws a [SqliteException].
+  int saveTag(int? id, String name, int color) {
+    if (id == null) {
+      database.execute('insert into tags(name, color) values (?, ?)', [
+        name,
+        color,
+      ]);
+      return database.lastInsertRowId;
+    }
+    database.execute('update tags set name = ?, color = ? where id = ?', [
+      name,
+      color,
+      id,
+    ]);
+    return id;
+  }
+
+  void deleteTag(int id) =>
+      database.execute('delete from tags where id = ?', [id]);
+
+  /// Tag ids per [Entry.id].
+  Map<String, Set<int>> get entryTags {
+    final result = <String, Set<int>>{};
+    for (final row in database.select('select * from entry_tags')) {
+      result
+          .putIfAbsent(row['entry_id'] as String, () => {})
+          .add(row['tag_id'] as int);
+    }
+    return result;
+  }
+
+  void setEntryTags(String entryId, Set<int> tagIds) => _transaction(() {
+    database.execute('delete from entry_tags where entry_id = ?', [entryId]);
+    for (final tag in tagIds) {
+      database.execute(
+        'insert into entry_tags(entry_id, tag_id) values (?, ?)',
+        [entryId, tag],
+      );
+    }
+  });
 
   /// Accounts switched off in Settings › Accounts.
   Set<String> get hidden => {

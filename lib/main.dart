@@ -32,6 +32,7 @@ import 'overview_widgets.dart';
 import 'settings_page.dart';
 import 'simplefin.dart';
 import 'spending_chart.dart';
+import 'tags.dart';
 import 'transfers.dart';
 import 'wallet_models.dart';
 
@@ -50,6 +51,7 @@ enum Screen {
   categories,
   chart,
   accountSettings,
+  tags,
 }
 
 const accounts = [
@@ -292,6 +294,75 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   bool syncing = false;
   bool sampleMode = true;
   bool loadingConnection = true;
+
+  late Map<int, Tag> tags = widget.database.tags;
+
+  /// Tag ids per [Entry.id].
+  late Map<String, Set<int>> entryTags = widget.database.entryTags;
+
+  /// Transactions shows only this tag when set.
+  int? tagFilter;
+
+  Iterable<Tag> tagsOf(Entry entry) => [
+    for (final id in entryTags[entry.id] ?? const <int>{}) ?tags[id],
+  ];
+
+  void saveTags(String entryId, Set<int> selected) {
+    widget.database.setEntryTags(entryId, selected);
+    entryTags = widget.database.entryTags;
+  }
+
+  /// Adds a tag from an editor; null if cancelled or the name is taken.
+  Future<Tag?> createTag() async {
+    final result = await showTagEditor(context);
+    if (result == null || !mounted) return null;
+    try {
+      final id = widget.database.saveTag(
+        null,
+        result.name,
+        result.color.toARGB32(),
+      );
+      setState(() => tags = widget.database.tags);
+      return tags[id];
+    } on SqliteException {
+      showBankNotice('A tag named ${result.name} already exists.');
+      return null;
+    }
+  }
+
+  Future<void> editTag(Tag? tag) async {
+    if (tag == null) {
+      await createTag();
+      return;
+    }
+    final result = await showTagEditor(context, tag: tag);
+    if (result == null || !mounted) return;
+    final db = widget.database;
+    if (result.delete) {
+      db.deleteTag(tag.id);
+      if (tagFilter == tag.id) tagFilter = null;
+    } else {
+      try {
+        db.saveTag(tag.id, result.name, result.color.toARGB32());
+      } on SqliteException {
+        showBankNotice('A tag named ${result.name} already exists.');
+      }
+    }
+    setState(() {
+      tags = db.tags;
+      entryTags = db.entryTags;
+    });
+  }
+
+  Widget tagList() => TagsPage(
+    tags: tags.values.toList(),
+    counts: {
+      for (final id in tags.keys)
+        id: entryTags.values.where((ids) => ids.contains(id)).length,
+    },
+    onEdit: editTag,
+    onAdd: () => editTag(null),
+  );
 
   /// Manual accounts and transactions, reread after each change.
   late BankData manual = widget.database.manualData;
@@ -800,6 +871,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             Screen.categories => 'Categories',
             Screen.chart => 'Spending by category',
             Screen.accountSettings => 'Accounts',
+            Screen.tags => 'Tags',
             _ => 'MyBudget',
           }, style: TextStyle(fontWeight: FontWeight.w800, color: foreground)),
           actions: [
@@ -829,6 +901,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 Screen.settings => [settings()],
                 Screen.categories => [categoryList()],
                 Screen.accountSettings => [accountSettings()],
+                Screen.tags => [tagList()],
                 _ => accountList(),
               },
             ),
@@ -1380,7 +1453,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           (entry) =>
               (accountFilter == null ||
                   entry.account.key == accountFilter!.key) &&
-              (!reviewOnly || needsReview(entry)),
+              (!reviewOnly || needsReview(entry)) &&
+              (tagFilter == null ||
+                  (entryTags[entry.id]?.contains(tagFilter) ?? false)),
         )
         .toList();
     final heading =
@@ -1417,6 +1492,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               selected: reviewOnly,
               onSelected: (value) => setState(() => reviewOnly = value),
             ),
+            for (final tag in tags.values)
+              FilterChip(
+                avatar: CircleAvatar(backgroundColor: tag.color, radius: 6),
+                label: Text('#${tag.name}'),
+                selected: tagFilter == tag.id,
+                onSelected: (on) =>
+                    setState(() => tagFilter = on ? tag.id : null),
+              ),
             if (line != null || accountFilter != null)
               ActionChip(
                 label: const Text('All transactions'),
@@ -1653,6 +1736,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       icon: entry.account.icon,
                       background: c.surface,
                     ),
+                    for (final tag in tagsOf(entry))
+                      Pill(
+                        label: '#${tag.name}',
+                        background: tag.color,
+                        foreground: onColor(tag.color),
+                      ),
                   ],
                 ),
                 if (entry.pending) ...[
@@ -1904,6 +1993,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             onToggleSample: () => setState(() => setWorkspace(!sampleMode)),
           ),
     onManageCategories: () => navigate(Screen.categories),
+    onManageTags: () => navigate(Screen.tags),
     reportingZone: widget.reportingZone?.name,
     themeMode: widget.themeMode,
     onThemeMode: widget.onThemeMode,
@@ -2082,6 +2172,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       context,
       accounts: targets,
       categories: categories,
+      tags: tags.values.toList(),
+      onCreateTag: createTag,
       today: reportingNow,
       initialAccount: targets
           .where((a) => a.key == accountFilter?.key)
@@ -2096,10 +2188,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final db = widget.database;
     if (result.delete) {
       db.deleteManual(id!);
+      entryTags = db.entryTags;
     } else {
       bool isCard(String? key) =>
           manual.accounts.any((a) => a.key == key && a.isCard);
-      db.saveManual(
+      final saved = db.saveManual(
         id: id,
         kind:
             result.kind == Kind.transfer &&
@@ -2115,6 +2208,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         category: result.category,
         to: result.to,
       );
+      saveTags(saved, result.tags);
     }
     setState(() => manual = db.manualData);
   }
@@ -2140,8 +2234,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             account,
       ],
       categories: categories,
+      tags: tags.values.toList(),
+      onCreateTag: createTag,
       today: reportingNow,
       entry: target,
+      initialTags: {...?entryTags[target.id]},
     );
     if (result != null && mounted) saveManual(target.id, result);
   }
@@ -2226,6 +2323,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     };
     final wasDetected =
         detected.containsKey(entry.id) && !edits.containsKey(entry.id);
+    final selectedTags = {...?entryTags[entry.id]};
     final choice = await showModalBottomSheet<Classification>(
       context: context,
       showDragHandle: true,
@@ -2356,6 +2454,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                         update(() => category = value == '' ? null : value),
                   ),
                 ],
+                const SizedBox(height: 14),
+                TagPicker(
+                  tags: tags.values.toList(),
+                  selected: selectedTags,
+                  onCreate: createTag,
+                ),
                 const SizedBox(height: 18),
                 FilledButton(
                   onPressed:
@@ -2386,6 +2490,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (choice != null && mounted) await saveEdit(entry, choice);
+    if (choice != null && mounted) {
+      saveTags(entry.id, selectedTags);
+      await saveEdit(entry, choice);
+    }
   }
 }

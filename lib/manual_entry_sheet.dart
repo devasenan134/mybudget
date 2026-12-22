@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'account_settings_page.dart' show isCurrencyCode;
 import 'bank_data.dart';
 import 'ivy_style.dart';
+import 'tags.dart';
 import 'wallet_models.dart';
 
 /// What the manual transaction sheet returns.
@@ -17,6 +18,7 @@ class ManualEdit {
     this.outgoing = false,
     this.to,
     this.category,
+    this.tags = const {},
   }) : delete = false;
 
   const ManualEdit.delete()
@@ -28,6 +30,7 @@ class ManualEdit {
       outgoing = false,
       to = null,
       category = null,
+      tags = const {},
       delete = true;
 
   /// [Kind.expense], [Kind.income], [Kind.transfer] or [Kind.adjustment].
@@ -46,6 +49,7 @@ class ManualEdit {
   /// A transfer's receiving manual account.
   final String? to;
   final String? category;
+  final Set<int> tags;
   final bool delete;
 }
 
@@ -56,10 +60,14 @@ Future<ManualEdit?> showManualEntrySheet(
   BuildContext context, {
   required List<Account> accounts,
   required List<String> categories,
+  required List<Tag> tags,
+  required Future<Tag?> Function() onCreateTag,
   required DateTime today,
   Entry? entry,
   Account? initialAccount,
+  Set<int> initialTags = const {},
 }) {
+  final selectedTags = {...initialTags};
   final editing = entry != null;
   var kind = switch (entry?.kind) {
     null => Kind.expense,
@@ -240,6 +248,12 @@ Future<ManualEdit?> showManualEntrySheet(
                       update(() => category = value == '' ? null : value),
                 ),
               ],
+              const SizedBox(height: 14),
+              TagPicker(
+                tags: tags,
+                selected: selectedTags,
+                onCreate: onCreateTag,
+              ),
               const SizedBox(height: 8),
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -309,6 +323,7 @@ Future<ManualEdit?> showManualEntrySheet(
                       outgoing: kind == Kind.adjustment && cents < 0,
                       to: kind == Kind.transfer ? to : null,
                       category: kind == Kind.expense ? category : null,
+                      tags: selectedTags,
                     ),
                   );
                 },

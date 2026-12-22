@@ -181,6 +181,7 @@ class SettingsPage extends StatelessWidget {
     super.key,
     this.connection,
     required this.onManageCategories,
+    this.onManageTags,
     this.onAppUpdates,
     this.reportingZone,
     this.themeMode = ThemeMode.system,
@@ -197,6 +198,7 @@ class SettingsPage extends StatelessWidget {
   /// Null hides the bank section (no bank store, e.g. tests and demos).
   final Widget? connection;
   final VoidCallback onManageCategories;
+  final VoidCallback? onManageTags;
 
   /// Null hides App updates (only Android builds update in-app).
   final VoidCallback? onAppUpdates;
@@ -271,6 +273,17 @@ class SettingsPage extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: onManageCategories,
               ),
+              if (onManageTags != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.sell_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('Manage tags'),
+                  subtitle: const Text('Label transactions across categories'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onManageTags,
+                ),
               if (reportingZone != null)
                 ListTile(
                   leading: Icon(

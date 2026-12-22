@@ -89,6 +89,14 @@ class Entry {
   final Kind? suggestion;
 }
 
+/// A label on transactions, alongside the category. Never affects totals.
+class Tag {
+  const Tag(this.id, this.name, this.color);
+  final int id;
+  final String name;
+  final Color color;
+}
+
 class Classification {
   const Classification(this.kind, this.category, {this.counterpart, this.pair});
   final Kind kind;

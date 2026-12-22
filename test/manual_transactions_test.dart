@@ -132,6 +132,10 @@ void main() {
       find.widgetWithText(TextFormField, 'Description'),
       'Farmers market',
     );
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Add transaction'),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Add transaction'));
     await tester.pumpAndSettle();
 
