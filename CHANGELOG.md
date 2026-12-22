@@ -2,6 +2,12 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## Unreleased
+
+- With Hide balances or Hide income on, tapping the dots shows the amounts with an eye button beside the large ones. Tap the eye to hide them again straight away; it goes away while they are hidden.
+- **The + button** throws Expense, Income and Transfer out in a fan, one after another, each landing with a small spring bounce over a blurred, dimmed screen. The + turns into ×, and closing pulls them back in. A light tap of haptics marks opening.
+- Pages slide in from the right and leave the way they came; Overview and Accounts cross-fade.
+
 ## 1.0.1 (build 5023)
 
 - Two tabs: Overview and Accounts. Transactions is a page: tap the total balance on Accounts, or a total, category or Recent activity on Overview. Back returns where you were.

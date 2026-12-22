@@ -40,11 +40,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('••••'), findsNWidgets(2));
     expect(find.textContaining('1,634'), findsNothing);
+    expect(find.byTooltip('Hide amounts'), findsNothing);
     await tester.tap(find.text('••••').first);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('••••'), findsNothing);
+    expect(find.byTooltip('Hide amounts'), findsWidgets);
     await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     expect(find.text('••••'), findsNWidgets(2));
+    expect(find.byTooltip('Hide amounts'), findsNothing);
+  });
+
+  testWidgets('the eye button hides shown amounts again', (tester) async {
+    db.setSetting('hideBalance', 'true');
+    await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('••••'));
+    await tester.pumpAndSettle();
+    expect(find.text('••••'), findsNothing);
+    await tester.tap(find.byTooltip('Hide amounts'));
+    await tester.pumpAndSettle();
+    expect(find.text('••••'), findsOneWidget);
+    expect(find.byTooltip('Hide amounts'), findsNothing);
   });
 
   testWidgets('the greeting and savings goal follow Settings', (tester) async {

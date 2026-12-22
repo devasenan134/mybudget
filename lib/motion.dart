@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import 'ivy_style.dart';
@@ -110,10 +112,11 @@ class FillingBar extends StatelessWidget {
 /// One choice in the [AddButton] menu.
 typedef AddAction = ({String label, IconData icon, Color color});
 
-/// The + button. Tapping it turns the + into a ×, dims the screen and
-/// raises [actions] out of the button one after another; tapping a choice,
-/// the × or the dimmed screen sends them back the same way. Every step is
-/// a spring, so it can be reversed mid-way.
+/// The + button. Tapping it turns the + into a ×, blurs and dims the screen
+/// and throws [actions] out of the button in a fan, one just after another,
+/// each on its own spring so they land with a small overshoot. Closing pulls
+/// them back into the button in reverse order without bounce. Every step
+/// starts from where it is, so a quick second tap reverses mid-flight.
 class AddButton extends StatefulWidget {
   const AddButton({super.key, required this.actions, required this.onSelected});
 
@@ -126,50 +129,99 @@ class AddButton extends StatefulWidget {
   State<AddButton> createState() => _AddButtonState();
 }
 
-class _AddButtonState extends State<AddButton>
-    with SingleTickerProviderStateMixin {
+class _AddButtonState extends State<AddButton> with TickerProviderStateMixin {
+  /// The + to × turn, the blur and the dimming.
   late final controller = AnimationController.unbounded(vsync: this);
+
+  /// How far each action has travelled out of the button: 0 inside, 1 home.
+  late final items = [
+    for (final _ in widget.actions) AnimationController.unbounded(vsync: this),
+  ];
   final portal = OverlayPortalController();
   final link = LayerLink();
   bool open = false;
+  int generation = 0;
+
+  /// Distance from the button's centre to each action's centre.
+  static const radius = 132.0;
 
   void toggle([bool? value]) {
-    setState(() => open = value ?? !open);
-    if (open) portal.show();
-    // A little bounce on the way out: the tap is the throw.
+    final opening = value ?? !open;
+    if (opening == open) return;
+    setState(() => open = opening);
+    final run = ++generation;
+    if (open) {
+      portal.show();
+      HapticFeedback.lightImpact();
+    }
     springTo(
       context,
       controller,
       open ? 1 : 0,
-      spring: appleSpring(response: 0.4, damping: open ? 0.8 : 1),
+      spring: appleSpring(response: 0.35, damping: open ? 0.75 : 1),
     );
+    final order = open
+        ? [for (var i = 0; i < items.length; i++) i]
+        : [for (var i = items.length - 1; i >= 0; i--) i];
+    for (final (step, i) in order.indexed) {
+      void go() {
+        // A newer tap took over before this one's turn came.
+        if (!mounted || run != generation) return;
+        springTo(
+          context,
+          items[i],
+          open ? 1 : 0,
+          // The tap throws them out: a little bounce. Back in, none.
+          spring: open
+              ? appleSpring(response: 0.42, damping: 0.68)
+              : appleSpring(response: 0.28),
+        );
+      }
+
+      if (step == 0 || MediaQuery.disableAnimationsOf(context)) {
+        go();
+      } else {
+        Future.delayed(Duration(milliseconds: (open ? 40 : 25) * step), go);
+      }
+    }
   }
 
   void choose(int index) {
+    HapticFeedback.selectionClick();
     toggle(false);
     widget.onSelected(index);
+  }
+
+  void hideWhenIn() {
+    final settled = [
+      controller,
+      ...items,
+    ].every((c) => !c.isAnimating && c.value.abs() < 0.001);
+    if (!open && settled) portal.hide();
   }
 
   @override
   void initState() {
     super.initState();
-    controller.addListener(() {
-      if (!open && controller.value <= 0.001 && !controller.isAnimating) {
-        portal.hide();
-      }
-    });
+    for (final c in [controller, ...items]) {
+      c.addListener(hideWhenIn);
+    }
   }
 
   @override
   void dispose() {
     controller.dispose();
+    for (final c in items) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  /// [i]'s share of the opening: later actions start a little later.
-  double stagger(int i) {
-    final delay = 0.12 * i;
-    return ((controller.value - delay) / (1 - delay)).clamp(0.0, 1.2);
+  /// [i]'s direction out of the button, from straight up round to the left.
+  Offset direction(int i) {
+    final n = widget.actions.length;
+    final angle = math.pi / 2 + (n == 1 ? 0 : math.pi / 2 * i / (n - 1));
+    return Offset(math.cos(angle), -math.sin(angle));
   }
 
   Widget menu(BuildContext context) {
@@ -179,80 +231,60 @@ class _AddButtonState extends State<AddButton>
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) toggle(false);
       },
-      child: AnimatedBuilder(
-        animation: controller,
-        builder: (context, _) => Stack(
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                onTap: () => toggle(false),
-                child: ColoredBox(
-                  color: Colors.black.withValues(
-                    alpha: 0.32 * controller.value.clamp(0.0, 1.0),
-                  ),
-                ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => toggle(false),
+              child: AnimatedBuilder(
+                animation: controller,
+                builder: (context, _) {
+                  final t = controller.value.clamp(0.0, 1.0);
+                  return BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 8 * t, sigmaY: 8 * t),
+                    child: ColoredBox(
+                      color: Colors.black.withValues(alpha: 0.36 * t),
+                    ),
+                  );
+                },
               ),
             ),
-            for (final (i, action) in widget.actions.indexed)
-              CompositedTransformFollower(
-                link: link,
-                targetAnchor: Alignment.topRight,
-                followerAnchor: Alignment.bottomRight,
-                // Each rises from the button to its own row.
-                offset: Offset(0, -(12 + 60.0 * i) * stagger(i)),
-                child: Opacity(
-                  opacity: stagger(i).clamp(0.0, 1.0),
-                  child: Transform.scale(
-                    scale: 0.6 + 0.4 * stagger(i),
-                    alignment: Alignment.bottomRight,
-                    child: Material(
-                      color: c.card,
-                      elevation: 3,
-                      borderRadius: BorderRadius.circular(12),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: open ? () => choose(i) : null,
-                        child: Container(
-                          // One width, so the choices line up.
-                          constraints: const BoxConstraints(minWidth: 152),
-                          padding: const EdgeInsets.fromLTRB(12, 8, 16, 8),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CircleAvatar(
-                                radius: 16,
-                                backgroundColor: action.color,
-                                child: Icon(
-                                  action.icon,
-                                  size: 18,
-                                  color: onColor(action.color),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Text(
-                                action.label,
-                                style: TextStyle(
-                                  color: c.ink,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+          ),
+          for (final (i, action) in widget.actions.indexed)
+            AnimatedBuilder(
+              animation: items[i],
+              builder: (context, child) {
+                final t = items[i].value;
+                return CompositedTransformFollower(
+                  link: link,
+                  targetAnchor: Alignment.center,
+                  followerAnchor: Alignment.center,
+                  // Past 1 on the bounce, so it overshoots outwards.
+                  offset: direction(i) * radius * t,
+                  child: Opacity(
+                    opacity: (t * 2).clamp(0.0, 1.0),
+                    child: Transform.scale(
+                      scale: (0.3 + 0.7 * t).clamp(0.0, 1.2),
+                      child: child,
                     ),
                   ),
-                ),
+                );
+              },
+              child: _AddChoice(
+                action: action,
+                labelColor: c.ink,
+                labelBackground: c.card,
+                onTap: () => open ? choose(i) : null,
               ),
-            // The button again, above the dimming, so the × stays bright.
-            CompositedTransformFollower(
-              link: link,
-              targetAnchor: Alignment.center,
-              followerAnchor: Alignment.center,
-              child: button(context, heroTag: 'add-overlay'),
             ),
-          ],
-        ),
+          // The button again, above the blur, so the × stays sharp.
+          CompositedTransformFollower(
+            link: link,
+            targetAnchor: Alignment.center,
+            followerAnchor: Alignment.center,
+            child: button(context, heroTag: 'add-overlay'),
+          ),
+        ],
       ),
     );
   }
@@ -268,12 +300,12 @@ class _AddButtonState extends State<AddButton>
         onPressed: toggle,
         child: AnimatedBuilder(
           animation: controller,
-          // + turns into ×.
+          // + turns into ×, overshooting a touch with the spring.
           builder: (context, child) => Transform.rotate(
-            angle: controller.value * math.pi / 4,
+            angle: controller.value * math.pi * 3 / 4,
             child: child,
           ),
-          child: const Icon(Icons.add),
+          child: const Icon(Icons.add, size: 28),
         ),
       ),
     );
@@ -284,5 +316,74 @@ class _AddButtonState extends State<AddButton>
     controller: portal,
     overlayChildBuilder: menu,
     child: CompositedTransformTarget(link: link, child: button(context)),
+  );
+}
+
+/// A round coloured button with its label under it.
+class _AddChoice extends StatelessWidget {
+  const _AddChoice({
+    required this.action,
+    required this.labelColor,
+    required this.labelBackground,
+    required this.onTap,
+  });
+
+  final AddAction action;
+  final Color labelColor;
+  final Color labelBackground;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: action.label,
+    excludeSemantics: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Pressable(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: action.color,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Icon(action.icon, color: onColor(action.color)),
+            ),
+            const SizedBox(height: 6),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: labelBackground,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                child: Text(
+                  action.label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    color: labelColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }

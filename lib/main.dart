@@ -488,6 +488,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     });
   }
 
+  void hideAgain() {
+    revealTimer?.cancel();
+    setState(() => revealed = false);
+  }
+
   /// This currency's monthly savings goal in minor units, if set.
   int? get savingsGoal =>
       int.tryParse(widget.database.setting('savingsGoal.$currency') ?? '');
@@ -1742,11 +1747,16 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     classify: classification,
   );
 
+  /// 1 when the last move pushed a page, -1 when it went back, 0 for tabs.
+  int pageMove = 0;
+
   void navigate(Screen target, {ReportLine? line, Account? account}) {
     setState(() {
+      pageMove = 0;
       // Leaving a pushed screen (or opening one) keeps a way back; tabs reset.
       if (!onTab || target.index > Screen.accounts.index) {
         backStack.add(screen);
+        pageMove = 1;
       }
       screen = target;
       reportLine = line;
@@ -1756,9 +1766,45 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     });
   }
 
+  /// Pages slide in from the right and leave the way they came; tabs
+  /// cross-fade.
+  Widget pageTransition(Widget page) => AnimatedSwitcher(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 380),
+    reverseDuration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 260),
+    switchInCurve: Curves.easeOutQuart,
+    switchOutCurve: Curves.easeInCubic,
+    layoutBuilder: (current, previous) =>
+        Stack(fit: StackFit.expand, children: [...previous, ?current]),
+    transitionBuilder: (child, animation) {
+      final incoming = child.key == ValueKey(screen);
+      // Pushing: the new page comes from the right, the old drifts left.
+      // Going back: the reverse.
+      final top = incoming == pageMove > 0;
+      final dx = (incoming ? pageMove : -pageMove) * (top ? 0.25 : 0.08);
+      return FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: Offset(dx, 0),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      );
+    },
+    child: KeyedSubtree(key: ValueKey(screen), child: page),
+  );
+
   void goBack() {
     if (backStack.isEmpty) return;
-    setState(() => screen = backStack.removeLast());
+    setState(() {
+      pageMove = -1;
+      screen = backStack.removeLast();
+    });
   }
 
   /// Saves [value] for [entry]. A transfer or card payment also links the
@@ -1887,6 +1933,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           if (hideIncome && !revealed) Secret.income,
         },
         onReveal: reveal,
+        shown: {
+          if (hideBalance && revealed) Secret.balance,
+          if (hideIncome && revealed) Secret.income,
+        },
+        onHide: hideAgain,
         child: Scaffold(
           backgroundColor: background,
           appBar: AppBar(
@@ -1932,7 +1983,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             ],
           ),
           body: SafeArea(
-            child: switch (screen) {
+            child: pageTransition(switch (screen) {
               Screen.overview => overview(),
               Screen.chart => chart(),
               _ => ListView(
@@ -1951,7 +2002,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                   _ => accountList(),
                 },
               ),
-            },
+            }),
           ),
           floatingActionButton: !onTab || backStack.isNotEmpty
               ? null
