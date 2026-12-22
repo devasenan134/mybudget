@@ -1,3 +1,4 @@
+import 'period.dart';
 import 'wallet_models.dart';
 
 /// A Monthly overview amount that opens its contributing transactions.
@@ -25,14 +26,14 @@ class ReportLine {
 String reportCategory(Classification value) =>
     value.category ?? 'Uncategorized';
 
-/// Posted totals for one month and currency across Overview accounts.
+/// Posted totals for one period and currency across Overview accounts.
 ///
 /// Totals and drill-down rows come from the same [contribution] rule, so every
 /// displayed amount equals the sum of the rows it opens.
 class MonthlyReport {
   MonthlyReport(
     Iterable<Entry> entries, {
-    required DateTime month,
+    required Period period,
     required String currency,
     required Set<String> excluded,
     required Classification Function(Entry) classify,
@@ -41,8 +42,7 @@ class MonthlyReport {
            if (!entry.pending &&
                !excluded.contains(entry.account.key) &&
                entry.account.currency == currency &&
-               entry.date.year == month.year &&
-               entry.date.month == month.month)
+               period.contains(entry.date))
              (entry: entry, value: classify(entry)),
        ];
 

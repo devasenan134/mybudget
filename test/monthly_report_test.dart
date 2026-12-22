@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mybudget/monthly_report.dart';
+import 'package:mybudget/period.dart';
 import 'package:mybudget/wallet_models.dart';
 
 const chequing = Account('Chequing', 'CAD', 0, Icons.abc);
@@ -48,7 +49,7 @@ void main() {
 
   final report = MonthlyReport(
     entries,
-    month: DateTime(2026, 11),
+    period: Period.month(DateTime(2026, 11)),
     currency: 'CAD',
     excluded: {hidden.key},
     classify: (e) => edits[e.id] ?? Classification(e.kind, e.category),

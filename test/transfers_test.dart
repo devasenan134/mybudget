@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mybudget/budget_db.dart';
 import 'package:mybudget/main.dart';
 import 'package:mybudget/monthly_report.dart';
+import 'package:mybudget/period.dart';
 import 'package:mybudget/transfers.dart';
 import 'package:mybudget/wallet_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -115,7 +116,7 @@ void main() {
     final found = detectTransfers(entries);
     final report = MonthlyReport(
       entries,
-      month: DateTime(2026, 12),
+      period: Period.month(DateTime(2026, 12)),
       currency: 'CAD',
       excluded: const {},
       classify: (e) =>

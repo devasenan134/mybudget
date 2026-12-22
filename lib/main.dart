@@ -38,6 +38,7 @@ import 'overview_widgets.dart';
 import 'settings_page.dart';
 import 'simplefin.dart';
 import 'budgets.dart';
+import 'period.dart';
 import 'planned.dart';
 import 'rules.dart';
 import 'spending_chart.dart';
@@ -1167,7 +1168,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   MonthlyReport get monthReport => MonthlyReport(
     entries,
-    month: month,
+    period: Period.month(month),
     currency: currency,
     excluded: excluded,
     classify: classification,

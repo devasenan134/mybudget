@@ -3,6 +3,7 @@ import 'package:mybudget/budget_db.dart';
 import 'package:mybudget/budgets.dart';
 import 'package:mybudget/main.dart';
 import 'package:mybudget/monthly_report.dart';
+import 'package:mybudget/period.dart';
 import 'package:mybudget/wallet_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -45,7 +46,7 @@ void main() {
   test('spent matches the Overview totals, refunds netted', () {
     final report = MonthlyReport(
       db.manualData.entries,
-      month: DateTime(today.year, today.month),
+      period: Period.month(DateTime(today.year, today.month)),
       currency: 'CAD',
       excluded: const {},
       classify: (e) => Classification(e.kind, e.category),
