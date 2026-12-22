@@ -63,6 +63,18 @@ _Avoid_: date range, timeframe
 The day, from the 1st to the 28th, each month period starts on. With the 15th, December runs from Dec 15 to Jan 14. It applies to Overview, **Budgets** and the account cards' monthly totals.
 _Avoid_: billing cycle, pay period
 
+**Backup**
+One JSON file with all of MyBudget's data, made with Back up data and read back with Restore from backup, which replaces everything. It holds no SimpleFin access URL.
+_Avoid_: sync, export (export means the transactions CSV)
+
+**App lock**
+The fingerprint, face or phone PIN prompt MyBudget shows when it opens and after more than a minute away.
+_Avoid_: password, PIN (MyBudget has no PIN of its own)
+
+**Savings goal**
+A monthly target for **Net cash flow** in one currency. Overview shows how much of it the selected month reached.
+_Avoid_: savings account, budget
+
 **Planned payment**
 An expense or income the user expects on a date, once or repeating every N days, weeks, months or years. Each date is paid or skipped. Paying on a **Manual account** adds a **Manual transaction**; paying on a **Connected account** only marks the date paid, because the bank brings the transaction. A date before today is overdue. Planned payments never count in **Income** or **Spending** until they become transactions.
 _Avoid_: bill, subscription, recurring transaction

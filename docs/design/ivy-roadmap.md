@@ -34,11 +34,11 @@ Each phase below ships as its own Android release.
 | Budgets: category, multi-category or total; spent-versus-limit bar; remaining total | Done. Monthly only, one currency each | 4 |
 | Search | Done on the Transactions tab, across all periods and currencies | 5 |
 | Reports with filters (type, period, accounts, categories, amount, keywords, tags) and CSV export | Done; one currency at a time | 5 |
-| Backup and restore: all data as one JSON file | Build | 6 |
-| App lock with fingerprint or device PIN | Build | 6 |
-| Hide balance and hide income (tap to show for 5 seconds) | Build | 6 |
-| Daily reminder notification | Build | 6 |
-| Greeting name ("Hi {name}") and savings goal | Build | 6 |
+| Backup and restore: all data as one JSON file | Done; not encrypted, never holds the SimpleFin access URL | 6 |
+| App lock with fingerprint or device PIN | Done; locks again after a minute away | 6 |
+| Hide balance and hide income (tap to show for 5 seconds) | Done | 6 |
+| Daily reminder notification | Done; inexact, so it may come a few minutes late | 6 |
+| Greeting name ("Hi {name}") and savings goal | Done; the goal is a monthly net cash flow target per currency | 6 |
 | Loans: borrow or lend, repayment records, interest | Build | 7 |
 | Home-screen widgets (balance, quick add), Quick Settings tile, launcher shortcuts | Build | 8 |
 | Light/Dark/System theme switch | Done in 0.6.0: every screen follows the chosen theme | 1 |

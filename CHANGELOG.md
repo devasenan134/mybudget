@@ -2,6 +2,16 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## Unreleased, phase 6
+
+- **Back up data** shares everything as one JSON file: accounts, manual transactions, edits, categories, rules, tags, planned payments, budgets, settings and the last SimpleFin import. It isn't encrypted. The SimpleFin access URL is never included.
+- **Restore from backup** checks the whole file, asks before replacing everything, and replaces it in one step, so a bad file changes nothing. It works from sample data too, for setting up a new phone. Reconnect SimpleFin afterwards.
+- **Your name** makes Overview say "Hi {name}".
+- **Savings goal:** a monthly target per currency for net cash flow, shown on Overview with a bar for month periods.
+- **Hide balances** and **Hide income** replace those amounts with dots everywhere until you tap one, which shows them for 5 seconds.
+- **App lock** asks for your fingerprint or phone PIN when the app opens and after more than a minute away.
+- **Daily reminder** sends a notification at the time you choose. It may come a few minutes late, since Android batches inexact alarms.
+
 ## 0.9.0 (build 5019), phase 5
 
 - **Month starts on** (Settings): pick a day from the 1st to the 28th, such as your payday. With the 15th, December runs from Dec 15 to Jan 14. Overview, Transactions, budgets and the account cards' "this month" totals all follow it.
