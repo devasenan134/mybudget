@@ -5,6 +5,8 @@ import 'package:mybudget/main.dart';
 import 'package:mybudget/wallet_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/navigation.dart';
+
 String account(BudgetDb db, String name, {bool card = false}) =>
     db.addManualAccount(
       name: name,
@@ -174,8 +176,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Add transaction'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Transactions'));
-    await tester.pumpAndSettle();
+    await openTransactions(tester);
     expect(find.text('Farmers market'), findsOneWidget);
     // No category yet, so it waits in Needs review.
     expect(find.text('Uncategorized'), findsOneWidget);
@@ -225,8 +226,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Transactions'));
-    await tester.pumpAndSettle();
+    await openTransactions(tester);
     await tester.tap(find.text('Diner'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Income'));

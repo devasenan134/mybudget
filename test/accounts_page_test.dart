@@ -39,14 +39,12 @@ AccountsPage page({
   List<Account> accounts = demo,
   int hiddenCount = 0,
   ValueChanged<Account>? onOpen,
-  String? syncStatus,
-  VoidCallback? onOpenSettings,
+  VoidCallback? onOpenTransactions,
 }) => AccountsPage(
   accounts: accounts,
   hiddenCount: hiddenCount,
   onOpenAccount: onOpen ?? (_) {},
-  syncStatus: syncStatus,
-  onOpenSettings: onOpenSettings,
+  onOpenTransactions: onOpenTransactions,
 );
 
 BankConnectionCard connectionCard({
@@ -283,19 +281,13 @@ void main() {
     expect(find.text('Show sample data'), findsOneWidget);
   });
 
-  testWidgets('no bank store hides the sync line', (tester) async {
-    await tester.pumpWidget(host(page()));
-    expect(find.text('Bank sync'), findsNothing);
-    expect(find.text('Demo chequing'), findsOneWidget);
-  });
-
-  testWidgets('sync line opens Settings', (tester) async {
+  testWidgets('the total balance opens transactions', (tester) async {
     var opened = 0;
-    await tester.pumpWidget(
-      host(page(syncStatus: 'Updated now', onOpenSettings: () => opened++)),
-    );
-    await tester.tap(find.text('Bank sync'));
+    await tester.pumpWidget(host(page(onOpenTransactions: () => opened++)));
+    await tester.tap(find.text('Total balance'));
     expect(opened, 1);
+    // Bank sync lives in Settings, not here.
+    expect(find.text('Bank sync'), findsNothing);
   });
 
   testWidgets('large text and reduced motion lay out cleanly', (tester) async {

@@ -8,6 +8,8 @@ import 'package:mybudget/transfers.dart';
 import 'package:mybudget/wallet_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/navigation.dart';
+
 const chequing = Account('Chequing', 'CAD', 0, Icons.abc, bankId: 'chq');
 const savings = Account('Savings', 'CAD', 0, Icons.abc, bankId: 'sav');
 const card = Account('Card', 'CAD', 0, Icons.abc, bankId: 'card', isCard: true);
@@ -138,8 +140,7 @@ void main() {
       MyBudget(preferences: preferences, database: database),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Transactions'));
-    await tester.pumpAndSettle();
+    await openTransactions(tester);
 
     // The sample card payment pair is found without any taps.
     await tester.scrollUntilVisible(

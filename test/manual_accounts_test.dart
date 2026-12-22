@@ -6,6 +6,8 @@ import 'package:mybudget/main.dart';
 import 'package:mybudget/wallet_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/navigation.dart';
+
 void main() {
   test('a manual balance is the sum of its transactions', () async {
     SharedPreferences.setMockInitialValues({});
@@ -113,6 +115,8 @@ void main() {
 
       await tester.tap(find.text('Cash'));
       await tester.pumpAndSettle();
+      expect(find.byType(BackButton), findsOneWidget);
+      await openTab(tester, 'Accounts');
       await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Accounts'));

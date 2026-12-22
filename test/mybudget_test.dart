@@ -6,6 +6,8 @@ import 'package:mybudget/main.dart';
 import 'package:mybudget/wallet_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/navigation.dart';
+
 void main() {
   testWidgets('overview cards open the matching transactions and accounts', (
     tester,
@@ -20,15 +22,13 @@ void main() {
     expect(find.text('Income deposits'), findsOneWidget);
     expect(find.text('Northline Payroll'), findsOneWidget);
 
-    await tester.tap(find.text('Overview'));
-    await tester.pumpAndSettle();
+    await openTab(tester, 'Overview');
     await tester.tap(find.text('Spending'));
     await tester.pumpAndSettle();
     expect(find.text('Northline Payroll'), findsNothing);
     expect(find.text('Online transfer'), findsOneWidget);
 
-    await tester.tap(find.text('Overview'));
-    await tester.pumpAndSettle();
+    await openTab(tester, 'Overview');
     await tester.tap(find.text('Latest account balance'));
     await tester.pumpAndSettle();
     expect(find.text('Everyday chequing'), findsOneWidget);
@@ -72,8 +72,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Overview'));
-    await tester.pumpAndSettle();
+    await openTab(tester, 'Overview');
     expect(find.text(usd.format(0)), findsNWidgets(3));
 
     await tester.tap(find.byTooltip('Previous month'));
@@ -98,8 +97,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('Spending breakdown'), 100);
     expect(find.text('Spending breakdown'), findsOneWidget);
 
-    await tester.tap(find.text('Transactions'));
-    await tester.pumpAndSettle();
+    await openTransactions(tester);
     await tester.tap(find.text('Needs review'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -120,8 +118,7 @@ void main() {
       database.edits.values.map((value) => value.kind),
       contains(Kind.transfer),
     );
-    await tester.tap(find.text('Overview'));
-    await tester.pumpAndSettle();
+    await openTab(tester, 'Overview');
     expect(find.text(cad.format(500.73)), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -129,8 +126,7 @@ void main() {
       MyBudget(preferences: preferences, database: database),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Transactions'));
-    await tester.pumpAndSettle();
+    await openTransactions(tester);
     await tester.tap(find.text('Needs review'));
     await tester.pumpAndSettle();
     expect(find.text('Online transfer'), findsNothing);
@@ -156,6 +152,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Transactions'), findsWidgets);
     expect(find.text('Needs review'), findsOneWidget);
+    // Transactions is a pushed page: no tabs, back returns to Overview.
+    expect(find.byType(NavigationBar), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Recent activity'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
@@ -165,7 +166,7 @@ void main() {
     // Android system back pops Settings to the previous tab, not the app.
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Needs review'), findsOneWidget);
+    expect(find.text('Recent activity'), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
   });
 }

@@ -104,7 +104,7 @@ void main() {
       await tester.tap(find.text('Accounts'));
       await tester.pumpAndSettle();
       expect(find.text('Demo account 9'), findsOneWidget);
-      await tester.tap(find.text('Bank sync'));
+      await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       final saved = database.snapshot;
       expect(saved['lastSync'], isNull);

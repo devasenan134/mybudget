@@ -4,6 +4,8 @@ import 'package:mybudget/budget_db.dart';
 import 'package:mybudget/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/navigation.dart';
+
 void main() {
   test('deleting a tag removes it from its transactions', () async {
     SharedPreferences.setMockInitialValues({});
@@ -26,8 +28,7 @@ void main() {
     final db = BudgetDb.memory(preferences);
     await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Transactions'));
-    await tester.pumpAndSettle();
+    await openTransactions(tester);
     await tester.scrollUntilVisible(
       find.text('Juniper Coffee'),
       300,

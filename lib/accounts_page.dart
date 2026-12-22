@@ -7,9 +7,8 @@ import 'bank_data.dart';
 import 'wallet_models.dart';
 
 import 'ivy_style.dart';
+import 'motion.dart';
 import 'privacy.dart';
-
-const _green = ivyGreen;
 
 /// Default card colors, picked from the account key so each keeps its color.
 const _accountColors = [
@@ -26,8 +25,8 @@ Color accountColor(Account account) =>
     _accountColors[account.key.codeUnits.fold(0, (a, b) => a + b) %
         _accountColors.length];
 
-/// The Accounts tab: balances per currency, a sync status line that opens
-/// Settings, and one card per shown account. Holds no state; the wallet owns
+/// The Accounts tab: balances per currency, which open Transactions, and
+/// one card per shown account. Bank sync lives in Settings. Holds no state; the wallet owns
 /// storage and sync.
 class AccountsPage extends StatelessWidget {
   const AccountsPage({
@@ -37,11 +36,12 @@ class AccountsPage extends StatelessWidget {
     this.hiddenCount = 0,
     this.onManageAccounts,
     this.onAddAccount,
-    this.syncStatus,
-    this.syncProblem = false,
-    this.onOpenSettings,
+    this.onOpenTransactions,
     this.thisMonth = const {},
   });
+
+  /// Opens every transaction; the total balance card is the way in.
+  final VoidCallback? onOpenTransactions;
 
   /// Posted money in and out this calendar month per [Account.key],
   /// transfers left out.
@@ -56,35 +56,14 @@ class AccountsPage extends StatelessWidget {
   final VoidCallback? onManageAccounts;
   final VoidCallback? onAddAccount;
 
-  /// One-line bank sync summary; null hides it (no bank store).
-  final String? syncStatus;
-  final bool syncProblem;
-  final VoidCallback? onOpenSettings;
-
   @override
   Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (accounts.isNotEmpty) _BalanceSummary(accounts),
-        if (syncStatus case final status?)
-          Card(
-            margin: const EdgeInsets.only(bottom: 20),
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: Icon(
-                syncProblem ? Icons.warning_amber : Icons.sync,
-                color: syncProblem
-                    ? Theme.of(context).colorScheme.error
-                    : _green,
-              ),
-              title: const Text('Bank sync'),
-              subtitle: Text(status),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: onOpenSettings,
-            ),
-          ),
+        if (accounts.isNotEmpty)
+          _BalanceSummary(accounts, onTap: onOpenTransactions),
         for (final account in accounts)
           _AccountCard(
             account: account,
@@ -144,29 +123,55 @@ Map<String, int> balancesByCurrency(Iterable<Account> accounts) {
 }
 
 class _BalanceSummary extends StatelessWidget {
-  const _BalanceSummary(this.accounts);
+  const _BalanceSummary(this.accounts, {this.onTap});
 
   final List<Account> accounts;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final totals = balancesByCurrency(accounts);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 20),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: context.ivy.card,
-        borderRadius: BorderRadius.circular(16),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Pressable(
+        child: Material(
+          color: context.ivy.card,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(onTap: onTap, child: _content(context, totals)),
+        ),
       ),
+    );
+  }
+
+  Widget _content(BuildContext context, Map<String, int> totals) {
+    return Padding(
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Total balance',
-            style: TextStyle(
-              color: context.ivy.muted,
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Total balance',
+                  style: TextStyle(
+                    color: context.ivy.muted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (onTap != null) ...[
+                Text(
+                  'Transactions',
+                  style: TextStyle(
+                    color: context.ivy.ink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: context.ivy.muted),
+              ],
+            ],
           ),
           const SizedBox(height: 8),
           for (final MapEntry(key: currency, value: total) in totals.entries)

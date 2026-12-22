@@ -7,6 +7,8 @@ import 'package:mybudget/reports.dart';
 import 'package:mybudget/wallet_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/navigation.dart';
+
 void main() {
   final now = DateTime.now();
   final month = DateTime(now.year, now.month);
@@ -92,8 +94,7 @@ void main() {
     final preferences = await SharedPreferences.getInstance();
     await tester.pumpWidget(MyBudget(preferences: preferences));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Transactions').last);
-    await tester.pumpAndSettle();
+    await openTransactions(tester);
     await tester.enterText(find.byType(TextField).first, 'juniper');
     await tester.pumpAndSettle();
     expect(

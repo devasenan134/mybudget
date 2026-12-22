@@ -59,10 +59,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 const green = ivyGreen;
 
 /// The first three are tabs; the rest open over them with a back arrow.
+/// The tabs come first, up to [Screen.accounts]; the rest are pushed.
 enum Screen {
   overview,
-  transactions,
   accounts,
+  transactions,
   settings,
   categories,
   chart,
@@ -1898,6 +1899,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 Screen.settings => 'Settings',
                 Screen.categories => 'Categories',
                 Screen.chart => 'Spending by category',
+                Screen.transactions => 'Transactions',
                 Screen.accountSettings => 'Accounts',
                 Screen.tags => 'Tags',
                 Screen.rules => 'Rules',
@@ -1988,11 +1990,6 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       icon: Icon(Icons.home_outlined),
                       selectedIcon: Icon(Icons.home_rounded),
                       label: 'Overview',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.receipt_long_outlined),
-                      selectedIcon: Icon(Icons.receipt_long),
-                      label: 'Transactions',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.account_balance_wallet_outlined),
@@ -2673,11 +2670,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           _ => 'Transactions',
         };
     return [
-      if (line == null && accountFilter == null)
-        title(heading)
-      else
+      // The app bar names the plain list; drill-downs get a banner.
+      if (line != null || accountFilter != null) ...[
         drillHeader(heading, line, report),
-      const SizedBox(height: 12),
+        const SizedBox(height: 12),
+      ],
       if (line == null && accountFilter == null) ...[
         TextField(
           controller: searchController,
@@ -3052,9 +3049,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       hiddenCount: activeAccounts.length - shownAccounts.length,
       onManageAccounts: () => navigate(Screen.accountSettings),
       onAddAccount: addAccount,
-      syncStatus: syncStatus,
-      syncProblem: bankMessage != null || importWarning != null,
-      onOpenSettings: () => navigate(Screen.settings),
+      onOpenTransactions: () => navigate(Screen.transactions),
       thisMonth: accountMonthTotals(),
       onOpenAccount: (account) =>
           navigate(Screen.transactions, account: account),
@@ -3201,21 +3196,6 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           : (income: current.income, expenses: current.expenses - cents);
     }
     return totals;
-  }
-
-  /// One-line bank sync summary for Accounts; details live in Settings.
-  String? get syncStatus {
-    if (widget.bankStore == null) return null;
-    if (syncing) return 'Checking SimpleFin…';
-    if (bankMessage != null) return bankMessage;
-    if (access == null) {
-      return bank.accounts.isEmpty
-          ? 'Connect your bank in Settings'
-          : 'Disconnected · saved data stays on this phone';
-    }
-    if (importWarning != null) return 'Some data missing · tap for details';
-    if (lastImport != null) return 'Updated ${formatWhen(lastImport!)}';
-    return 'Waiting for the first import';
   }
 
   Widget settings() => SettingsPage(

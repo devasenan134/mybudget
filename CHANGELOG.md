@@ -2,6 +2,12 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## Unreleased
+
+- Two tabs: Overview and Accounts. Transactions is a page: tap the total balance on Accounts, or a total, category or Recent activity on Overview. Back returns where you were.
+- Bank sync status moved off Accounts; it lives in Settings.
+- Settings is grouped: Bank sync, Accounts and categories, Planning, Privacy and security, General, Data and App.
+
 ## 1.0.0 (build 5022)
 
 - Overview shows Planned payments and Budgets only when they have something to show. A collapsed **Set up more** card at the bottom adds the first one.

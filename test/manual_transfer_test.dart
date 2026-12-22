@@ -11,6 +11,8 @@ import 'package:mybudget/simplefin.dart';
 import 'package:mybudget/wallet_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/navigation.dart';
+
 void main() {
   testWidgets(
     'a bank withdrawal into a manual account creates its other side',
@@ -69,8 +71,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Transactions'));
-      await tester.pumpAndSettle();
+      await openTransactions(tester);
       // A pending one can't link to a manual account yet.
       await tester.drag(find.text('ATM withdrawal'), const Offset(0, -300));
       await tester.pumpAndSettle();

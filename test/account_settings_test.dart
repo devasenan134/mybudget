@@ -5,6 +5,8 @@ import 'package:mybudget/main.dart';
 import 'package:mybudget/simplefin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/navigation.dart';
+
 Map<String, dynamic> record(String id, String name, String balance) => {
   'conn_id': 'demo-connection',
   'id': id,
@@ -59,12 +61,11 @@ void main() {
     await tester.pumpWidget(MyBudget(preferences: preferences));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Transactions'));
-    await tester.pumpAndSettle();
+    await openTransactions(tester);
     expect(find.text('Juniper Coffee'), findsNothing);
 
-    await tester.tap(find.text('Accounts'));
-    await tester.pumpAndSettle();
+    await openTab(tester, 'Accounts');
+
     expect(find.text('Rewards credit card'), findsNothing);
     expect(find.text('1 hidden account · Manage accounts'), findsOneWidget);
   });
@@ -75,6 +76,8 @@ void main() {
     await tester.pumpWidget(MyBudget(preferences: preferences));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dark'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();

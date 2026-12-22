@@ -5,6 +5,8 @@ import 'package:mybudget/ivy_style.dart';
 import 'package:mybudget/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/navigation.dart';
+
 Future<void> openApp(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({});
   final preferences = await SharedPreferences.getInstance();
@@ -75,8 +77,7 @@ void main() {
             .formatted,
         amount,
       );
-      await tester.tap(find.text('Overview'));
-      await tester.pumpAndSettle();
+      await openTab(tester, 'Overview');
     }
   });
 

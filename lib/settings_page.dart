@@ -266,24 +266,143 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    Widget link(
+      IconData icon,
+      String title,
+      VoidCallback? onTap, {
+      String? subtitle,
+    }) => ListTile(
+      leading: Icon(icon, color: accent),
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      trailing: onTap == null ? null : const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+    Widget toggle(
+      IconData icon,
+      String title,
+      bool value,
+      ValueChanged<bool>? onChanged, {
+      String? subtitle,
+    }) => SwitchListTile(
+      secondary: Icon(icon, color: accent),
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      value: value,
+      onChanged: onChanged,
+    );
+    // A heading and one card of related rows; nothing when it has none.
+    List<Widget> group(String heading, List<Widget> rows) => [
+      if (rows.isNotEmpty) ...[
+        _Heading(heading),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: rows),
+        ),
+      ],
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (connection != null) ...[const _Heading('Bank sync'), connection!],
-        const _Heading('Appearance'),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        ...group('Accounts and categories', [
+          if (onAccounts != null)
+            link(
+              Icons.account_balance_outlined,
+              'Accounts',
+              onAccounts,
+              subtitle: 'Show, hide, rename and set card type',
+            ),
+          link(
+            Icons.category_outlined,
+            'Manage categories',
+            onManageCategories,
+            subtitle: 'Add or rename spending categories',
+          ),
+          if (onManageRules != null)
+            link(
+              Icons.rule,
+              'Rules',
+              onManageRules,
+              subtitle: 'Categorize bank transactions by description',
+            ),
+          if (onManageTags != null)
+            link(
+              Icons.sell_outlined,
+              'Manage tags',
+              onManageTags,
+              subtitle: 'Label transactions across categories',
+            ),
+        ]),
+        ...group('Planning', [
+          if (onManagePlanned != null)
+            link(
+              Icons.event_repeat,
+              'Planned payments',
+              onManagePlanned,
+              subtitle: 'Bills, paydays and subscriptions',
+            ),
+          if (onManageBudgets != null)
+            link(
+              Icons.savings_outlined,
+              'Budgets',
+              onManageBudgets,
+              subtitle: 'Monthly limits by category or for all spending',
+            ),
+          link(
+            Icons.flag_outlined,
+            'Savings goal · $savingsCurrency',
+            onSavingsGoal,
+            subtitle: savingsGoal ?? 'Not set',
+          ),
+          if (onStartDay != null)
+            link(
+              Icons.event_outlined,
+              'Month starts on',
+              onStartDay,
+              subtitle: startDay == 1
+                  ? 'The 1st (calendar months)'
+                  : 'The ${dayLabel(startDay)}, e.g. your payday',
+            ),
+        ]),
+        ...group('Privacy and security', [
+          toggle(
+            Icons.visibility_off_outlined,
+            'Hide balances',
+            hideBalance,
+            onHideBalance,
+            subtitle: 'Tap a hidden amount to show it',
+          ),
+          toggle(
+            Icons.visibility_off_outlined,
+            'Hide income',
+            hideIncome,
+            onHideIncome,
+          ),
+          if (onLock != null)
+            toggle(
+              Icons.lock_outline,
+              'App lock',
+              lockOn,
+              onLock,
+              subtitle: 'Fingerprint or phone PIN after a minute away',
+            ),
+        ]),
+        ...group('General', [
+          link(
+            Icons.waving_hand_outlined,
+            'Your name',
+            onName,
+            subtitle: userName ?? 'Not set',
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Row(
               children: [
-                const Text(
-                  'Theme',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
+                Icon(Icons.contrast, color: accent),
+                const SizedBox(width: 16),
+                Expanded(
                   child: SegmentedButton<ThemeMode>(
                     segments: const [
                       ButtonSegment(
@@ -306,254 +425,63 @@ class SettingsPage extends StatelessWidget {
               ],
             ),
           ),
-        ),
-        const _Heading('Budget'),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              if (onAccounts != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.account_balance_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Accounts'),
-                  subtitle: const Text('Show, hide, rename and set card type'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onAccounts,
-                ),
-              ListTile(
-                leading: Icon(
-                  Icons.category_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                title: const Text('Manage categories'),
-                subtitle: const Text('Add or rename spending categories'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: onManageCategories,
-              ),
-              if (onManageRules != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.rule,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Rules'),
-                  subtitle: const Text(
-                    'Categorize bank transactions by description',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onManageRules,
-                ),
-              if (onManagePlanned != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.event_repeat,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Planned payments'),
-                  subtitle: const Text(
-                    'Bills and paydays, and your balance after them',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onManagePlanned,
-                ),
-              if (onManageBudgets != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.savings_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Budgets'),
-                  subtitle: const Text(
-                    'Monthly limits by category or for all spending',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onManageBudgets,
-                ),
-              if (onManageTags != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.sell_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Manage tags'),
-                  subtitle: const Text('Label transactions across categories'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onManageTags,
-                ),
-              if (onExport != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.ios_share,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Export transactions'),
-                  subtitle: const Text(
-                    'Share a CSV file with types and categories',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onExport,
-                ),
-              if (onImport != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.file_open_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Import categories'),
-                  subtitle: const Text(
-                    'Apply types and categories from an edited CSV',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onImport,
-                ),
-              if (onBackup != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.backup_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Back up data'),
-                  subtitle: const Text(
-                    'Share everything as one file. It isn’t encrypted.',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onBackup,
-                ),
-              if (onRestore != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.settings_backup_restore,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Restore from backup'),
-                  subtitle: const Text('Replace all data with a backup file'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onRestore,
-                ),
-              if (onStartDay != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.event_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Month starts on'),
-                  subtitle: Text(
-                    startDay == 1
-                        ? 'The 1st (calendar months)'
-                        : 'The ${dayLabel(startDay)}, e.g. your payday',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onStartDay,
-                ),
-              if (reportingZone != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.public,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Reporting time zone'),
-                  subtitle: Text(reportingZone!),
-                ),
-            ],
-          ),
-        ),
-        const _Heading('You'),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              ListTile(
-                leading: Icon(
-                  Icons.waving_hand_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                title: const Text('Your name'),
-                subtitle: Text(userName ?? 'Not set'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: onName,
-              ),
-              ListTile(
-                leading: Icon(
-                  Icons.flag_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                title: Text('Savings goal · $savingsCurrency'),
-                subtitle: Text(savingsGoal ?? 'Not set'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: onSavingsGoal,
-              ),
-              SwitchListTile(
-                secondary: Icon(
-                  Icons.visibility_off_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                title: const Text('Hide balances'),
-                subtitle: const Text('Tap a hidden amount to show it'),
-                value: hideBalance,
-                onChanged: onHideBalance,
-              ),
-              SwitchListTile(
-                secondary: Icon(
-                  Icons.visibility_off_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                title: const Text('Hide income'),
-                value: hideIncome,
-                onChanged: onHideIncome,
-              ),
-              if (onLock != null)
-                SwitchListTile(
-                  secondary: Icon(
-                    Icons.lock_outline,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('App lock'),
-                  subtitle: const Text(
-                    'Fingerprint or phone PIN after a minute away',
-                  ),
-                  value: lockOn,
-                  onChanged: onLock,
-                ),
-              if (onReminder != null)
-                SwitchListTile(
-                  secondary: Icon(
-                    Icons.notifications_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('Daily reminder'),
-                  subtitle: Text(
-                    reminder == null
-                        ? 'A nudge to check your transactions'
-                        : 'Every day at $reminder',
-                  ),
-                  value: reminder != null,
-                  onChanged: onReminder,
-                ),
-            ],
-          ),
-        ),
-        const _Heading('App'),
-        Card(
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              if (onAppUpdates != null)
-                ListTile(
-                  leading: Icon(
-                    Icons.system_update_outlined,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  title: const Text('App updates'),
-                  subtitle: const Text('Check for a newer MyBudget release'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: onAppUpdates,
-                ),
-            ],
-          ),
-        ),
+          if (onReminder != null)
+            toggle(
+              Icons.notifications_outlined,
+              'Daily reminder',
+              reminder != null,
+              onReminder,
+              subtitle: reminder == null
+                  ? 'A nudge to check your transactions'
+                  : 'Every day at $reminder',
+            ),
+          if (reportingZone != null)
+            link(
+              Icons.public,
+              'Reporting time zone',
+              null,
+              subtitle: reportingZone,
+            ),
+        ]),
+        ...group('Data', [
+          if (onExport != null)
+            link(
+              Icons.ios_share,
+              'Export transactions',
+              onExport,
+              subtitle: 'Share a CSV file with types and categories',
+            ),
+          if (onImport != null)
+            link(
+              Icons.file_open_outlined,
+              'Import categories',
+              onImport,
+              subtitle: 'Apply types and categories from an edited CSV',
+            ),
+          if (onBackup != null)
+            link(
+              Icons.backup_outlined,
+              'Back up data',
+              onBackup,
+              subtitle: 'Share everything as one file. It isn’t encrypted.',
+            ),
+          if (onRestore != null)
+            link(
+              Icons.settings_backup_restore,
+              'Restore from backup',
+              onRestore,
+              subtitle: 'Replace all data with a backup file',
+            ),
+        ]),
+        ...group('App', [
+          if (onAppUpdates != null)
+            link(
+              Icons.system_update_outlined,
+              'App updates',
+              onAppUpdates,
+              subtitle: 'Check for a newer MyBudget release',
+            ),
+        ]),
       ],
     );
   }
@@ -566,7 +494,8 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+    // Closer to its own rows than to the group above.
+    padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
     child: Semantics(
       header: true,
       child: Text(
