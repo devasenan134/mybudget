@@ -36,6 +36,7 @@ import 'monthly_report.dart';
 import 'overview_widgets.dart';
 import 'settings_page.dart';
 import 'simplefin.dart';
+import 'rules.dart';
 import 'spending_chart.dart';
 import 'tags.dart';
 import 'transfers.dart';
@@ -57,6 +58,7 @@ enum Screen {
   chart,
   accountSettings,
   tags,
+  rules,
 }
 
 const accounts = [
@@ -299,6 +301,50 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   bool syncing = false;
   bool sampleMode = true;
   bool loadingConnection = true;
+
+  late List<CategoryRule> rules = widget.database.rules;
+
+  Classification? ruleClassification(Entry entry) =>
+      switch (matchRule(entry, rules)) {
+        final rule? => Classification(rule.kind, rule.category),
+        null => null,
+      };
+
+  Future<void> editRule(CategoryRule? rule) async {
+    final result = await showRuleEditor(
+      context,
+      rule: rule,
+      categories: categories,
+    );
+    if (result == null || !mounted) return;
+    final db = widget.database;
+    if (result.delete) {
+      db.deleteRule(rule!.id);
+    } else {
+      db.saveRule(rule?.id, result.pattern, result.kind, result.category);
+    }
+    setState(() => rules = db.rules);
+  }
+
+  Widget ruleList() {
+    final matches = <int, int>{};
+    for (final entry in entries) {
+      if (entry.account.manual ||
+          edits.containsKey(entry.id) ||
+          detected.containsKey(entry.id)) {
+        continue;
+      }
+      if (matchRule(entry, rules) case final rule?) {
+        matches.update(rule.id, (n) => n + 1, ifAbsent: () => 1);
+      }
+    }
+    return RulesPage(
+      rules: rules,
+      matches: matches,
+      onEdit: editRule,
+      onAdd: () => editRule(null),
+    );
+  }
 
   late Map<int, Tag> tags = widget.database.tags;
 
@@ -726,6 +772,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         )
       : edits[entry.id] ??
             detected[entry.id] ??
+            ruleClassification(entry) ??
             Classification(
               entry.kind,
               entry.suggestion == Kind.refund ? null : entry.category,
@@ -885,6 +932,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             Screen.chart => 'Spending by category',
             Screen.accountSettings => 'Accounts',
             Screen.tags => 'Tags',
+            Screen.rules => 'Rules',
             _ => 'MyBudget',
           }, style: TextStyle(fontWeight: FontWeight.w800, color: foreground)),
           actions: [
@@ -915,6 +963,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 Screen.categories => [categoryList()],
                 Screen.accountSettings => [accountSettings()],
                 Screen.tags => [tagList()],
+                Screen.rules => [ruleList()],
                 _ => accountList(),
               },
             ),
@@ -2007,6 +2056,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ),
     onManageCategories: () => navigate(Screen.categories),
     onManageTags: () => navigate(Screen.tags),
+    onManageRules: () => navigate(Screen.rules),
     onExport: sampleMode ? null : exportTransactions,
     onImport: sampleMode ? null : importCategories,
     reportingZone: widget.reportingZone?.name,
@@ -2100,7 +2150,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             edits[entry.id] = Classification(value.kind, null);
           }
         }
-        widget.database.renameManualCategory(old!, null);
+        widget.database.renameCategoryEverywhere(old!, null);
+        rules = widget.database.rules;
         manual = widget.database.manualData;
         if (reportLine?.category == old) reportLine = null;
       });
@@ -2133,7 +2184,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             edits[entry.id] = Classification(value.kind, name);
           }
         }
-        widget.database.renameManualCategory(old, name);
+        widget.database.renameCategoryEverywhere(old, name);
+        rules = widget.database.rules;
         manual = widget.database.manualData;
         if (reportLine?.category == old) {
           reportLine = ReportLine.category(name);
@@ -2347,6 +2399,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       showBankNotice('That file isn’t a readable CSV.');
       return;
     }
+    if (rows.isNotEmpty && rows.first.containsKey('pattern')) {
+      return importRules(rows);
+    }
     final plan = planImport(rows, entries, classification, categories);
     if (!mounted) return;
     if (plan.changes.isEmpty) {
@@ -2408,6 +2463,55 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     db.saveCategories(categories);
     await persistEdits();
     showBankNotice('Applied ${plan.changes.length} changes.');
+  }
+
+  /// Adds rules from a CSV with pattern, type and category columns.
+  Future<void> importRules(List<Map<String, String>> rows) async {
+    final plan = planRules(rows, categories);
+    if (plan.rules.isEmpty) {
+      showBankNotice('No usable rules in that file.');
+      return;
+    }
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Add ${plan.rules.length} rules?'),
+        content: SingleChildScrollView(
+          child: Text(
+            [
+              if (plan.newCategories.isNotEmpty)
+                'New categories: ${plan.newCategories.join(', ')}.',
+              for (final rule in plan.rules)
+                '“${rule.pattern}” → ${ruleLabel(rule)}',
+              if (plan.skipped.isNotEmpty)
+                '\nSkipped ${plan.skipped.length}:\n${plan.skipped.take(10).join('\n')}',
+            ].join('\n'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    final db = widget.database;
+    for (final rule in plan.rules) {
+      db.saveRule(null, rule.pattern, rule.kind, rule.category);
+    }
+    setState(() {
+      categories.addAll(plan.newCategories);
+      rules = db.rules;
+      _editsVersion++;
+    });
+    db.saveCategories(categories);
+    showBankNotice('Added ${plan.rules.length} rules.');
   }
 
   Future<void> editTransaction(Entry entry) async {

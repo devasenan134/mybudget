@@ -182,6 +182,7 @@ class SettingsPage extends StatelessWidget {
     this.connection,
     required this.onManageCategories,
     this.onManageTags,
+    this.onManageRules,
     this.onExport,
     this.onImport,
     this.onAppUpdates,
@@ -201,6 +202,7 @@ class SettingsPage extends StatelessWidget {
   final Widget? connection;
   final VoidCallback onManageCategories;
   final VoidCallback? onManageTags;
+  final VoidCallback? onManageRules;
 
   /// Share transactions as CSV, and read categories back from one.
   final VoidCallback? onExport;
@@ -279,6 +281,19 @@ class SettingsPage extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: onManageCategories,
               ),
+              if (onManageRules != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.rule,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('Rules'),
+                  subtitle: const Text(
+                    'Categorize bank transactions by description',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onManageRules,
+                ),
               if (onManageTags != null)
                 ListTile(
                   leading: Icon(

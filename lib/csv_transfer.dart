@@ -103,6 +103,44 @@ List<Map<String, String>> parseCsv(String text) {
   ];
 }
 
+/// Rules from a CSV with `pattern`, `type` and `category` columns. Ids are
+/// 0: the rules aren't saved yet.
+({List<CategoryRule> rules, List<String> newCategories, List<String> skipped})
+planRules(List<Map<String, String>> rows, List<String> categories) {
+  final known = {for (final name in categories) name.toLowerCase(): name};
+  final rules = <CategoryRule>[];
+  final added = <String>[];
+  final skipped = <String>[];
+  for (final row in rows) {
+    final pattern = row['pattern'] ?? '';
+    final kind = const {
+      'expense': Kind.expense,
+      'income': Kind.income,
+      'refund': Kind.refund,
+    }[(row['type'] ?? 'expense').toLowerCase()];
+    var category = row['category'] ?? '';
+    if (pattern.isEmpty || kind == null) {
+      skipped.add('"$pattern": needs a pattern and expense, income or refund');
+      continue;
+    }
+    if (kind == Kind.income) {
+      category = '';
+    } else if (category.isEmpty) {
+      skipped.add('"$pattern": needs a category');
+      continue;
+    } else if (known[category.toLowerCase()] case final existing?) {
+      category = existing;
+    } else {
+      known[category.toLowerCase()] = category;
+      added.add(category);
+    }
+    rules.add(
+      CategoryRule(0, pattern, kind, category.isEmpty ? null : category),
+    );
+  }
+  return (rules: rules, newCategories: added, skipped: skipped);
+}
+
 /// One change an imported row asks for.
 class CsvChange {
   const CsvChange(this.entry, this.kind, this.category);

@@ -88,5 +88,9 @@ A transaction the financial institution has yet to post. It may appear in accoun
 A named, colored label on a transaction. A transaction can have several. Tags never change totals.
 _Avoid_: label, hashtag
 
+**Category rule**
+"Description contains this text" sets a **Transaction type** (expense, income or refund) and **Category** on **Connected account** transactions the user hasn't edited. The first rule that matches the text and the money's direction applies. The user's own edits and **Detected transfers** win over rules.
+_Avoid_: filter, auto-category
+
 **Needs review**
 A transaction filter for items awaiting a category assignment, confirmation of a suggested **Transfer** or **Refund** match, or confirmation of a **Detected transfer**.

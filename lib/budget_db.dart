@@ -25,6 +25,17 @@ class BudgetDb {
   BudgetDb(this.database, SharedPreferences preferences) {
     database.execute('pragma foreign_keys = on');
     if (database.userVersion == 0) _migrate(preferences);
+    // 0.7.1: category rules.
+    if (database.userVersion == 1) {
+      _transaction(() {
+        database.execute('''
+          create table rules(
+            id integer primary key autoincrement, position integer not null,
+            pattern text not null, kind text not null, category text);
+        ''');
+        database.userVersion = 2;
+      });
+    }
   }
 
   BudgetDb.open(String path, SharedPreferences preferences)
@@ -521,6 +532,53 @@ class BudgetDb {
     'update transactions set category = ? where category = ?',
     [name, old],
   );
+
+  /// Rules in the order they are tried.
+  List<CategoryRule> get rules => [
+    for (final row in database.select(
+      'select * from rules order by position, id',
+    ))
+      CategoryRule(
+        row['id'] as int,
+        row['pattern'] as String,
+        Kind.values.byName(row['kind'] as String),
+        row['category'] as String?,
+      ),
+  ];
+
+  /// Adds a rule at the end when [id] is null.
+  void saveRule(int? id, String pattern, Kind kind, String? category) {
+    if (id == null) {
+      database.execute(
+        'insert into rules(position, pattern, kind, category) values '
+        '((select coalesce(max(position), 0) + 1 from rules), ?, ?, ?)',
+        [pattern, kind.name, category],
+      );
+    } else {
+      database.execute(
+        'update rules set pattern = ?, kind = ?, category = ? where id = ?',
+        [pattern, kind.name, category, id],
+      );
+    }
+  }
+
+  void deleteRule(int id) =>
+      database.execute('delete from rules where id = ?', [id]);
+
+  /// Moves rules and manual transactions from category [old] to [name];
+  /// null deletes the category: manual rows become Uncategorized and its
+  /// rules are removed.
+  void renameCategoryEverywhere(String old, String? name) => _transaction(() {
+    renameManualCategory(old, name);
+    if (name == null) {
+      database.execute('delete from rules where category = ?', [old]);
+    } else {
+      database.execute('update rules set category = ? where category = ?', [
+        name,
+        old,
+      ]);
+    }
+  });
 
   void setManualCategory(String id, String? category) => database.execute(
     'update transactions set category = ? where id = ?',

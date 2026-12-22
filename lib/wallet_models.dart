@@ -97,6 +97,18 @@ class Tag {
   final Color color;
 }
 
+/// "Description contains [pattern]" sets [kind] and [category] on bank
+/// transactions the user hasn't edited.
+class CategoryRule {
+  const CategoryRule(this.id, this.pattern, this.kind, this.category);
+  final int id;
+  final String pattern;
+
+  /// [Kind.expense], [Kind.income] or [Kind.refund].
+  final Kind kind;
+  final String? category;
+}
+
 class Classification {
   const Classification(this.kind, this.category, {this.counterpart, this.pair});
   final Kind kind;
