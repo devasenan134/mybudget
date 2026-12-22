@@ -24,6 +24,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'account_settings_page.dart';
 import 'app_lock.dart';
 import 'accounts_page.dart';
+import 'android_extras.dart';
 import 'app_updates.dart';
 import 'appearance.dart';
 import 'app_updates_page.dart';
@@ -399,7 +400,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     unlocking = true;
     final ok = await widget.appLock!.unlock('Unlock Margin');
     unlocking = false;
-    if (ok && mounted) setState(() => locked = false);
+    if (ok && mounted) {
+      setState(() => locked = false);
+      if (pendingAdd case final kind?) {
+        pendingAdd = null;
+        requestAdd(kind);
+      }
+    }
   }
 
   /// The daily reminder's time as "HH:mm", or null when it's off.
@@ -1350,10 +1357,62 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (reminderTime case final time?) {
       unawaited(widget.reminder!.schedule(time).catchError((Object _) {}));
     }
+    LaunchActions.listen(requestAdd);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       checkForUpdate();
       if (locked) unlock();
+      LaunchActions.initial().then((kind) {
+        if (kind != null && mounted) requestAdd(kind);
+      });
     });
+  }
+
+  /// An add request from a shortcut, the tile or the widget that waits for
+  /// the app lock.
+  Kind? pendingAdd;
+
+  void requestAdd(Kind kind) {
+    final away = backgroundedAt;
+    final relocking =
+        lockOn &&
+        away != null &&
+        DateTime.now().difference(away) > const Duration(seconds: 60);
+    if (locked || relocking) {
+      pendingAdd = kind;
+      return;
+    }
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) addManualTransaction(kind: kind);
+      })
+      ..scheduleFrame();
+  }
+
+  /// Keeps the home-screen balance widget in step with this month. Amounts
+  /// hidden in Settings, or behind the app lock, stay hidden there too.
+  void updateHomeWidget() {
+    if (month != currentMonth || customPeriod != null) return;
+    if (sampleMode) {
+      HomeWidgets.update((
+        label: 'Margin',
+        balance: '—',
+        detail: 'Connect a bank or add an account',
+      ));
+      return;
+    }
+    final report = monthReport;
+    final balance = activeAccounts
+        .where((a) => a.currency == currency && !excluded.contains(a.key))
+        .fold<int>(0, (total, a) => total + a.balance);
+    HomeWidgets.update((
+      label: 'Total balance · $currency',
+      balance: lockOn || hideBalance ? '••••' : money(balance),
+      detail: lockOn
+          ? 'Open Margin to see this month'
+          : hideIncome
+          ? 'Spent ${money(report.spending)} this month'
+          : 'In ${money(report.income)} · Out ${money(report.spending)} this month',
+    ));
   }
 
   @override
@@ -1362,6 +1421,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     searchController.dispose();
     reportController.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    LaunchActions.stop();
     super.dispose();
   }
 
@@ -1941,6 +2001,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     if (locked) return lockScreen();
     checkSubscriptions();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) updateHomeWidget();
+    });
     final background = c.glass ? Colors.transparent : c.canvas;
     final foreground = c.ink;
     return PopScope(

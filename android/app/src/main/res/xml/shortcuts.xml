@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_add_expense"
+        android:shortcutShortLabel="@string/shortcut_expense">
+        <intent
+            android:action="com.devasenan134.mybudget.ADD_EXPENSE"
+            android:targetPackage="com.devasenan134.mybudget"
+            android:targetClass="com.devasenan134.mybudget.MainActivity">
+            <extra android:name="margin.add" android:value="expense" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="add_income"
+        android:enabled="true"
+        android:icon="@drawable/ic_add_income"
+        android:shortcutShortLabel="@string/shortcut_income">
+        <intent
+            android:action="com.devasenan134.mybudget.ADD_INCOME"
+            android:targetPackage="com.devasenan134.mybudget"
+            android:targetClass="com.devasenan134.mybudget.MainActivity">
+            <extra android:name="margin.add" android:value="income" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="add_transfer"
+        android:enabled="true"
+        android:icon="@drawable/ic_add_transfer"
+        android:shortcutShortLabel="@string/shortcut_transfer">
+        <intent
+            android:action="com.devasenan134.mybudget.ADD_TRANSFER"
+            android:targetPackage="com.devasenan134.mybudget"
+            android:targetClass="com.devasenan134.mybudget.MainActivity">
+            <extra android:name="margin.add" android:value="transfer" />
+        </intent>
+    </shortcut>
+</shortcuts>

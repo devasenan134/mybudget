@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_expense">Add expense</string>
+    <string name="shortcut_income">Add income</string>
+    <string name="shortcut_transfer">Transfer</string>
+    <string name="tile_label">Add expense</string>
+    <string name="widget_balance_description">This month\'s balance, income and spending</string>
+    <string name="widget_quick_add_description">Add an expense, income or transfer</string>
+</resources>

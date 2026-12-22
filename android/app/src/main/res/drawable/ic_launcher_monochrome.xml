@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 13+ themed icon: the same bars in one colour. -->
+<!-- Android 13+ themed icon: the same columns in one colour. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#FFFFFFFF" android:pathData="M39.3,37.4h29.5a4.7,4.7 0,0 1,0 9.4h-29.5a4.7,4.7 0,0 1,0 -9.4z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M39.3,49.3h19.4a4.7,4.7 0,0 1,0 9.4h-19.4a4.7,4.7 0,0 1,0 -9.4z" />
-    <path android:fillColor="#FFFFFFFF" android:pathData="M39.3,61.2h7.9a4.7,4.7 0,0 1,0 9.4h-7.9a4.7,4.7 0,0 1,0 -9.4z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M38.80,36.25h0.00a5.80,5.80 0,0 1,5.80,5.80v23.90a5.80,5.80 0,0 1,-5.80,5.80h-0.00a5.80,5.80 0,0 1,-5.80,-5.80v-23.90a5.80,5.80 0,0 1,5.80,-5.80z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54.00,48.55h0.00a5.80,5.80 0,0 1,5.80,5.80v11.60a5.80,5.80 0,0 1,-5.80,5.80h-0.00a5.80,5.80 0,0 1,-5.80,-5.80v-11.60a5.80,5.80 0,0 1,5.80,-5.80z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M69.20,36.25h0.00a5.80,5.80 0,0 1,5.80,5.80v23.90a5.80,5.80 0,0 1,-5.80,5.80h-0.00a5.80,5.80 0,0 1,-5.80,-5.80v-23.90a5.80,5.80 0,0 1,5.80,-5.80z" />
 </vector>

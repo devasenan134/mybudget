@@ -40,7 +40,7 @@ Each phase below ships as its own Android release.
 | Daily reminder notification | Done; inexact, so it may come a few minutes late | 6 |
 | Greeting name ("Hi {name}") and savings goal | Done; the goal is a monthly net cash flow target per currency | 6 |
 | Loans: borrow or lend, repayment records, interest | Skip: dropped by the user on 2026-12-22 | — |
-| Home-screen widgets (balance, quick add), Quick Settings tile, launcher shortcuts | Build | 8 |
+| Home-screen widgets (balance, quick add), Quick Settings tile, launcher shortcuts | Done; the balance widget shows the Overview currency for the current month | 8 |
 | Light/Dark/System theme switch | Done in 0.6.0: every screen follows the chosen theme | 1 |
 | Category rules and learned categories (not in Ivy) | Done in 0.7.2 and 0.7.3. See [categorization](categorization.md) | 2 |
 | CSV export of transactions; import of categories and rules | Done in 0.7.1 and 0.7.2. Reports with filters and the full backup stay in phases 5 and 6 | 2 |
@@ -58,7 +58,7 @@ Each phase below ships as its own Android release.
 5. **Search, reports and periods.** Filters, CSV export, and the custom period selector with start day of month.
 6. **Safety and comfort.** Backup and restore, app lock, hiding amounts, the reminder, the name and the savings goal.
 7. **Loans.** Skipped.
-8. **Android extras.** Widgets, the Quick Settings tile and launcher shortcuts.
+8. **Android extras.** Widgets, the Quick Settings tile and launcher shortcuts. Done.
 
 ## Decisions (2026-12-21)
 

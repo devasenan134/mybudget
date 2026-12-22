@@ -4,6 +4,11 @@ Android releases are published on GitHub with a signed ARM64 APK. The app checks
 
 ## Unreleased
 
+- **New icon:** three columns, tall green, short purple and tall red, whose outline is an M for Margin. A **Liquid Glass** version (frosted columns over pools of colour) can be picked in Settings › Appearance. Android swaps the launcher icon, which can close the app for a moment.
+- **Note for this update:** the home-screen icon is a new launcher entry, so a Margin icon pinned to your home screen disappears once. Add it again from the app drawer.
+- **Launcher shortcuts:** long-press the icon for Add expense, Add income and Transfer.
+- **Quick Settings tile:** add "Add expense" to the pull-down panel to open a new expense from anywhere.
+- **Widgets:** *Margin balance* shows this month's balance, income and spending for the currency on Overview; *Margin quick add* has Expense, Income and Transfer buttons. With Hide balances, Hide income or App lock on, the widget hides those amounts too. Shortcuts, the tile and the widget wait for the app lock before opening the sheet.
 - **Appearance** in Settings: Light, Dark or System; an accent colour (Violet, Blue, Teal, Orange, Pink or Graphite) for selection, switches and links; and **Liquid Glass**, which puts translucent cards and a frosted tab bar and month bar over soft pools of colour. Sheets and dialogs stay solid so their text stays easy to read.
 - **Spending colours no longer repeat.** Categories without a colour you chose each take the next free one from a new palette of ten hues, picked to stay apart for red-green colour blindness too. Colours you chose stay as they are. The ring leaves a thin gap between slices.
 

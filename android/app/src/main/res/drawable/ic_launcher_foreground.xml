@@ -1,37 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Margin: three columns whose skyline is an M (income, budget, spending). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M39.3,37.4h29.5a4.7,4.7 0,0 1,0 9.4h-29.5a4.7,4.7 0,0 1,0 -9.4z">
+    <path android:pathData="M38.80,36.25h0.00a5.80,5.80 0,0 1,5.80,5.80v23.90a5.80,5.80 0,0 1,-5.80,5.80h-0.00a5.80,5.80 0,0 1,-5.80,-5.80v-23.90a5.80,5.80 0,0 1,5.80,-5.80z">
         <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="34.6" android:startY="0"
-                android:endX="73.5" android:endY="0"
-                android:startColor="#FF3FD9A3"
+            <gradient android:type="linear"
+                android:startX="0" android:startY="36.25"
+                android:endX="0" android:endY="71.75"
+                android:startColor="#FF5FF0BB"
                 android:endColor="#FF13B886" />
         </aapt:attr>
     </path>
-    <path android:pathData="M39.3,49.3h19.4a4.7,4.7 0,0 1,0 9.4h-19.4a4.7,4.7 0,0 1,0 -9.4z">
+    <path android:pathData="M54.00,48.55h0.00a5.80,5.80 0,0 1,5.80,5.80v11.60a5.80,5.80 0,0 1,-5.80,5.80h-0.00a5.80,5.80 0,0 1,-5.80,-5.80v-11.60a5.80,5.80 0,0 1,5.80,-5.80z">
         <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="34.6" android:startY="0"
-                android:endX="63.4" android:endY="0"
-                android:startColor="#FF9A82FF"
+            <gradient android:type="linear"
+                android:startX="0" android:startY="48.55"
+                android:endX="0" android:endY="71.75"
+                android:startColor="#FFA28CFF"
                 android:endColor="#FF6A4CF5" />
         </aapt:attr>
     </path>
-    <path android:pathData="M39.3,61.2h7.9a4.7,4.7 0,0 1,0 9.4h-7.9a4.7,4.7 0,0 1,0 -9.4z">
+    <path android:pathData="M69.20,36.25h0.00a5.80,5.80 0,0 1,5.80,5.80v23.90a5.80,5.80 0,0 1,-5.80,5.80h-0.00a5.80,5.80 0,0 1,-5.80,-5.80v-23.90a5.80,5.80 0,0 1,5.80,-5.80z">
         <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="34.6" android:startY="0"
-                android:endX="51.9" android:endY="0"
-                android:startColor="#FFFF7A7A"
+            <gradient android:type="linear"
+                android:startX="0" android:startY="36.25"
+                android:endX="0" android:endY="71.75"
+                android:startColor="#FFFF8A8A"
                 android:endColor="#FFF04E4E" />
         </aapt:attr>
     </path>
