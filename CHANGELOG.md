@@ -2,6 +2,10 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## Unreleased
+
+- The Liquid Glass icon no longer shows as a small tile in a white square when the phone is in dark mode.
+
 ## 1.2.0 (build 5025)
 
 - **New icon:** three columns, tall green, short purple and tall red, whose outline is an M for Margin. A **Liquid Glass** version (tinted glass columns on a light tile, and clear glass on a dark tile when the phone is in dark mode) can be picked in Settings › Appearance. Android swaps the launcher icon, which can close the app for a moment.
