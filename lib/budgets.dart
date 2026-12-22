@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'account_settings_page.dart' show isCurrencyCode;
 import 'bank_data.dart';
 import 'ivy_style.dart';
+import 'motion.dart';
 import 'monthly_report.dart';
 
 /// A monthly spending limit in one currency for some categories, or for
@@ -105,14 +106,10 @@ class BudgetCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: share.clamp(0.0, 1.0),
-                    minHeight: 10,
-                    color: over ? ivyRed : color,
-                    backgroundColor: c.surface,
-                  ),
+                FillingBar(
+                  value: share,
+                  color: over ? ivyRed : color,
+                  background: c.surface,
                 ),
                 const SizedBox(height: 8),
                 Text(

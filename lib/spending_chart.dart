@@ -44,19 +44,37 @@ class SpendingDonut extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
-    child: CustomPaint(
-      painter: _DonutPainter(slices, stroke, track ?? context.ivy.surface),
+    // Sweeps in again whenever the numbers change.
+    child: TweenAnimationBuilder<double>(
+      key: ValueKey(Object.hashAll([for (final s in slices) s.amount])),
+      tween: Tween(begin: 0, end: 1),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 700),
+      curve: Curves.easeOutCubic,
+      builder: (context, progress, child) => CustomPaint(
+        painter: _DonutPainter(
+          slices,
+          stroke,
+          track ?? context.ivy.surface,
+          progress,
+        ),
+        child: child,
+      ),
       child: Center(child: center),
     ),
   );
 }
 
 class _DonutPainter extends CustomPainter {
-  _DonutPainter(this.slices, this.stroke, this.track);
+  _DonutPainter(this.slices, this.stroke, this.track, this.progress);
 
   final List<ChartSlice> slices;
   final double stroke;
   final Color track;
+
+  /// How much of the ring is drawn, 0 to 1.
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -72,7 +90,7 @@ class _DonutPainter extends CustomPainter {
     var start = -math.pi / 2;
     for (final slice in slices) {
       if (slice.amount <= 0) continue;
-      final sweep = slice.amount / total * math.pi * 2;
+      final sweep = slice.amount / total * math.pi * 2 * progress;
       canvas.drawArc(
         rect,
         start,
@@ -86,7 +104,7 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DonutPainter old) =>
-      old.slices != slices || old.track != track;
+      old.slices != slices || old.track != track || old.progress != progress;
 }
 
 /// Full-screen spending view: total, ring, then each category with its

@@ -7,6 +7,8 @@ Android releases are published on GitHub with a signed ARM64 APK. The app checks
 - Overview shows Planned payments and Budgets only when they have something to show. A collapsed **Set up more** card at the bottom adds the first one.
 - **Detected subscriptions:** a merchant in a category named like Subscriptions, charged at least twice a week, month or year apart, becomes a planned payment by itself. It starts paid through the latest charge, new charges mark their dates paid, and it says "Detected subscription" until you open it. Each merchant is added once, so deleting one keeps it deleted. Single charges wait for the second one.
 - Quieter look, keeping the Ivy style: lighter type weights, smaller corner radii, flat Income and Spending tiles, sentence-case labels, spacing on a 4px grid, and purple kept for selection.
+- **The + button** turns into × and raises Expense, Income and Transfer out of itself over a dimmed screen. Each opens the new-transaction sheet with that type. Tap ×, the dimmed screen or Back to close.
+- Motion: cards shrink a little under your finger, the spending ring sweeps in, budget and savings bars fill, and totals slide in from the side you moved to when you change month. Animations are springs that can reverse midway. With reduced motion on, they are skipped.
 - Transactions are one-line rows grouped in one card per day. The category, account, tags and Pending share the line under the name.
 
 ## 0.10.1 (build 5021), Overview layout

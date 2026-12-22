@@ -66,11 +66,14 @@ Future<ManualEdit?> showManualEntrySheet(
   Entry? entry,
   Account? initialAccount,
   Set<int> initialTags = const {},
+
+  /// The type a new transaction starts as.
+  Kind initialKind = Kind.expense,
 }) {
   final selectedTags = {...initialTags};
   final editing = entry != null;
   var kind = switch (entry?.kind) {
-    null => Kind.expense,
+    null => initialKind,
     Kind.cardPayment => Kind.transfer,
     final kind => kind,
   };

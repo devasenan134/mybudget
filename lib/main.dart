@@ -35,6 +35,7 @@ import 'ivy_style.dart';
 import 'learning.dart';
 import 'manual_entry_sheet.dart';
 import 'monthly_report.dart';
+import 'motion.dart';
 import 'overview_widgets.dart';
 import 'settings_page.dart';
 import 'simplefin.dart';
@@ -611,14 +612,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                   ],
                 ),
                 const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: (saved / goal).clamp(0.0, 1.0),
-                    minHeight: 10,
-                    color: ivyGreen,
-                    backgroundColor: c.surface,
-                  ),
+                FillingBar(
+                  value: saved / goal,
+                  color: ivyGreen,
+                  background: c.surface,
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -1681,6 +1678,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   String currency = 'CAD';
   ReportLine? reportLine;
   bool compactHeader = false;
+
+  /// Which side new totals slide in from after a month change: -1 left
+  /// (an earlier month), 1 right.
+  int slideFrom = 1;
   Account? accountFilter;
   bool reviewOnly = false;
 
@@ -1952,12 +1953,27 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ),
           floatingActionButton: !onTab || backStack.isNotEmpty
               ? null
-              : FloatingActionButton(
-                  tooltip: 'Add transaction',
-                  backgroundColor: c.inverse,
-                  foregroundColor: c.onInverse,
-                  onPressed: addManualTransaction,
-                  child: const Icon(Icons.add),
+              : AddButton(
+                  actions: const [
+                    (
+                      label: 'Expense',
+                      icon: Icons.north_east_rounded,
+                      color: ivyRed,
+                    ),
+                    (
+                      label: 'Income',
+                      icon: Icons.south_west_rounded,
+                      color: ivyGreen,
+                    ),
+                    (
+                      label: 'Transfer',
+                      icon: Icons.swap_horiz_rounded,
+                      color: Color(0xff2f80ed),
+                    ),
+                  ],
+                  onSelected: (index) => addManualTransaction(
+                    kind: [Kind.expense, Kind.income, Kind.transfer][index],
+                  ),
                 ),
           bottomNavigationBar: !onTab || backStack.isNotEmpty
               ? null
@@ -2076,7 +2092,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         customPeriod = chosen;
       } else {
         customPeriod = null;
-        month = picked as DateTime;
+        slideFrom = (picked as DateTime).isBefore(month) ? -1 : 1;
+        month = picked;
       }
     });
   }
@@ -2121,9 +2138,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         IconButton(
           tooltip: 'Previous month',
           onPressed: customPeriod == null && month.isAfter(earliestMonth)
-              ? () => setState(
-                  () => month = DateTime(month.year, month.month - 1),
-                )
+              ? () => setState(() {
+                  slideFrom = -1;
+                  month = DateTime(month.year, month.month - 1);
+                })
               : null,
           icon: const Icon(Icons.chevron_left),
         ),
@@ -2203,9 +2221,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         IconButton(
           tooltip: 'Next month',
           onPressed: customPeriod == null && month.isBefore(currentMonth)
-              ? () => setState(
-                  () => month = DateTime(month.year, month.month + 1),
-                )
+              ? () => setState(() {
+                  slideFrom = 1;
+                  month = DateTime(month.year, month.month + 1);
+                })
               : null,
           icon: const Icon(Icons.chevron_right),
         ),
@@ -2275,20 +2294,49 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         .take(5)
         .toList();
     final body = [
-      CashFlowSummary(
-        cashFlow: money(report.netCashFlow),
-        income: money(report.income),
-        spending: money(report.spending),
-        unclassified: report.unclassified == 0
-            ? null
-            : money(report.unclassified),
-        accountBalance: balanceAccounts.isEmpty ? null : money(balance),
-        onIncome: () => navigate(Screen.transactions, line: ReportLine.income),
-        onSpending: () =>
-            navigate(Screen.transactions, line: ReportLine.spending),
-        onUnclassified: () =>
-            navigate(Screen.transactions, line: ReportLine.unclassified),
-        onAccounts: () => navigate(Screen.accounts),
+      // New totals arrive from the side the month moved to.
+      AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 320),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (current, previous) => Stack(
+          alignment: Alignment.topCenter,
+          children: [...previous, ?current],
+        ),
+        transitionBuilder: (child, animation) {
+          final incoming = child.key == ValueKey('${period.label}$currency');
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween(
+                begin: Offset(0.08 * (incoming ? slideFrom : -slideFrom), 0),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          );
+        },
+        child: KeyedSubtree(
+          key: ValueKey('${period.label}$currency'),
+          child: CashFlowSummary(
+            cashFlow: money(report.netCashFlow),
+            income: money(report.income),
+            spending: money(report.spending),
+            unclassified: report.unclassified == 0
+                ? null
+                : money(report.unclassified),
+            accountBalance: balanceAccounts.isEmpty ? null : money(balance),
+            onIncome: () =>
+                navigate(Screen.transactions, line: ReportLine.income),
+            onSpending: () =>
+                navigate(Screen.transactions, line: ReportLine.spending),
+            onUnclassified: () =>
+                navigate(Screen.transactions, line: ReportLine.unclassified),
+            onAccounts: () => navigate(Screen.accounts),
+          ),
+        ),
       ),
       ?savingsCard(report),
       if (sampleMode &&
@@ -2486,6 +2534,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   /// Dark card with a small ring and the top categories; opens the chart.
   Widget spendingPreview(MonthlyReport report) {
     final all = slices(report);
+    return Pressable(child: spendingCard(all));
+  }
+
+  Widget spendingCard(List<ChartSlice> all) {
     return Material(
       color: c.card,
       borderRadius: BorderRadius.circular(16),
@@ -3372,7 +3424,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// The + button: adds to a shown manual account. Bank transactions are
   /// import-only, so without a manual account it offers to add one.
-  Future<void> addManualTransaction() async {
+  Future<void> addManualTransaction({Kind kind = Kind.expense}) async {
     final targets = [
       if (!sampleMode)
         for (final account in manual.accounts)
@@ -3409,6 +3461,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       tags: tags.values.toList(),
       onCreateTag: createTag,
       today: reportingNow,
+      initialKind: kind,
       initialAccount: targets
           .where((a) => a.key == accountFilter?.key)
           .firstOrNull,

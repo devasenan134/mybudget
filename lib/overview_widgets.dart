@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'ivy_style.dart';
+import 'motion.dart';
 import 'privacy.dart';
 
 const overviewIndigo = ivyPurple;
@@ -177,7 +178,9 @@ class _FlowTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
+  Widget build(BuildContext context) => Pressable(child: _tile(context));
+
+  Widget _tile(BuildContext context) => DecoratedBox(
     // One flat fill: color says income or spending, not decoration.
     decoration: BoxDecoration(
       color: gradient.first,

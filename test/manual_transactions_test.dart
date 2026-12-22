@@ -104,6 +104,30 @@ void main() {
     expect(balance(cash), -300);
   });
 
+  testWidgets('the + menu closes on back and starts with the chosen type', (
+    tester,
+  ) async {
+    final preferences = await SharedPreferences.getInstance();
+    account(db, 'Cash');
+    await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add transaction'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Close'), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Add transaction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Income').last);
+    await tester.pumpAndSettle();
+    final kinds = tester.widget<SegmentedButton<Kind>>(
+      find.byType(SegmentedButton<Kind>),
+    );
+    expect(kinds.selected, {Kind.income});
+  });
+
   testWidgets('the + button adds an expense to a manual account', (
     tester,
   ) async {
@@ -114,6 +138,15 @@ void main() {
     // Sample data has no manual account to add to.
     await tester.tap(find.byTooltip('Add transaction'));
     await tester.pumpAndSettle();
+    // The + opens a menu; the dimmed screen closes it.
+    expect(find.byTooltip('Close'), findsWidgets);
+    await tester.tapAt(const Offset(20, 300));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Close'), findsNothing);
+    await tester.tap(find.byTooltip('Add transaction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Expense'));
+    await tester.pumpAndSettle();
     expect(find.text('Add a manual account first'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
@@ -123,6 +156,8 @@ void main() {
     await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Add transaction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Expense'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Amount'),
