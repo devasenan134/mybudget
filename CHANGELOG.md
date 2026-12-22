@@ -2,7 +2,7 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
-## Unreleased
+## 0.10.1 (build 5021), Overview layout
 
 - Overview is shorter. The spending card shows the top three categories and opens the chart, which now holds the full category list. Recent activity is a collapsed card with one-line rows; tap it to open.
 - Net cash flow's amount lines up on the right, and Overview leaves room under the + button.
