@@ -2,7 +2,7 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
-## Unreleased, phases 3 and 4
+## 0.8.0 (build 5018), phases 3 and 4
 
 - **Planned payments** in Settings › Planned payments: expenses and income due once or every N days, weeks, months or years. Monthly and yearly dates keep their first day, so one set for the 31st lands on the last day of shorter months.
 - The current month's Overview shows **Overdue** and **Upcoming** (next 30 days) planned payments with **Pay** and **Skip**, and **Skip all** for every overdue date.

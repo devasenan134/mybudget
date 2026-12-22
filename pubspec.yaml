@@ -1,7 +1,7 @@
 name: mybudget
 description: A personal money manager with an on-device SimpleFin sync.
 publish_to: none
-version: 0.7.4+5017
+version: 0.8.0+5018
 
 environment:
   sdk: ^3.14.3
