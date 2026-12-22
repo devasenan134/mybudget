@@ -52,7 +52,7 @@ const _offline = UpdateException(
   'Couldn’t reach GitHub. Check the connection and try again.',
 );
 const _badFormat = UpdateException(
-  'GitHub returned release details MyBudget can’t read.',
+  'GitHub returned release details Margin can’t read.',
 );
 
 /// The Android build attached to the latest published MyBudget release.
@@ -101,7 +101,7 @@ ReleaseAsset parseLatestRelease(Object? json) {
   ];
   if (matches.isEmpty) {
     throw const UpdateException(
-      'The latest release has no MyBudget Android build attached.',
+      'The latest release has no Margin Android build attached.',
     );
   }
   if (matches.length > 1) {
@@ -227,7 +227,7 @@ class UpdateClient {
           final next = safeDownloadRedirect(uri, response.headers['location']);
           if (next == null || hop >= _maxRedirects) {
             throw const UpdateException(
-              'GitHub sent the download somewhere MyBudget doesn’t trust.',
+              'GitHub sent the download somewhere Margin doesn’t trust.',
             );
           }
           uri = next;
@@ -270,7 +270,7 @@ UpdateException _statusFailure(http.BaseResponse response) {
     );
   }
   return switch (status) {
-    404 => const UpdateException('No published MyBudget release was found.'),
+    404 => const UpdateException('No published Margin release was found.'),
     _ when _isRedirect(status) => const UpdateException(
       'GitHub answered with an unexpected redirect.',
     ),
@@ -363,7 +363,7 @@ class AppUpdatePlatform {
         'digest' =>
           'The download didn’t match the checksum GitHub published. '
               'It was discarded.',
-        'package' => 'The download isn’t a MyBudget build.',
+        'package' => 'The download isn’t a Margin build.',
         'version' =>
           'The build number inside the APK doesn’t match its release file '
               'name.',

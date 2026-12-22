@@ -36,7 +36,7 @@ void main() {
       MyBudget(preferences: preferences, database: db, appLock: lock),
     );
     await tester.pumpAndSettle();
-    expect(find.text('MyBudget is locked'), findsOneWidget);
+    expect(find.text('Margin is locked'), findsOneWidget);
     expect(find.text('Monthly overview'), findsNothing);
     await tester.tap(find.text('Unlock'));
     await tester.pumpAndSettle();
@@ -51,7 +51,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(find.text('MyBudget is locked'), findsNothing);
+    expect(find.text('Margin is locked'), findsNothing);
   });
 
   testWidgets('turning the lock on asks first', (tester) async {

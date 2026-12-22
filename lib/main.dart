@@ -266,7 +266,7 @@ class _MyBudgetState extends State<MyBudget> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'MyBudget',
+      title: 'Margin',
       debugShowCheckedModeBanner: false,
       theme: ivyTheme(Brightness.light),
       darkTheme: ivyTheme(Brightness.dark),
@@ -376,7 +376,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   Future<void> unlock() async {
     if (unlocking || widget.appLock == null) return;
     unlocking = true;
-    final ok = await widget.appLock!.unlock('Unlock MyBudget');
+    final ok = await widget.appLock!.unlock('Unlock Margin');
     unlocking = false;
     if (ok && mounted) setState(() => locked = false);
   }
@@ -407,7 +407,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       if (time == null || !mounted) return;
       if (!await reminder.allow()) {
         showBankNotice(
-          'Notifications are off for MyBudget. Allow them in Android '
+          'Notifications are off for Margin. Allow them in Android '
           'settings to get the reminder.',
         );
         return;
@@ -451,7 +451,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               Icon(Icons.lock_outline, size: 56, color: c.ink),
               const SizedBox(height: 16),
               Text(
-                'MyBudget is locked',
+                'Margin is locked',
                 style: TextStyle(
                   color: c.ink,
                   fontSize: 22,
@@ -1957,7 +1957,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 Screen.planned => 'Planned payments',
                 Screen.budgets => 'Budgets',
                 Screen.reports => 'Reports',
-                _ => 'MyBudget',
+                _ => 'Margin',
               },
               style: TextStyle(fontWeight: FontWeight.w600, color: foreground),
             ),
@@ -2953,7 +2953,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   String accountName(String? key) =>
       activeAccounts.where((a) => a.key == key).firstOrNull?.name ??
-      'an account not in MyBudget';
+      'an account not in Margin';
 
   /// Label, icon and color for an entry's classification.
   (String, IconData, Color) entryLook(Entry entry) {
@@ -3627,7 +3627,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path, mimeType: 'application/json')],
-        subject: 'MyBudget backup',
+        subject: 'Margin backup',
       ),
     );
   }
@@ -3645,7 +3645,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       showBankNotice(
         error.message.startsWith('This') || error.message.startsWith('The')
             ? error.message
-            : 'That file isn’t a readable MyBudget backup.',
+            : 'That file isn’t a readable Margin backup.',
       );
       return;
     }
@@ -3659,7 +3659,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         content: Text(
           'The backup has $count manual transactions and $accountCount '
           'saved accounts, plus your categories, rules, edits, budgets and '
-          'the last SimpleFin import. Everything in MyBudget now is replaced. '
+          'the last SimpleFin import. Everything in Margin now is replaced. '
           'On a new phone, connect SimpleFin again afterwards.',
         ),
         actions: [
@@ -3700,7 +3700,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path, mimeType: 'text/csv')],
-        subject: 'MyBudget transactions',
+        subject: 'Margin transactions',
       ),
     );
   }
@@ -3725,7 +3725,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (plan.changes.isEmpty) {
       showBankNotice(
         plan.skipped.isEmpty
-            ? 'Nothing to change: the file matches MyBudget.'
+            ? 'Nothing to change: the file matches Margin.'
             : 'Nothing applied. ${plan.skipped.length} rows couldn’t be used.',
       );
       return;
@@ -3977,7 +3977,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       for (final account in options(kind))
                         DropdownMenuItem(
                           value: account?.key,
-                          child: Text(account?.name ?? 'Not in MyBudget'),
+                          child: Text(account?.name ?? 'Not in Margin'),
                         ),
                     ],
                     onChanged: (value) => update(() => counterpart = value),

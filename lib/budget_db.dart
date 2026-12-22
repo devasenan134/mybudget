@@ -185,12 +185,12 @@ class BudgetDb {
   /// its rows by table; throws [FormatException] otherwise.
   Map<String, List<Map<String, Object?>>> readBackup(Object? data) {
     if (data is! Map || data['app'] != 'mybudget') {
-      throw const FormatException('This isn’t a MyBudget backup.');
+      throw const FormatException('This isn’t a Margin backup.');
     }
     final schema = data['schema'];
     if (schema is! int || schema > database.userVersion) {
       throw const FormatException(
-        'This backup is from a newer MyBudget. Update the app first.',
+        'This backup is from a newer Margin. Update the app first.',
       );
     }
     final tables = data['tables'];

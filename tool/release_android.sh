@@ -107,11 +107,11 @@ $publish || exit 0
 
 [[ $(git rev-parse HEAD) == $(git rev-parse origin/main) ]] ||
   die "push this commit to main before publishing"
-git tag -a "$tag" -m "MyBudget $name for Android (build $build)"
+git tag -a "$tag" -m "Margin $name for Android (build $build)"
 git push origin "refs/tags/$tag"
 gh release create "$tag" "$out/$asset" "$out/SHA256SUMS.txt" \
   --repo "$repo" --verify-tag --latest \
-  --title "MyBudget $name for Android" --notes-file "$notes"
+  --title "Margin $name for Android" --notes-file "$notes"
 
 expected=$(cut -d' ' -f1 "$out/SHA256SUMS.txt")
 published=$(gh release view "$tag" --repo "$repo" --json assets \

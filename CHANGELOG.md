@@ -4,6 +4,7 @@ Android releases are published on GitHub with a signed ARM64 APK. The app checks
 
 ## Unreleased
 
+- **New name and icon:** MyBudget is now **Margin**, with an icon of three budget bars (income, budget and spending) on a dark tile. On Android 13 and later it follows the themed-icon setting. Updates and your data carry over; the download is still named `MyBudget-android-arm64-build-N.apk` so older versions find it.
 - With Hide balances or Hide income on, tapping the dots shows the amounts with an eye button beside the large ones. Tap the eye to hide them again straight away; it goes away while they are hidden.
 - **The + button** throws Expense, Income and Transfer out in a fan, one after another, each landing with a small spring bounce over a blurred, dimmed screen. The + turns into ×, and closing pulls them back in. A light tap of haptics marks opening.
 - Pages slide in from the right and leave the way they came; Overview and Accounts cross-fade.

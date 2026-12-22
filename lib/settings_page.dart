@@ -479,7 +479,7 @@ class SettingsPage extends StatelessWidget {
               Icons.system_update_outlined,
               'App updates',
               onAppUpdates,
-              subtitle: 'Check for a newer MyBudget release',
+              subtitle: 'Check for a newer Margin release',
             ),
         ]),
       ],

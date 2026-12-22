@@ -59,7 +59,7 @@ class Reminder {
     await _plugin.zonedSchedule(
       id: _id,
       scheduledDate: next,
-      title: 'MyBudget',
+      title: 'Margin',
       body: 'Take a minute to check today’s transactions.',
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(

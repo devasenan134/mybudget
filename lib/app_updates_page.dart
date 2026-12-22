@@ -19,7 +19,7 @@ Future<void> showUpdatePrompt(
   final accepted = await showDialog<bool>(
     context: context,
     builder: (dialog) => AlertDialog(
-      title: Text('MyBudget ${update.versionName ?? 'update'} is available'),
+      title: Text('Margin ${update.versionName ?? 'update'} is available'),
       scrollable: true,
       content: Text(
         update.notes.isEmpty
@@ -134,9 +134,9 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
       if (!mounted) return;
       if (latest.buildCode > installed.buildCode) {
         setState(() => _available = latest);
-        _show(status: 'MyBudget ${latest.label} is available.');
+        _show(status: 'Margin ${latest.label} is available.');
       } else {
-        _show(status: 'MyBudget is up to date.');
+        _show(status: 'Margin is up to date.');
       }
     } on UpdateException catch (failure) {
       if (mounted) _show(error: failure.message);
@@ -193,8 +193,7 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
     if (outcome == InstallOutcome.needsPermission) {
       setState(() => _needsPermission = true);
       _show(
-        status:
-            'Allow MyBudget to install apps, then come back and tap Install.',
+        status: 'Allow Margin to install apps, then come back and tap Install.',
       );
     } else {
       _show(status: 'Android’s installer is open. Follow its prompts.');
@@ -274,7 +273,7 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'MyBudget checks for a new version when it opens, at '
+                      'Margin checks for a new version when it opens, at '
                       'most every 6 hours. Android asks before installing.',
                     ),
                     if (_status case final status?) ...[

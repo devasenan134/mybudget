@@ -127,7 +127,7 @@ void main() {
     await tester.tap(find.text('Check for update'));
     await settle(
       tester,
-      () => find.text('MyBudget is up to date.').evaluate().isNotEmpty,
+      () => find.text('Margin is up to date.').evaluate().isNotEmpty,
     );
     expect(find.textContaining('Install 0.3.2'), findsNothing);
   });
@@ -151,7 +151,7 @@ void main() {
     );
     await settle(
       tester,
-      () => find.text('MyBudget 0.3.2 is available').evaluate().isNotEmpty,
+      () => find.text('Margin 0.3.2 is available').evaluate().isNotEmpty,
     );
     return (preferences, platform);
   }
@@ -172,7 +172,7 @@ void main() {
     final (preferences, platform) = await openWallet(tester);
     await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
-    expect(find.text('MyBudget 0.3.2 is available'), findsNothing);
+    expect(find.text('Margin 0.3.2 is available'), findsNothing);
     expect(preferences.getInt('updates.dismissedBuild'), 5009);
     expect(platform.installed, isNull);
 

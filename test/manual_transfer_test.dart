@@ -85,7 +85,7 @@ void main() {
         find.textContaining('Manual accounts are available once it posts.'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Not in MyBudget').last);
+      await tester.tap(find.text('Not in Margin').last);
       await tester.pumpAndSettle();
       expect(find.text('Cash'), findsNothing);
       await tester.tapAt(const Offset(10, 10));
@@ -99,7 +99,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Transfer').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Not in MyBudget').last);
+      await tester.tap(find.text('Not in Margin').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cash').last);
       await tester.pumpAndSettle();
