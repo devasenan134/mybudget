@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-enum Kind { expense, income, transfer, refund, inflow }
+/// [cardPayment] is money moved from a bank account to a credit card in
+/// MyBudget: like a transfer it is left out of income and spending, because
+/// the card's own purchases are already counted.
+enum Kind { expense, income, transfer, refund, inflow, cardPayment }
 
 class Account {
   const Account(
@@ -54,7 +57,14 @@ class Entry {
 }
 
 class Classification {
-  const Classification(this.kind, this.category);
+  const Classification(this.kind, this.category, {this.counterpart, this.pair});
   final Kind kind;
   final String? category;
+
+  /// For a transfer or card payment: the other account's [Account.key], or
+  /// null when that account isn't in MyBudget.
+  final String? counterpart;
+
+  /// The linked transaction on [counterpart], by [Entry.id].
+  final String? pair;
 }

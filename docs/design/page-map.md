@@ -5,7 +5,8 @@
 | [Monthly overview](monthly-overview.md) | Explain income, spending and net cash flow for one month and currency. Each total opens its contributing transactions. |
 | Transactions | Browse dated activity, review unclassified entries, and edit a classification while preserving the original bank record. |
 | [Accounts](accounts.md) | Show balances by currency and account, a one-line bank sync status that opens Settings, and the accounts included in the overview. |
-| Settings | Opened from the gear in the app bar. Holds SimpleFin connection controls, sample-data switching, category management, the reporting time zone and App updates (Android). |
+| Settings | Opened from the gear in the app bar. Holds SimpleFin connection controls, sample-data switching, the System / Light / Dark theme, Accounts, category management, the reporting time zone, App updates (Android) and open-source licenses. |
+| Settings › Accounts | Every account with a Show switch, a rename (bank accounts) and a bank account or credit card type. Switched-off accounts are hidden everywhere else. |
 | Categories | Category cards with this month's spending, refunds and transaction count. Add, rename or delete a category and set its color and icon. Opened from Settings. A card opens the category's transactions under a colored header. |
 | Spending chart | Dark screen with a ring and each category's share of the month's spending. Opened from the Overview breakdown. A row opens that category's transactions. |
 

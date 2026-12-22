@@ -29,6 +29,7 @@ import 'overview_widgets.dart';
 import 'settings_page.dart';
 import 'simplefin.dart';
 import 'spending_chart.dart';
+import 'transfers.dart';
 import 'wallet_models.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -113,15 +114,9 @@ List<Entry> sampleEntries(DateTime month) {
     add(9, 1, 'Juniper Coffee', 1875, Kind.expense, category: 'Dining');
     add(11, 1, 'Fresh Market', 10428, Kind.expense);
     add(12, 0, 'Internet service', 6900, Kind.expense, category: 'Bills');
-    add(
-      13,
-      0,
-      'Credit card payment',
-      30000,
-      Kind.transfer,
-      outgoingTransfer: true,
-    );
-    add(13, 1, 'Payment received', 30000, Kind.transfer);
+    // Detected as a credit card payment pair, as real bank data would be.
+    add(13, 0, 'Credit card payment', 30000, Kind.expense);
+    add(13, 1, 'Payment received', 30000, Kind.inflow);
     add(15, 1, 'Studio Supply', 12400, Kind.expense, category: 'Shopping');
     add(
       17,
@@ -569,8 +564,27 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       item.key as String: Classification(
         Kind.values.byName(item.value['kind'] as String),
         item.value['category'] as String?,
+        counterpart: item.value['counterpart'] as String?,
+        pair: item.value['pair'] as String?,
       ),
   };
+
+  /// Transfers and card payments found in unedited transactions; they count
+  /// right away and stay in Needs review until confirmed. Recomputed when
+  /// the transactions or edits change.
+  Map<String, Classification> get detected {
+    if (!identical(_detectedFor, entries) || _detectedEdits != _editsVersion) {
+      _detected = detectTransfers(entries, skip: edits.keys.toSet());
+      _detectedFor = entries;
+      _detectedEdits = _editsVersion;
+    }
+    return _detected;
+  }
+
+  Map<String, Classification> _detected = const {};
+  Object? _detectedFor;
+  int _detectedEdits = -1;
+  int _editsVersion = 0;
 
   late final CategoryStyles styles = CategoryStyles(widget.preferences);
 
@@ -595,6 +609,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   Classification classification(Entry entry) =>
       edits[entry.id] ??
+      detected[entry.id] ??
       Classification(
         entry.kind,
         entry.suggestion == Kind.refund ? null : entry.category,
@@ -604,7 +619,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final value = classification(entry);
     return value.kind == Kind.inflow ||
         (value.kind == Kind.expense && value.category == null) ||
-        (entry.suggestion != null && !edits.containsKey(entry.id));
+        (entry.suggestion != null && !edits.containsKey(entry.id)) ||
+        (detected.containsKey(entry.id) && !edits.containsKey(entry.id));
   }
 
   List<Account> get shownAccounts => [
@@ -649,12 +665,55 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     setState(() => screen = backStack.removeLast());
   }
 
+  /// Saves [value] for [entry]. A transfer or card payment also links the
+  /// matching transaction on the other account; changing a linked
+  /// transaction to anything else releases its partner.
   Future<void> saveEdit(Entry entry, Classification value) async {
-    setState(() => edits[entry.id] = value);
+    final before = classification(entry);
+    var saved = value;
+    Entry? linked;
+    final linking =
+        value.kind == Kind.transfer || value.kind == Kind.cardPayment;
+    setState(() {
+      if (before.pair case final oldPair?
+          when !linking || value.counterpart != before.counterpart) {
+        final partner = edits[oldPair];
+        if (partner?.pair == entry.id) edits.remove(oldPair);
+      }
+      if (linking && value.counterpart != null) {
+        final taken = {
+          for (final MapEntry(:key, value: c) in edits.entries)
+            if (c.pair != null && c.pair != entry.id) key,
+        };
+        linked = before.counterpart == value.counterpart && before.pair != null
+            ? entries.where((e) => e.id == before.pair).firstOrNull
+            : findPartner(entry, value.counterpart!, entries, taken: taken);
+        if (linked case final partner?) {
+          saved = Classification(
+            value.kind,
+            null,
+            counterpart: value.counterpart,
+            pair: partner.id,
+          );
+          edits[partner.id] = Classification(
+            value.kind,
+            null,
+            counterpart: entry.account.key,
+            pair: entry.id,
+          );
+        }
+      }
+      edits[entry.id] = saved;
+      _editsVersion++;
+    });
     await persistEdits();
+    if (linked case final partner? when mounted) {
+      showBankNotice('Also linked ${partner.name} on ${partner.account.name}.');
+    }
   }
 
   Future<void> persistEdits() async {
+    _editsVersion++;
     await widget.preferences.setString(
       'edits',
       jsonEncode({
@@ -662,6 +721,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           item.key: {
             'kind': item.value.kind.name,
             'category': item.value.category,
+            if (item.value.counterpart != null)
+              'counterpart': item.value.counterpart,
+            if (item.value.pair != null) 'pair': item.value.pair,
           },
       }),
     );
@@ -1456,11 +1518,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   }
 
   /// Money in is positive, money out negative, as the bank recorded it.
-  int signedCents(Entry entry) =>
-      entry.kind == Kind.expense ||
-          (entry.kind == Kind.transfer && entry.outgoingTransfer)
-      ? -entry.cents
-      : entry.cents;
+  int signedCents(Entry entry) => signedAmount(entry);
+
+  String accountName(String? key) =>
+      activeAccounts.where((a) => a.key == key).firstOrNull?.name ??
+      'an account not in MyBudget';
 
   /// Ivy-style transaction card: category and account pills, the name,
   /// then the amount beside a direction badge.
@@ -1470,10 +1532,23 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       Kind.expense => value.category ?? 'Uncategorized',
       Kind.refund => 'Refund · ${value.category ?? 'Uncategorized'}',
       Kind.income => 'Income',
+      Kind.transfer when value.counterpart != null =>
+        signedCents(entry) < 0
+            ? 'Transfer to ${accountName(value.counterpart)}'
+            : 'Transfer from ${accountName(value.counterpart)}',
       Kind.transfer => 'Transfer',
+      Kind.cardPayment when value.counterpart != null =>
+        signedCents(entry) < 0
+            ? 'Card payment · ${accountName(value.counterpart)}'
+            : 'Card payment from ${accountName(value.counterpart)}',
+      Kind.cardPayment => 'Card payment',
       Kind.inflow => 'Unclassified inflow',
     };
     final (icon, color) = switch (value.kind) {
+      Kind.cardPayment => (
+        Icons.credit_score_outlined,
+        const Color(0xff243b7a),
+      ),
       Kind.income => (Icons.south_west_rounded, ivyGreen),
       Kind.refund => (Icons.undo_rounded, styles.of(value.category).color),
       Kind.transfer => (Icons.swap_horiz_rounded, const Color(0xff2f80ed)),
@@ -1484,7 +1559,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       ),
     };
     final cents = signedCents(entry);
-    final incoming = cents > 0 && value.kind != Kind.transfer;
+    final moved = value.kind == Kind.transfer || value.kind == Kind.cardPayment;
+    final incoming = cents > 0 && !moved;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
@@ -1548,7 +1624,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       child: Icon(
                         incoming
                             ? Icons.south_west_rounded
-                            : value.kind == Kind.transfer
+                            : moved
                             ? Icons.swap_horiz_rounded
                             : Icons.north_east_rounded,
                         size: 15,
@@ -1634,10 +1710,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final now = reportingNow;
     final totals = <String, ({int income, int expenses})>{};
     for (final entry in entries) {
+      final kind = classification(entry).kind;
       if (entry.pending ||
           entry.date.year != now.year ||
           entry.date.month != now.month ||
-          classification(entry).kind == Kind.transfer) {
+          kind == Kind.transfer ||
+          kind == Kind.cardPayment) {
         continue;
       }
       final cents = signedCents(entry);
@@ -1828,11 +1906,27 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final original = classification(entry);
     var kind = original.kind;
     var category = original.category;
+    var counterpart = original.counterpart;
     final suggestion = suggestedCategory(entry);
-    final incoming =
-        entry.kind == Kind.inflow ||
-        entry.kind == Kind.income ||
-        (entry.kind == Kind.transfer && !entry.outgoingTransfer);
+    final incoming = signedCents(entry) > 0;
+    final others = [
+      for (final account in activeAccounts)
+        if (account.key != entry.account.key &&
+            account.currency == entry.account.currency)
+          account,
+    ];
+    final cards = [
+      for (final account in others)
+        if (account.isCard) account,
+    ];
+    // Accounts the picker offers for [kind]; null means not in MyBudget.
+    List<Account?> options(Kind kind) => switch (kind) {
+      Kind.cardPayment when !incoming => cards,
+      Kind.cardPayment => [...others.where((a) => !a.isCard), null],
+      _ => [...others, null],
+    };
+    final wasDetected =
+        detected.containsKey(entry.id) && !edits.containsKey(entry.id);
     final choice = await showModalBottomSheet<Classification>(
       context: context,
       showDragHandle: true,
@@ -1850,6 +1944,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                   '${entry.account.name} · ${DateFormat.yMMMd().format(entry.date)}',
                 ),
                 const SizedBox(height: 10),
+                if (wasDetected)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      'Found automatically: the same amount moved between '
+                      'your accounts. Save to confirm, or change it.',
+                      style: TextStyle(color: c.muted),
+                    ),
+                  ),
                 if (entry.suggestion != null && !edits.containsKey(entry.id))
                   ActionChip(
                     label: Text('Use suggested ${entry.suggestion!.name}'),
@@ -1887,11 +1990,49 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       value: Kind.transfer,
                       child: Text('Transfer'),
                     ),
+                    if (incoming
+                        ? entry.account.isCard
+                        : cards.isNotEmpty || kind == Kind.cardPayment)
+                      const DropdownMenuItem(
+                        value: Kind.cardPayment,
+                        child: Text('Credit card payment'),
+                      ),
                   ],
                   onChanged: (value) {
-                    if (value != null) update(() => kind = value);
+                    if (value == null) return;
+                    update(() {
+                      kind = value;
+                      final allowed = options(value);
+                      if (!allowed.any((a) => a?.key == counterpart)) {
+                        counterpart = allowed.firstOrNull?.key;
+                      }
+                    });
                   },
                 ),
+                if (kind == Kind.transfer || kind == Kind.cardPayment) ...[
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String?>(
+                    key: ValueKey('counterpart-$kind'),
+                    initialValue:
+                        options(kind).any((a) => a?.key == counterpart)
+                        ? counterpart
+                        : null,
+                    decoration: InputDecoration(
+                      labelText: incoming ? 'From account' : 'To account',
+                      helperText: kind == Kind.cardPayment
+                          ? 'Not counted as spending: the card’s purchases are.'
+                          : 'Left out of income and spending.',
+                    ),
+                    items: [
+                      for (final account in options(kind))
+                        DropdownMenuItem(
+                          value: account?.key,
+                          child: Text(account?.name ?? 'Not in MyBudget'),
+                        ),
+                    ],
+                    onChanged: (value) => update(() => counterpart = value),
+                  ),
+                ],
                 if (kind == Kind.expense || kind == Kind.refund) ...[
                   if (suggestion != null &&
                       categories.contains(suggestion) &&
@@ -1918,7 +2059,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 ],
                 const SizedBox(height: 18),
                 FilledButton(
-                  onPressed: kind == Kind.refund && category == null
+                  onPressed:
+                      (kind == Kind.refund && category == null) ||
+                          (kind == Kind.cardPayment &&
+                              !incoming &&
+                              counterpart == null)
                       ? null
                       : () => Navigator.pop(
                           context,
@@ -1926,6 +2071,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                             kind,
                             kind == Kind.expense || kind == Kind.refund
                                 ? category
+                                : null,
+                            counterpart:
+                                kind == Kind.transfer ||
+                                    kind == Kind.cardPayment
+                                ? counterpart
                                 : null,
                           ),
                         ),

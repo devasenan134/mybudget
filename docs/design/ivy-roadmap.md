@@ -1,6 +1,6 @@
 # Ivy-style roadmap
 
-MyBudget will match Ivy Wallet's features and the way its screens are laid out. Everything is our own Flutter code with Material icons. No code, icons or other assets come from Ivy, which is GPL-3.0. MyBudget keeps its Overview, Transactions and Accounts tabs. It uses a light theme with Ivy's dark accents: the dark spending chart, the dark expense card and colored account cards.
+MyBudget will match Ivy Wallet's features and the way its screens are laid out. Everything is our own Flutter code with Material icons. No code, icons or other assets come from Ivy, which is GPL-3.0. MyBudget keeps its Overview, Transactions and Accounts tabs. Every screen follows the System, Light or Dark theme chosen in Settings.
 
 Each phase below ships as its own Android release.
 
@@ -41,7 +41,7 @@ Each phase below ships as its own Android release.
 | Greeting name ("Hi {name}") and savings goal | Build | 6 |
 | Loans: borrow or lend, repayment records, interest | Build | 7 |
 | Home-screen widgets (balance, quick add), Quick Settings tile, launcher shortcuts | Build | 8 |
-| Light/Dark/AMOLED theme switch | Skip: light theme with dark accents chosen | — |
+| Light/Dark/System theme switch | Done in 0.6.0: every screen follows the chosen theme | 1 |
 | Exchange rates and one base currency | Skip: totals stay per currency (decision 3) | — |
 | Import from other budgeting apps; CSV column mapping | Skip for now (SimpleFin is the import path) | — |
 | Onboarding login, polls, rate us, share, contributors, Telegram, cloud data | Skip | — |
