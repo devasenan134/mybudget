@@ -22,6 +22,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'account_settings_page.dart';
+import 'app_lock.dart';
 import 'accounts_page.dart';
 import 'app_updates.dart';
 import 'app_updates_page.dart';
@@ -204,6 +205,9 @@ Future<void> main() async {
       ),
       updates: UpdateChecker(UpdateClient(client), preferences),
       reportingZone: tz.getLocation(zone),
+      appLock: defaultTargetPlatform == TargetPlatform.android
+          ? const AppLock()
+          : null,
     ),
   );
 }
@@ -216,8 +220,12 @@ class MyBudget extends StatefulWidget {
     this.bankStore,
     this.reportingZone,
     this.updates,
+    this.appLock,
   });
   final BankStore? bankStore;
+
+  /// Null hides App lock (tests, and platforms without it).
+  final AppLock? appLock;
   final tz.Location? reportingZone;
   final UpdateChecker? updates;
   final SharedPreferences preferences;
@@ -260,6 +268,7 @@ class _MyBudgetState extends State<MyBudget> {
         bankStore: widget.bankStore,
         reportingZone: widget.reportingZone,
         updates: widget.updates,
+        appLock: widget.appLock,
         themeMode: themeMode,
         onThemeMode: setThemeMode,
       ),
@@ -278,6 +287,7 @@ class Wallet extends StatefulWidget {
     this.themeMode = ThemeMode.system,
     this.onThemeMode,
     this.onRestored,
+    this.appLock,
   });
   final BankStore? bankStore;
   final tz.Location? reportingZone;
@@ -289,6 +299,7 @@ class Wallet extends StatefulWidget {
 
   /// Called after a restore so a fresh wallet reads the new data.
   final VoidCallback? onRestored;
+  final AppLock? appLock;
 
   @override
   State<Wallet> createState() => _WalletState();
@@ -330,6 +341,74 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   late String? userName = widget.database.setting('name');
   late bool hideBalance = widget.database.setting('hideBalance') == 'true';
   late bool hideIncome = widget.database.setting('hideIncome') == 'true';
+
+  late bool lockOn =
+      widget.appLock != null && widget.database.setting('lock') == 'true';
+
+  /// Set from the saved setting at once, so nothing shows before unlocking.
+  late bool locked = lockOn;
+  bool unlocking = false;
+  DateTime? backgroundedAt;
+
+  Future<void> unlock() async {
+    if (unlocking || widget.appLock == null) return;
+    unlocking = true;
+    final ok = await widget.appLock!.unlock('Unlock MyBudget');
+    unlocking = false;
+    if (ok && mounted) setState(() => locked = false);
+  }
+
+  Future<void> setLock(bool on) async {
+    final lock = widget.appLock;
+    if (lock == null) return;
+    if (on && !await lock.supported) {
+      showBankNotice('Set a screen lock or fingerprint on this phone first.');
+      return;
+    }
+    final ok = await lock.unlock(
+      on ? 'Confirm to turn on App lock' : 'Confirm to turn off App lock',
+    );
+    if (!ok || !mounted) return;
+    widget.database.setSetting('lock', on ? 'true' : null);
+    setState(() => lockOn = on);
+  }
+
+  Widget lockScreen() => Scaffold(
+    backgroundColor: c.canvas,
+    body: SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.lock_outline, size: 56, color: c.ink),
+              const SizedBox(height: 16),
+              Text(
+                'MyBudget is locked',
+                style: TextStyle(
+                  color: c.ink,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: c.inverse,
+                  foregroundColor: c.onInverse,
+                  minimumSize: const Size(200, 50),
+                ),
+                icon: const Icon(Icons.fingerprint),
+                label: const Text('Unlock'),
+                onPressed: unlock,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// Hidden amounts show for a few seconds after a tap.
   bool revealed = false;
@@ -1100,7 +1179,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     if (manual.accounts.isNotEmpty) setWorkspace(false);
     unawaited(loadBank());
-    WidgetsBinding.instance.addPostFrameCallback((_) => checkForUpdate());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      checkForUpdate();
+      if (locked) unlock();
+    });
   }
 
   @override
@@ -1114,7 +1196,19 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) backgroundedAt ??= DateTime.now();
     if (state == AppLifecycleState.resumed) {
+      // Relock only after a real absence: the share sheet, file picker and
+      // the unlock prompt itself also send the app to the background.
+      final away = backgroundedAt;
+      backgroundedAt = null;
+      if (lockOn &&
+          !unlocking &&
+          away != null &&
+          DateTime.now().difference(away) > const Duration(seconds: 60)) {
+        setState(() => locked = true);
+        unlock();
+      }
       unawaited(syncBank(automatic: true));
     }
   }
@@ -1629,6 +1723,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (locked) return lockScreen();
     final background = c.canvas;
     final foreground = c.ink;
     return PopScope(
@@ -2948,6 +3043,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onSavingsGoal: editSavingsGoal,
     hideBalance: hideBalance,
     hideIncome: hideIncome,
+    lockOn: lockOn,
+    onLock: widget.appLock == null ? null : setLock,
     onHideBalance: (on) {
       widget.database.setSetting('hideBalance', on ? 'true' : null);
       setState(() => hideBalance = on);

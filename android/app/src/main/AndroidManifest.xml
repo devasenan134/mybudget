@@ -2,6 +2,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets MyBudget hand a downloaded update to the system installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- App lock: fingerprint, face or the device PIN. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <application
         android:label="MyBudget"
         android:allowBackup="false"

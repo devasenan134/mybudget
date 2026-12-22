@@ -203,6 +203,8 @@ class SettingsPage extends StatelessWidget {
     this.hideIncome = false,
     this.onHideBalance,
     this.onHideIncome,
+    this.lockOn = false,
+    this.onLock,
     this.themeMode = ThemeMode.system,
     this.onThemeMode,
     this.onAccounts,
@@ -251,6 +253,10 @@ class SettingsPage extends StatelessWidget {
   final bool hideIncome;
   final ValueChanged<bool>? onHideBalance;
   final ValueChanged<bool>? onHideIncome;
+
+  /// Null hides App lock.
+  final bool lockOn;
+  final ValueChanged<bool>? onLock;
 
   @override
   Widget build(BuildContext context) {
@@ -492,6 +498,19 @@ class SettingsPage extends StatelessWidget {
                 value: hideIncome,
                 onChanged: onHideIncome,
               ),
+              if (onLock != null)
+                SwitchListTile(
+                  secondary: Icon(
+                    Icons.lock_outline,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('App lock'),
+                  subtitle: const Text(
+                    'Fingerprint or phone PIN after a minute away',
+                  ),
+                  value: lockOn,
+                  onChanged: onLock,
+                ),
             ],
           ),
         ),
