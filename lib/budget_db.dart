@@ -158,6 +158,97 @@ class BudgetDb {
     [key, value],
   );
 
+  /// Every table as JSON-ready rows. The SimpleFin access URL lives in
+  /// secure storage, not here, so a backup never holds it.
+  Map<String, Object?> backup(DateTime now) => {
+    'app': 'mybudget',
+    'schema': database.userVersion,
+    'exported': now.toIso8601String(),
+    'tables': {
+      for (final table in _tables)
+        table: [
+          for (final row in database.select('select * from "$table"'))
+            {for (final column in row.keys) column: row[column]},
+        ],
+    },
+  };
+
+  List<String> get _tables => [
+    for (final row in database.select(
+      "select name from sqlite_master where type = 'table' "
+      "and name not like 'sqlite_%' order by name",
+    ))
+      row['name'] as String,
+  ];
+
+  /// Checks [data] is a MyBudget backup this version can read and returns
+  /// its rows by table; throws [FormatException] otherwise.
+  Map<String, List<Map<String, Object?>>> readBackup(Object? data) {
+    if (data is! Map || data['app'] != 'mybudget') {
+      throw const FormatException('This isn’t a MyBudget backup.');
+    }
+    final schema = data['schema'];
+    if (schema is! int || schema > database.userVersion) {
+      throw const FormatException(
+        'This backup is from a newer MyBudget. Update the app first.',
+      );
+    }
+    final tables = data['tables'];
+    const damaged = FormatException('The backup is damaged.');
+    if (tables is! Map) throw damaged;
+    final result = <String, List<Map<String, Object?>>>{};
+    for (final MapEntry(:key, :value) in tables.entries) {
+      if (key is! String || value is! List) throw damaged;
+      result[key] = [
+        for (final row in value)
+          if (row is Map &&
+              row.keys.every((column) => column is String) &&
+              row.values.every(
+                (cell) => cell == null || cell is num || cell is String,
+              ))
+            row.cast<String, Object?>()
+          else
+            throw damaged,
+      ];
+    }
+    return result;
+  }
+
+  /// Replaces all data with [data] (see [readBackup]) in one transaction,
+  /// so a failure leaves the current data as it was.
+  void restore(Object? data) {
+    final tables = readBackup(data);
+    _transaction(() {
+      database.execute('pragma defer_foreign_keys = on');
+      final current = _tables;
+      for (final table in current) {
+        database.execute('delete from "$table"');
+      }
+      // shortcut: an older backup leaves tables added since then empty;
+      // fine while upgrades only add tables, map columns once one changes.
+      for (final table in current) {
+        final rows = tables[table];
+        if (rows == null) continue;
+        final columns = {
+          for (final row in database.select('pragma table_info("$table")'))
+            row['name'] as String,
+        };
+        for (final row in rows) {
+          final kept = [
+            for (final column in row.keys)
+              if (columns.contains(column)) column,
+          ];
+          if (kept.isEmpty) continue;
+          database.execute(
+            'insert into "$table"(${kept.map((c) => '"$c"').join(', ')}) '
+            'values (${List.filled(kept.length, '?').join(', ')})',
+            [for (final column in kept) row[column]],
+          );
+        }
+      }
+    });
+  }
+
   /// The day of the month (1–28) each budget month starts on.
   int get startDay => int.tryParse(_value('startDay') ?? '') ?? 1;
   set startDay(int day) => _setValue('startDay', '$day');

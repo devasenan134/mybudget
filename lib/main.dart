@@ -230,6 +230,7 @@ class MyBudget extends StatefulWidget {
 }
 
 class _MyBudgetState extends State<MyBudget> {
+  int restores = 0;
   late final BudgetDb database =
       widget.database ?? BudgetDb.memory(widget.preferences);
   late ThemeMode themeMode = ThemeMode.values.firstWhere(
@@ -251,6 +252,8 @@ class _MyBudgetState extends State<MyBudget> {
       darkTheme: ivyTheme(Brightness.dark),
       themeMode: themeMode,
       home: Wallet(
+        key: ValueKey(restores),
+        onRestored: () => setState(() => restores++),
         preferences: widget.preferences,
         database: database,
         bankStore: widget.bankStore,
@@ -273,6 +276,7 @@ class Wallet extends StatefulWidget {
     this.updates,
     this.themeMode = ThemeMode.system,
     this.onThemeMode,
+    this.onRestored,
   });
   final BankStore? bankStore;
   final tz.Location? reportingZone;
@@ -281,6 +285,9 @@ class Wallet extends StatefulWidget {
   final BudgetDb database;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeMode;
+
+  /// Called after a restore so a fresh wallet reads the new data.
+  final VoidCallback? onRestored;
 
   @override
   State<Wallet> createState() => _WalletState();
@@ -2732,6 +2739,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onManageBudgets: sampleMode ? null : () => navigate(Screen.budgets),
     onExport: sampleMode ? null : exportTransactions,
     onImport: sampleMode ? null : importCategories,
+    onBackup: sampleMode ? null : backupData,
+    onRestore: restoreData,
     reportingZone: widget.reportingZone?.name,
     startDay: startDay,
     onStartDay: pickStartDay,
@@ -3049,6 +3058,74 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// Shares every transaction as CSV. The file leaves the phone only
   /// where the user sends it.
+  Future<void> backupData() async {
+    final now = reportingNow;
+    final json = jsonEncode(widget.database.backup(now));
+    final dir = await getTemporaryDirectory();
+    final day = DateFormat('yyyy-MM-dd').format(now);
+    final file = File('${dir.path}/mybudget-backup-$day.json');
+    await file.writeAsString(json);
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path, mimeType: 'application/json')],
+        subject: 'MyBudget backup',
+      ),
+    );
+  }
+
+  /// Replaces all data with a backup file after the user confirms.
+  Future<void> restoreData() async {
+    final picked = await FilePicker.pickFile();
+    if (picked == null || !mounted) return;
+    final Object? data;
+    final Map<String, List<Object?>> tables;
+    try {
+      data = jsonDecode(utf8.decode(await picked.readAsBytes()));
+      tables = widget.database.readBackup(data);
+    } on FormatException catch (error) {
+      showBankNotice(
+        error.message.startsWith('This') || error.message.startsWith('The')
+            ? error.message
+            : 'That file isn’t a readable MyBudget backup.',
+      );
+      return;
+    }
+    if (!mounted) return;
+    final count = tables['transactions']?.length ?? 0;
+    final accountCount = tables['accounts']?.length ?? 0;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Replace all data?'),
+        content: Text(
+          'The backup has $count manual transactions and $accountCount '
+          'saved accounts, plus your categories, rules, edits, budgets and '
+          'the last SimpleFin import. Everything in MyBudget now is replaced. '
+          'On a new phone, connect SimpleFin again afterwards.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Replace'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    try {
+      widget.database.restore(data);
+    } on Object {
+      showBankNotice('The backup couldn’t be restored. Nothing changed.');
+      return;
+    }
+    // Rebuilds the wallet from the restored data, caches included.
+    widget.onRestored?.call();
+  }
+
   Future<void> exportTransactions([
     Iterable<Entry>? rows,
     String name = 'mybudget-transactions',

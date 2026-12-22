@@ -188,6 +188,8 @@ class SettingsPage extends StatelessWidget {
     this.onManageBudgets,
     this.onExport,
     this.onImport,
+    this.onBackup,
+    this.onRestore,
     this.onAppUpdates,
     this.reportingZone,
     this.startDay = 1,
@@ -216,6 +218,10 @@ class SettingsPage extends StatelessWidget {
   /// Share transactions as CSV, and read categories back from one.
   final VoidCallback? onExport;
   final VoidCallback? onImport;
+
+  /// Share all data as one JSON file, and replace all data from one.
+  final VoidCallback? onBackup;
+  final VoidCallback? onRestore;
 
   /// Null hides App updates (only Android builds update in-app).
   final VoidCallback? onAppUpdates;
@@ -369,6 +375,30 @@ class SettingsPage extends StatelessWidget {
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: onImport,
+                ),
+              if (onBackup != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.backup_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('Back up data'),
+                  subtitle: const Text(
+                    'Share everything as one file. It isn’t encrypted.',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onBackup,
+                ),
+              if (onRestore != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.settings_backup_restore,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('Restore from backup'),
+                  subtitle: const Text('Replace all data with a backup file'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onRestore,
                 ),
               if (onStartDay != null)
                 ListTile(
