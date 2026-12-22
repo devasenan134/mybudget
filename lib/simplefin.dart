@@ -11,9 +11,12 @@ class BridgeException implements Exception {
 }
 
 class BridgeImport {
-  const BridgeImport(this.accounts, this.warning);
+  const BridgeImport(this.accounts, this.warning, {this.issues = const []});
   final List<Map<String, dynamic>> accounts;
   final String? warning;
+
+  /// Raw `errlist` entries; only codes and IDs are read, never shown.
+  final List<dynamic> issues;
 }
 
 const _timedOut =
@@ -122,7 +125,7 @@ class SimpleFin {
       final accounts = (payload['accounts'] as List)
           .cast<Map<String, dynamic>>();
       final warning = describeBridgeIssues(issues, legacyIssues);
-      return BridgeImport(accounts, warning);
+      return BridgeImport(accounts, warning, issues: issues);
     } on FormatException {
       throw const BridgeException('SimpleFin returned an unreadable response.');
     } on TypeError {
@@ -283,12 +286,40 @@ String bankEntryId(String accountId, String transactionId) =>
     jsonEncode([accountId, transactionId]);
 
 /// Overlapping imports update known transaction IDs and retain older history.
+/// Saved accounts Bridge no longer lists are dropped (a re-linked bank or
+/// replaced token gets new IDs), unless Bridge flagged their connection or
+/// account, or reported a problem it did not tie to one.
 List<Map<String, dynamic>> mergeBankAccounts(
   List<Map<String, dynamic>> existing,
   BridgeImport incoming,
 ) {
+  final listed = incoming.accounts.map(bankAccountId).toSet();
+  final issues = [
+    for (final issue in incoming.issues)
+      if (issue is Map) issue else const <String, dynamic>{},
+  ];
+  String code(Map issue) => issue['code'] is String ? issue['code'] : '';
+  final keepAll =
+      (incoming.warning != null && issues.isEmpty) ||
+      issues.any(
+        (i) => !code(i).startsWith('con.') && !code(i).startsWith('act.'),
+      );
+  final flaggedConnections = {
+    for (final i in issues)
+      if (code(i).startsWith('con.')) i['conn_id'],
+  };
+  final flaggedAccounts = {
+    for (final i in issues)
+      if (code(i).startsWith('act.')) (i['conn_id'], i['account_id']),
+  };
+  bool keep(Map<String, dynamic> account) =>
+      keepAll ||
+      listed.contains(bankAccountId(account)) ||
+      flaggedConnections.contains(account['conn_id']) ||
+      flaggedAccounts.contains((account['conn_id'], account['id']));
   final byAccount = {
-    for (final account in existing) bankAccountId(account): account,
+    for (final account in existing)
+      if (keep(account)) bankAccountId(account): account,
   };
   for (final account in incoming.accounts) {
     final id = bankAccountId(account);

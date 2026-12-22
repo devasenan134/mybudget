@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mybudget/accounts_page.dart';
+import 'package:mybudget/settings_page.dart';
 import 'package:mybudget/wallet_models.dart';
 
 // Demo data only; no real institutions or credentials.
@@ -20,7 +21,7 @@ const demo = [chequing, card, savings];
 final cad = NumberFormat.simpleCurrency(name: 'CAD');
 final usd = NumberFormat.simpleCurrency(name: 'USD');
 
-Widget host(AccountsPage page, {double textScale = 1, bool still = false}) =>
+Widget host(Widget page, {double textScale = 1, bool still = false}) =>
     MaterialApp(
       home: Builder(
         builder: (context) => MediaQuery(
@@ -37,7 +38,18 @@ AccountsPage page({
   Set<String> excluded = const {},
   ValueChanged<Account>? onOpen,
   void Function(Account, bool)? onInclude,
-  bool bankAvailable = true,
+  String? syncStatus,
+  VoidCallback? onOpenSettings,
+}) => AccountsPage(
+  accounts: demo,
+  excludedKeys: excluded,
+  onOpenAccount: onOpen ?? (_) {},
+  onOverviewChanged: onInclude ?? (_, _) {},
+  syncStatus: syncStatus,
+  onOpenSettings: onOpenSettings,
+);
+
+BankConnectionCard connectionCard({
   bool connected = false,
   int importedAccounts = 0,
   DateTime? lastImport,
@@ -46,13 +58,7 @@ AccountsPage page({
   DateTime? lastSync,
   String? message,
   VoidCallback? onConnect,
-}) => AccountsPage(
-  accounts: demo,
-  excludedKeys: excluded,
-  onOpenAccount: onOpen ?? (_) {},
-  onOverviewChanged: onInclude ?? (_, _) {},
-  onManageCategories: () {},
-  bankAvailable: bankAvailable,
+}) => BankConnectionCard(
   connected: connected,
   importedAccounts: importedAccounts,
   lastImport: lastImport,
@@ -123,7 +129,7 @@ void main() {
     tester,
   ) async {
     var connects = 0;
-    await tester.pumpWidget(host(page(onConnect: () => connects++)));
+    await tester.pumpWidget(host(connectionCard(onConnect: () => connects++)));
     expect(
       find.text('Connect for read-only bank balances and transactions.'),
       findsOneWidget,
@@ -135,7 +141,9 @@ void main() {
   });
 
   testWidgets('syncing disables connection actions', (tester) async {
-    await tester.pumpWidget(host(page(connected: true, syncing: true)));
+    await tester.pumpWidget(
+      host(connectionCard(connected: true, syncing: true)),
+    );
     expect(find.text('Checking SimpleFin…'), findsOneWidget);
     final refresh = tester.widget<ButtonStyleButton>(
       find.ancestor(
@@ -152,7 +160,7 @@ void main() {
     // Mirrors the reported screenshot: nine accounts, no complete sync yet.
     await tester.pumpWidget(
       host(
-        page(
+        connectionCard(
           connected: true,
           importedAccounts: 9,
           lastImport: DateTime(2026, 12, 19, 9, 30),
@@ -172,7 +180,6 @@ void main() {
     );
     expect(find.byIcon(Icons.warning_amber), findsOneWidget);
     expect(find.textContaining('Waiting'), findsNothing);
-    expect(find.text('Demo chequing'), findsOneWidget);
     expect(find.text('Refresh'), findsOneWidget);
   });
 
@@ -181,7 +188,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       host(
-        page(
+        connectionCard(
           connected: true,
           importedAccounts: 1,
           lastSync: DateTime(2026, 12, 18, 15),
@@ -206,7 +213,7 @@ void main() {
     final time = DateTime(2026, 12, 19, 9, 30);
     await tester.pumpWidget(
       host(
-        page(
+        connectionCard(
           connected: true,
           importedAccounts: 3,
           lastSync: time,
@@ -222,7 +229,7 @@ void main() {
   testWidgets('connected with nothing imported waits for the first import', (
     tester,
   ) async {
-    await tester.pumpWidget(host(page(connected: true)));
+    await tester.pumpWidget(host(connectionCard(connected: true)));
     expect(find.text('Waiting for the first import.'), findsOneWidget);
   });
 
@@ -231,7 +238,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       host(
-        page(
+        connectionCard(
           importedAccounts: 3,
           warning: 'Some transactions are missing for 1 account.',
           message: 'Couldn’t update bank data. Try again.',
@@ -251,15 +258,21 @@ void main() {
     );
     expect(find.text('Connect bank'), findsOneWidget);
     expect(find.text('Show sample data'), findsOneWidget);
-    for (final account in demo) {
-      expect(find.text(account.name), findsOneWidget);
-    }
   });
 
-  testWidgets('no bank store hides the SimpleFin section', (tester) async {
-    await tester.pumpWidget(host(page(bankAvailable: false)));
-    expect(find.text('SimpleFin Bridge'), findsNothing);
+  testWidgets('no bank store hides the sync line', (tester) async {
+    await tester.pumpWidget(host(page()));
+    expect(find.text('Bank sync'), findsNothing);
     expect(find.text('Demo chequing'), findsOneWidget);
+  });
+
+  testWidgets('sync line opens Settings', (tester) async {
+    var opened = 0;
+    await tester.pumpWidget(
+      host(page(syncStatus: 'Updated now', onOpenSettings: () => opened++)),
+    );
+    await tester.tap(find.text('Bank sync'));
+    expect(opened, 1);
   });
 
   testWidgets('large text and reduced motion lay out cleanly', (tester) async {
@@ -268,10 +281,14 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      host(page(connected: true, syncing: true), textScale: 2, still: true),
+      host(
+        connectionCard(connected: true, syncing: true),
+        textScale: 2,
+        still: true,
+      ),
     );
     await tester.pumpWidget(
-      host(page(connected: true), textScale: 2, still: true),
+      host(connectionCard(connected: true), textScale: 2, still: true),
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
@@ -280,7 +297,5 @@ void main() {
     );
     expect(switchers, isNotEmpty);
     expect(switchers.every((s) => s.duration == Duration.zero), isTrue);
-    await tester.scrollUntilVisible(find.text('Manage categories'), 200);
-    expect(find.text('Manage categories'), findsOneWidget);
   });
 }

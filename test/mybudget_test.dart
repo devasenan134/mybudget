@@ -110,4 +110,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Online transfer'), findsNothing);
   });
+
+  testWidgets('overview lists recent activity and settings returns on back', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MyBudget(preferences: preferences));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Recent activity'), 200);
+    await tester.scrollUntilVisible(find.text('See all'), 200);
+    await tester.tap(find.text('See all'));
+    await tester.pumpAndSettle();
+    expect(find.text('Transactions'), findsWidgets);
+    expect(find.text('Needs review'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Manage categories'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+
+    // Android system back pops Settings to the previous tab, not the app.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Needs review'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+  });
 }

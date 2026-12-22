@@ -176,7 +176,7 @@ void main() {
     expect(preferences.getInt('updates.dismissedBuild'), 5009);
     expect(platform.installed, isNull);
 
-    await tester.tap(find.text('Accounts'));
+    await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('App updates'), 200);
     await tester.tap(find.text('App updates'));

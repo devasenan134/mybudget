@@ -18,6 +18,7 @@ import 'bank_data.dart';
 import 'bank_store.dart';
 import 'monthly_report.dart';
 import 'overview_widgets.dart';
+import 'settings_page.dart';
 import 'simplefin.dart';
 import 'wallet_models.dart';
 
@@ -29,7 +30,7 @@ const ink = Color(0xff192f28);
 const paper = Color(0xfff8f7f2);
 const green = Color(0xff275c48);
 
-enum Screen { overview, transactions, accounts }
+enum Screen { overview, transactions, accounts, settings }
 
 const accounts = [
   Account('Everyday chequing', 'CAD', 423580, Icons.account_balance_outlined),
@@ -511,6 +512,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   };
 
   Screen screen = Screen.overview;
+
+  /// Where Settings returns to.
+  Screen beforeSettings = Screen.overview;
   String currency = 'CAD';
   ReportLine? reportLine;
   bool compactHeader = false;
@@ -555,6 +559,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   void navigate(Screen target, {ReportLine? line, Account? account}) {
     setState(() {
+      if (target == Screen.settings && screen != Screen.settings) {
+        beforeSettings = screen;
+      }
       screen = target;
       reportLine = line;
       accountFilter = account;
@@ -580,51 +587,72 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final background = screen == Screen.overview ? overviewCanvas : paper;
-    return Scaffold(
-      backgroundColor: background,
-      appBar: AppBar(
+    final inSettings = screen == Screen.settings;
+    return PopScope(
+      canPop: !inSettings,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && inSettings) navigate(beforeSettings);
+      },
+      child: Scaffold(
         backgroundColor: background,
-        title: const Text(
-          'MyBudget',
-          style: TextStyle(fontWeight: FontWeight.w800, color: ink),
-        ),
-        actions: [
-          if (sampleMode)
-            const Padding(
-              padding: EdgeInsets.only(right: 20),
-              child: Chip(label: Text('Sample data')),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: screen == Screen.overview
-            ? overview()
-            : ListView(
-                key: ValueKey(screen),
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-                children: switch (screen) {
-                  Screen.transactions => transactions(),
-                  _ => accountList(),
-                },
+        appBar: AppBar(
+          backgroundColor: background,
+          leading: inSettings
+              ? BackButton(onPressed: () => navigate(beforeSettings))
+              : null,
+          title: Text(
+            inSettings ? 'Settings' : 'MyBudget',
+            style: const TextStyle(fontWeight: FontWeight.w800, color: ink),
+          ),
+          actions: [
+            if (sampleMode && !inSettings)
+              const Padding(
+                padding: EdgeInsets.only(right: 4),
+                child: Chip(label: Text('Sample data')),
               ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: screen.index,
-        onDestinationSelected: (index) => navigate(Screen.values[index]),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.donut_large),
-            label: 'Overview',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            label: 'Transactions',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.account_balance_wallet_outlined),
-            label: 'Accounts',
-          ),
-        ],
+            if (!inSettings)
+              IconButton(
+                tooltip: 'Settings',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => navigate(Screen.settings),
+              ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: SafeArea(
+          child: screen == Screen.overview
+              ? overview()
+              : ListView(
+                  key: ValueKey(screen),
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                  children: switch (screen) {
+                    Screen.transactions => transactions(),
+                    Screen.settings => [settings()],
+                    _ => accountList(),
+                  },
+                ),
+        ),
+        bottomNavigationBar: inSettings
+            ? null
+            : NavigationBar(
+                selectedIndex: screen.index,
+                onDestinationSelected: (index) =>
+                    navigate(Screen.values[index]),
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.donut_large),
+                    label: 'Overview',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.receipt_long_outlined),
+                    label: 'Transactions',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.account_balance_wallet_outlined),
+                    label: 'Accounts',
+                  ),
+                ],
+              ),
       ),
     );
   }
@@ -830,6 +858,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       (total, account) => total + account.balance,
     );
 
+    final recent = visibleMonth
+        .where((entry) => !excluded.contains(entry.account.key))
+        .take(5)
+        .toList();
     final body = [
       CashFlowSummary(
         cashFlow: money(report.netCashFlow),
@@ -916,6 +948,30 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             ],
           ),
         ),
+      const SizedBox(height: 17),
+      Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Recent activity',
+              style: TextStyle(
+                color: overviewInk,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          if (recent.isNotEmpty)
+            TextButton(
+              onPressed: () => navigate(Screen.transactions),
+              child: const Text('See all'),
+            ),
+        ],
+      ),
+      if (recent.isEmpty)
+        const Text('No activity this month yet.')
+      else
+        ...groupedByDay(recent, showTotals: false),
     ];
 
     return NotificationListener<Notification>(
@@ -1008,20 +1064,72 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           padding: EdgeInsets.symmetric(vertical: 24),
           child: Text('No matching transactions.'),
         ),
-      for (var index = 0; index < rows.length; index++) ...[
-        if (index == 0 ||
-            !DateUtils.isSameDay(rows[index - 1].date, rows[index].date))
-          Padding(
-            padding: const EdgeInsets.only(top: 18, bottom: 4),
-            child: Text(
-              DateFormat('EEEE, MMM d').format(rows[index].date),
-              style: const TextStyle(fontWeight: FontWeight.w700, color: green),
-            ),
-          ),
-        transactionTile(rows[index]),
-      ],
+      ...groupedByDay(rows),
     ];
   }
+
+  /// Rows under friendly day headings (Today, Yesterday, weekday) with each
+  /// day's posted total, so a day's activity reads at a glance.
+  Iterable<Widget> groupedByDay(
+    List<Entry> rows, {
+    bool showTotals = true,
+  }) sync* {
+    final today = DateUtils.dateOnly(reportingNow);
+    for (var start = 0; start < rows.length;) {
+      final day = rows[start].date;
+      var end = start;
+      while (end < rows.length && DateUtils.isSameDay(rows[end].date, day)) {
+        end++;
+      }
+      final group = rows.sublist(start, end);
+      final total = group
+          .where((entry) => !entry.pending)
+          .fold<int>(0, (sum, entry) => sum + signedCents(entry));
+      final yesterday = DateTime(today.year, today.month, today.day - 1);
+      final label = DateUtils.isSameDay(day, today)
+          ? 'Today'
+          : DateUtils.isSameDay(day, yesterday)
+          ? 'Yesterday'
+          : DateFormat('EEEE, MMM d').format(day);
+      yield Padding(
+        padding: const EdgeInsets.only(top: 18, bottom: 6, left: 4, right: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(fontWeight: FontWeight.w700, color: ink),
+              ),
+            ),
+            if (showTotals)
+              Text(
+                money(total, group.first.account.currency),
+                style: const TextStyle(
+                  color: Color(0xff5d6b64),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+          ],
+        ),
+      );
+      yield Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [for (final entry in group) transactionTile(entry)],
+        ),
+      );
+      start = end;
+    }
+  }
+
+  /// Money in is positive, money out negative, as the bank recorded it.
+  int signedCents(Entry entry) =>
+      entry.kind == Kind.expense ||
+          (entry.kind == Kind.transfer && entry.outgoingTransfer)
+      ? -entry.cents
+      : entry.cents;
 
   Widget transactionTile(Entry entry) {
     final value = classification(entry);
@@ -1032,50 +1140,65 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       Kind.transfer => 'Transfer',
       Kind.inflow => 'Unclassified inflow',
     };
-    final negative =
-        entry.kind == Kind.expense ||
-        (entry.kind == Kind.transfer && entry.outgoingTransfer);
+    final (icon, tint) = switch (value.kind) {
+      Kind.income => (Icons.south_west_rounded, const Color(0xffe3efdc)),
+      Kind.refund => (Icons.undo_rounded, const Color(0xffe3efdc)),
+      Kind.transfer => (Icons.swap_horiz_rounded, const Color(0xffe8ecfa)),
+      Kind.inflow => (Icons.help_outline_rounded, const Color(0xfffff1cc)),
+      Kind.expense => (
+        categoryIcon(value.category),
+        value.category == null
+            ? const Color(0xfffff1cc)
+            : const Color(0xfff8e7df),
+      ),
+    };
+    final cents = signedCents(entry);
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 6),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       leading: CircleAvatar(
-        backgroundColor: const Color(0xffe5ede4),
-        child: Icon(entry.account.icon, size: 19, color: green),
+        backgroundColor: tint,
+        child: Icon(icon, size: 20, color: ink),
       ),
       title: Text(
         entry.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
       subtitle: Text(
-        '${entry.account.name}\n'
-        '$label${entry.pending ? ' · Pending' : ''}',
+        '$label${entry.pending ? ' · Pending' : ''}\n${entry.account.name}',
       ),
       isThreeLine: true,
       trailing: Text(
-        money(negative ? -entry.cents : entry.cents, entry.account.currency),
+        money(cents, entry.account.currency),
         style: TextStyle(
           fontWeight: FontWeight.w700,
-          color: !negative && value.kind != Kind.transfer ? green : ink,
+          color: cents > 0 && value.kind != Kind.transfer ? green : ink,
         ),
       ),
       onTap: () => editTransaction(entry),
     );
   }
 
+  IconData categoryIcon(String? category) => switch (category?.toLowerCase()) {
+    null => Icons.label_outline_rounded,
+    'groceries' => Icons.local_grocery_store_outlined,
+    'dining' => Icons.restaurant_outlined,
+    'transport' => Icons.directions_bus_outlined,
+    'housing' => Icons.home_outlined,
+    'bills' => Icons.receipt_outlined,
+    'shopping' => Icons.shopping_bag_outlined,
+    _ => Icons.sell_outlined,
+  };
+
   List<Widget> accountList() => [
     title('Accounts'),
     AccountsPage(
       accounts: activeAccounts,
       excludedKeys: excluded,
-      sampleMode: sampleMode,
-      bankAvailable: widget.bankStore != null,
-      connected: access != null,
-      importedAccounts: bank.accounts.length,
-      syncing: syncing,
-      loadingConnection: loadingConnection,
-      lastSync: lastSync,
-      lastImport: lastImport,
-      warning: importWarning,
-      message: bankMessage,
+      syncStatus: syncStatus,
+      syncProblem: bankMessage != null || importWarning != null,
+      onOpenSettings: () => navigate(Screen.settings),
       onOpenAccount: (account) =>
           navigate(Screen.transactions, account: account),
       onOverviewChanged: (account, include) async {
@@ -1086,28 +1209,55 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         );
         await widget.preferences.setStringList('excluded', excluded.toList());
       },
-      onManageCategories: manageCategories,
-      onConnect: connectBank,
-      onRefresh: () => syncBank(),
-      onReplaceToken: connectBank,
-      onDisconnect: disconnectBank,
-      onToggleSample: () => setState(() => setWorkspace(!sampleMode)),
     ),
-    if (widget.bankStore != null &&
-        defaultTargetPlatform == TargetPlatform.android)
-      Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: OutlinedButton.icon(
-          icon: const Icon(Icons.system_update_outlined),
-          label: const Text('App updates'),
-          onPressed: () => Navigator.of(context).push(
+  ];
+
+  /// One-line bank sync summary for Accounts; details live in Settings.
+  String? get syncStatus {
+    if (widget.bankStore == null) return null;
+    if (syncing) return 'Checking SimpleFin…';
+    if (bankMessage != null) return bankMessage;
+    if (access == null) {
+      return bank.accounts.isEmpty
+          ? 'Connect your bank in Settings'
+          : 'Disconnected · saved data stays on this phone';
+    }
+    if (importWarning != null) return 'Some data missing · tap for details';
+    if (lastImport != null) return 'Updated ${formatWhen(lastImport!)}';
+    return 'Waiting for the first import';
+  }
+
+  Widget settings() => SettingsPage(
+    connection: widget.bankStore == null
+        ? null
+        : BankConnectionCard(
+            sampleMode: sampleMode,
+            connected: access != null,
+            importedAccounts: bank.accounts.length,
+            syncing: syncing,
+            loadingConnection: loadingConnection,
+            lastSync: lastSync,
+            lastImport: lastImport,
+            warning: importWarning,
+            message: bankMessage,
+            onConnect: connectBank,
+            onRefresh: () => syncBank(),
+            onReplaceToken: connectBank,
+            onDisconnect: disconnectBank,
+            onToggleSample: () => setState(() => setWorkspace(!sampleMode)),
+          ),
+    onManageCategories: manageCategories,
+    reportingZone: widget.reportingZone?.name,
+    onAppUpdates:
+        widget.bankStore != null &&
+            defaultTargetPlatform == TargetPlatform.android
+        ? () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => AppUpdatesPage(client: widget.updates?.client),
             ),
-          ),
-        ),
-      ),
-  ];
+          )
+        : null,
+  );
 
   Iterable<Widget> coverageNotes() sync* {
     final firstByAccount = <String, DateTime>{};

@@ -76,7 +76,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests, 0, reason: 'automatic sync waits 12 hours');
 
-      await tester.tap(find.text('Accounts'));
+      await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       expect(
         find.text('9 accounts imported · some data missing'),
@@ -96,7 +96,13 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Raw text'), findsNothing);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Accounts'));
+      await tester.pumpAndSettle();
       expect(find.text('Demo account 9'), findsOneWidget);
+      await tester.tap(find.text('Bank sync'));
+      await tester.pumpAndSettle();
       final saved =
           jsonDecode(preferences.getString('simplefin.snapshot')!) as Map;
       expect(saved['lastSync'], isNull);

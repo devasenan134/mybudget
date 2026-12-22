@@ -12,8 +12,9 @@ const _green = Color(0xff275c48);
 const _summarySurface = Color(0xffe4ede6);
 const _muted = Color(0xff5d6b64);
 
-/// The Accounts tab: balances per currency, SimpleFin status and controls,
-/// and one card per account. Holds no state; the wallet owns storage and sync.
+/// The Accounts tab: balances per currency, a sync status line that opens
+/// Settings, and one card per account. Holds no state; the wallet owns
+/// storage and sync.
 class AccountsPage extends StatelessWidget {
   const AccountsPage({
     super.key,
@@ -21,22 +22,9 @@ class AccountsPage extends StatelessWidget {
     required this.excludedKeys,
     required this.onOpenAccount,
     required this.onOverviewChanged,
-    required this.onManageCategories,
-    this.sampleMode = false,
-    this.bankAvailable = false,
-    this.connected = false,
-    this.importedAccounts = 0,
-    this.syncing = false,
-    this.loadingConnection = false,
-    this.lastSync,
-    this.lastImport,
-    this.warning,
-    this.message,
-    this.onConnect,
-    this.onRefresh,
-    this.onReplaceToken,
-    this.onDisconnect,
-    this.onToggleSample,
+    this.syncStatus,
+    this.syncProblem = false,
+    this.onOpenSettings,
   });
 
   final List<Account> accounts;
@@ -45,35 +33,11 @@ class AccountsPage extends StatelessWidget {
   final Set<String> excludedKeys;
   final ValueChanged<Account> onOpenAccount;
   final void Function(Account account, bool include) onOverviewChanged;
-  final VoidCallback onManageCategories;
 
-  final bool sampleMode;
-
-  /// False hides the SimpleFin section (no bank store, e.g. tests and demos).
-  final bool bankAvailable;
-  final bool connected;
-
-  /// Bank accounts cached on this phone, whether or not they are shown.
-  final int importedAccounts;
-  final bool syncing;
-  final bool loadingConnection;
-
-  /// Last import with no reported problems.
-  final DateTime? lastSync;
-
-  /// Last time SimpleFin returned data, complete or not.
-  final DateTime? lastImport;
-
-  /// App-written description of problems in the saved import.
-  final String? warning;
-
-  /// The latest attempt's error, e.g. a failed refresh.
-  final String? message;
-  final VoidCallback? onConnect;
-  final VoidCallback? onRefresh;
-  final VoidCallback? onReplaceToken;
-  final VoidCallback? onDisconnect;
-  final VoidCallback? onToggleSample;
+  /// One-line bank sync summary; null hides it (no bank store).
+  final String? syncStatus;
+  final bool syncProblem;
+  final VoidCallback? onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +49,23 @@ class AccountsPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (accounts.isNotEmpty) _BalanceSummary(accounts, excludedKeys),
-        if (bankAvailable) _connection(context, motion),
+        if (syncStatus case final status?)
+          Card(
+            margin: const EdgeInsets.only(bottom: 18),
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: Icon(
+                syncProblem ? Icons.warning_amber : Icons.sync,
+                color: syncProblem
+                    ? Theme.of(context).colorScheme.error
+                    : _green,
+              ),
+              title: const Text('Bank sync'),
+              subtitle: Text(status),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: onOpenSettings,
+            ),
+          ),
         if (accounts.isNotEmpty) ...[
           const Text(
             'Choose which accounts appear in your monthly overview. '
@@ -102,136 +82,12 @@ class AccountsPage extends StatelessWidget {
             onOpen: () => onOpenAccount(account),
             onIncluded: (include) => onOverviewChanged(account, include),
           ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton.icon(
-            icon: const Icon(Icons.category_outlined),
-            label: const Text('Manage categories'),
-            onPressed: onManageCategories,
-          ),
-        ),
       ],
-    );
-  }
-
-  Widget _connection(BuildContext context, Duration motion) {
-    final theme = Theme.of(context);
-    final saved = importedAccounts > 0;
-    final count = importedAccounts == 1
-        ? '1 account imported'
-        : '$importedAccounts accounts imported';
-    final (icon, status) = switch ((syncing, connected)) {
-      (true, _) => (Icons.sync, 'Checking SimpleFin…'),
-      (false, false) when saved => (
-        Icons.link_off,
-        'Disconnected. Saved bank data stays on this phone; refreshing is off.',
-      ),
-      (false, false) => (
-        Icons.add_link,
-        'Connect for read-only bank balances and transactions.',
-      ),
-      (false, true) when warning != null => (
-        Icons.warning_amber,
-        '$count · some data missing',
-      ),
-      (false, true) when saved || lastImport != null => (
-        Icons.check_circle_outline,
-        count,
-      ),
-      (false, true) => (Icons.hourglass_empty, 'Waiting for the first import.'),
-    };
-    final details = [
-      if (lastImport case final time?) 'Data received ${_when(time)}',
-      if (warning != null || (lastSync == null && lastImport != null))
-        lastSync == null
-            ? 'No complete sync yet'
-            : 'Last complete sync ${_when(lastSync!)}',
-      if (lastImport == null && lastSync != null)
-        'Last synced ${_when(lastSync!)}',
-    ];
-    final busy = syncing || loadingConnection;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 18),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('SimpleFin Bridge', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Semantics(
-              liveRegion: true,
-              child: AnimatedSwitcher(
-                duration: motion,
-                child: Row(
-                  key: ValueKey(status),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(icon, size: 20, color: _green),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        status,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            for (final line in details)
-              Padding(
-                padding: const EdgeInsets.only(top: 4, left: 28),
-                child: Text(line, style: const TextStyle(color: _muted)),
-              ),
-            if (warning != null) ...[const SizedBox(height: 8), Text(warning!)],
-            if (message != null) ...[
-              const SizedBox(height: 8),
-              Text(message!, style: TextStyle(color: theme.colorScheme.error)),
-            ],
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                if (!connected)
-                  FilledButton.icon(
-                    icon: const Icon(Icons.add_link),
-                    onPressed: busy ? null : onConnect,
-                    label: const Text('Connect bank'),
-                  )
-                else ...[
-                  FilledButton.tonalIcon(
-                    icon: const Icon(Icons.refresh),
-                    onPressed: syncing ? null : onRefresh,
-                    label: const Text('Refresh'),
-                  ),
-                  TextButton(
-                    onPressed: syncing ? null : onReplaceToken,
-                    child: const Text('Replace token'),
-                  ),
-                  TextButton(
-                    onPressed: syncing ? null : onDisconnect,
-                    child: const Text('Disconnect'),
-                  ),
-                ],
-                if (connected || saved)
-                  TextButton(
-                    onPressed: onToggleSample,
-                    child: Text(
-                      sampleMode ? 'Show bank data' : 'Show sample data',
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
 
-String _when(DateTime time) =>
+String formatWhen(DateTime time) =>
     DateFormat.yMMMd().add_jm().format(time.toLocal());
 
 String formatMoney(int minor, String currency) =>

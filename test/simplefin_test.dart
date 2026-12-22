@@ -100,6 +100,7 @@ void main() {
           transaction('same', '-8.00'),
           transaction('posted', '-2.00'),
         ]),
+        record('Card', []),
       ], null);
       final merged = mergeBankAccounts(existing, upstream);
       final again = mergeBankAccounts(merged, upstream);
@@ -138,4 +139,67 @@ void main() {
       expect(data.entries.single.pending, isTrue);
     },
   );
+
+  test('a complete import drops accounts Bridge no longer lists', () {
+    final existing = [record('Old chequing', []), record('Chequing', [])];
+    final merged = mergeBankAccounts(
+      existing,
+      BridgeImport([record('Chequing', [])], null),
+    );
+    expect(merged.map((account) => account['id']), ['Chequing']);
+  });
+
+  test('keeps a left-out account whose connection Bridge flagged', () {
+    final existing = [record('Card', []), record('Chequing', [])];
+    final merged = mergeBankAccounts(
+      existing,
+      BridgeImport(
+        [record('Chequing', [])],
+        'Incomplete',
+        issues: [
+          {'code': 'con.auth', 'conn_id': 'example-connection'},
+        ],
+      ),
+    );
+    expect(merged.length, 2);
+  });
+
+  test('keeps left-out accounts when a problem names no account', () {
+    final existing = [record('Card', []), record('Chequing', [])];
+    for (final issues in [
+      [
+        {'code': 'gen.api'},
+      ],
+      const <Map<String, dynamic>>[],
+    ]) {
+      final merged = mergeBankAccounts(
+        existing,
+        BridgeImport([record('Chequing', [])], 'Incomplete', issues: issues),
+      );
+      expect(merged.length, 2);
+    }
+  });
+
+  test('drops a stale account even when other accounts are missing data', () {
+    final existing = [
+      record('Old chequing', []),
+      record('Chequing', []),
+      record('Card', []),
+    ];
+    final merged = mergeBankAccounts(
+      existing,
+      BridgeImport(
+        [record('Chequing', []), record('Card', [])],
+        'Some transactions are missing',
+        issues: [
+          {
+            'code': 'act.missingdata',
+            'conn_id': 'example-connection',
+            'account_id': 'Card',
+          },
+        ],
+      ),
+    );
+    expect(merged.map((account) => account['id']), ['Chequing', 'Card']);
+  });
 }

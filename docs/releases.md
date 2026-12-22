@@ -38,6 +38,6 @@ Android installs an update only when it is signed by the installed app's key or 
 
 MyBudget checks the latest release when it opens, at most every 6 hours. When a newer build is available, it shows the release notes with **Update** and **Later**. **Later** hides the prompt until a newer build appears. **Update** downloads the APK, checks its size, checksum, package, build number and signer, and opens Android's installer. The first time, Android asks you to allow installs from MyBudget.
 
-You can also check from **Accounts → App updates**, or open **Releases** in the browser to download the APK yourself.
+You can also check from **Settings → App updates**, or open **Releases** in the browser to download the APK yourself.
 
 Copies before 0.3.2 can't update without a GitHub token, so install 0.3.2 once from the Releases page.

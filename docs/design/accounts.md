@@ -6,7 +6,7 @@ Accounts brings balances, account activity, overview selection and connection co
 
 - Bring account names, institution, currency and latest imported balance together on compact, tappable cards. Apply MyBudget’s own color and typography.
 - Show a balance summary separately for each available currency. Clearly label which accounts count toward the overview. Account inclusion changes overview reporting and leaves account activity available.
-- Group SimpleFin status and connection controls. Support connect, refresh, replace token, disconnect, and sample-data switching through the app’s existing actions. Keep the cached accounts visible when a refresh fails or a connection is disconnected.
+- Show a one-line bank sync status that opens Settings. SimpleFin connection controls (connect, refresh, replace token, disconnect, sample-data switching) live in Settings. Keep the cached accounts visible when a refresh fails or a connection is disconnected.
 - Use modest motion for taps and changes in connection status. Keep controls reachable with large text and reduced motion. Use the existing account activity and category management flows.
 
 ## Parallel ownership
