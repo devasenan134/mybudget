@@ -114,6 +114,11 @@ void main() {
     await tester.pumpWidget(MyBudget(preferences: preferences));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.textContaining(' categories'), 200);
+    await Scrollable.ensureVisible(
+      tester.element(find.textContaining(' categories')),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.textContaining(' categories'));
     await tester.pumpAndSettle();
     expect(find.text('Spending by category'), findsOneWidget);

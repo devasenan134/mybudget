@@ -453,7 +453,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 style: TextStyle(
                   color: c.ink,
                   fontSize: 22,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(height: 24),
@@ -579,15 +579,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (goal == null || period.month == null) return null;
     final saved = report.netCashFlow;
     return Padding(
-      padding: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.only(top: 16),
       child: Material(
         color: c.card,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: editSavingsGoal,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -596,7 +596,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     const Expanded(
                       child: Text(
                         'Savings goal',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                        style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
                     Text(
@@ -605,12 +605,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                           : '${(100 * saved.clamp(0, goal) / goal).round()}%',
                       style: TextStyle(
                         color: saved >= goal ? ivyGreen : c.muted,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
                   child: LinearProgressIndicator(
@@ -620,7 +620,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     backgroundColor: c.surface,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   saved < 0
                       ? 'Spent ${money(-saved)} more than came in, '
@@ -686,13 +686,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     return [
       Material(
         color: c.card,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.only(right: 10),
+          padding: const EdgeInsets.only(right: 12),
           child: dateControls(),
         ),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 12),
       TextField(
         controller: reportController,
         decoration: InputDecoration(
@@ -701,7 +701,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           filled: true,
           fillColor: c.card,
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
             borderSide: BorderSide.none,
           ),
         ),
@@ -740,12 +740,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             ),
         ],
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 12),
       Container(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: c.inverse,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
           children: [
@@ -810,7 +810,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     // Empty sections hide; the Set up more card offers to add one.
     if (shown.isEmpty) return const [];
     return [
-      const SizedBox(height: 22),
+      const SizedBox(height: 24),
       sectionHeader(
         'Budgets',
         action: 'See all',
@@ -834,10 +834,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final left = leftToSpend(shown, report);
     return [
       Container(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: c.inverse,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -848,7 +848,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                   : 'Left to spend in ${budgetPeriod.label}',
               style: TextStyle(color: c.onInverse),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             MoneyText(
               money(left.abs()),
               size: 30,
@@ -857,7 +857,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ],
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 16),
       FilledButton.icon(
         style: FilledButton.styleFrom(
           backgroundColor: c.inverse,
@@ -868,7 +868,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         label: const Text('Add budget'),
         onPressed: () => editBudget(null),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 16),
       if (shown.isEmpty) Text('No $currency budgets yet.'),
       for (final budget in shown) budgetCard(budget, report),
       if (budgets.length > shown.length)
@@ -1092,13 +1092,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         if (!p.next.isBefore(today) && !p.next.isAfter(horizon)) p,
     ];
     Widget label(String text, {Widget? trailing}) => Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
           Expanded(
             child: Text(
               text,
-              style: TextStyle(color: c.muted, fontWeight: FontWeight.w700),
+              style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
             ),
           ),
           ?trailing,
@@ -1107,7 +1107,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     );
     if (overdue.isEmpty && upcoming.isEmpty) return const [];
     return [
-      const SizedBox(height: 22),
+      const SizedBox(height: 24),
       sectionHeader(
         'Planned payments',
         action: 'See all',
@@ -1158,7 +1158,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         after: money(balance + income - spending),
         through: horizon,
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 16),
       FilledButton.icon(
         style: FilledButton.styleFrom(
           backgroundColor: c.inverse,
@@ -1169,7 +1169,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         label: const Text('Add planned payment'),
         onPressed: () => editPlanned(null),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 16),
       if (shown.isEmpty) const Text('No planned payments yet.'),
       for (final payment in shown) plannedTile(payment, actions: false),
       if (hidden > 0)
@@ -1905,7 +1905,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 Screen.reports => 'Reports',
                 _ => 'MyBudget',
               },
-              style: TextStyle(fontWeight: FontWeight.w800, color: foreground),
+              style: TextStyle(fontWeight: FontWeight.w600, color: foreground),
             ),
             actions: [
               if (sampleMode && onTab)
@@ -1934,7 +1934,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               Screen.chart => chart(),
               _ => ListView(
                 key: ValueKey(screen),
-                padding: const EdgeInsets.fromLTRB(20, 10, 20, 96),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
                 children: switch (screen) {
                   Screen.transactions => transactions(),
                   Screen.settings => [settings()],
@@ -1991,10 +1991,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   }
 
   Widget title(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.only(bottom: 12),
     child: Text(
       text,
-      style: TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: c.ink),
+      style: TextStyle(fontSize: 28, fontWeight: FontWeight.w600, color: c.ink),
     ),
   );
 
@@ -2144,7 +2144,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     borderRadius: BorderRadius.circular(8),
                     onTap: pickMonth,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -2154,7 +2154,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                             child: Text(
                               period.label,
                               style: const TextStyle(
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
@@ -2215,7 +2215,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           style: TextStyle(
             color: foreground,
             fontFamily: 'Raleway',
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w600,
           ),
           value: currencies.contains(currency) ? currency : null,
           items: [
@@ -2304,20 +2304,20 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         ),
       if (!sampleMode && (bankMessage ?? importWarning) != null)
         Padding(
-          padding: const EdgeInsets.only(top: 14),
+          padding: const EdgeInsets.only(top: 16),
           child: Text((bankMessage ?? importWarning)!),
         ),
       if (!sampleMode) ...coverageNotes(),
       ...plannedSection(),
       ...budgetSection(report),
-      const SizedBox(height: 22),
+      const SizedBox(height: 24),
       // The full category list lives on the chart page, one tap away.
       sectionHeader('Spending breakdown'),
       if (categories.isEmpty)
         const Text('No posted spending for the selected accounts.')
       else
         spendingPreview(report),
-      const SizedBox(height: 22),
+      const SizedBox(height: 24),
       recentActivity(recent),
       if (setUpMore() case final card?) ...[const SizedBox(height: 12), card],
     ];
@@ -2329,7 +2329,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         key: const PageStorageKey('overview'),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
             sliver: SliverToBoxAdapter(
               child: title(
                 userName != null
@@ -2344,7 +2344,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             child: ColoredBox(
               color: c.canvas,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                 child: Material(
                   color: c.card,
                   borderRadius: BorderRadius.circular(16),
@@ -2353,7 +2353,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       ? Duration.zero
                       : const Duration(milliseconds: 180),
                   child: Padding(
-                    padding: const EdgeInsets.only(right: 10),
+                    padding: const EdgeInsets.only(right: 12),
                     child: dateControls(compactLine: money(report.netCashFlow)),
                   ),
                 ),
@@ -2381,16 +2381,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         ? 'Latest transaction'
         : 'Latest ${recent.length} transactions',
     children: [
-      for (final entry in recent) compactTransactionTile(entry),
+      for (final entry in recent) transactionTile(entry, showDate: true),
       ListTile(
         title: const Text(
           'See all',
-          style: TextStyle(color: overviewIndigo, fontWeight: FontWeight.w800),
+          style: TextStyle(fontWeight: FontWeight.w600),
         ),
-        trailing: const Icon(
-          Icons.chevron_right_rounded,
-          color: overviewIndigo,
-        ),
+        trailing: Icon(Icons.chevron_right_rounded, color: c.muted),
         onTap: () => navigate(Screen.transactions),
       ),
     ],
@@ -2405,7 +2402,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (!addPlanned && !addBudget) return null;
     Widget action(String label, IconData icon, VoidCallback onTap) => ListTile(
       leading: Icon(icon, color: c.ink),
-      title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
       trailing: Icon(Icons.chevron_right_rounded, color: c.muted),
       onTap: onTap,
     );
@@ -2438,7 +2435,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     required List<Widget> children,
   }) => Material(
     color: c.card,
-    borderRadius: BorderRadius.circular(22),
+    borderRadius: BorderRadius.circular(16),
     clipBehavior: Clip.antiAlias,
     child: ExpansionTile(
       key: PageStorageKey(key),
@@ -2446,13 +2443,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       collapsedShape: const Border(),
       iconColor: c.ink,
       collapsedIconColor: c.muted,
-      tilePadding: const EdgeInsets.fromLTRB(18, 4, 14, 4),
+      tilePadding: const EdgeInsets.fromLTRB(20, 4, 16, 4),
       title: Text(
         title,
         style: TextStyle(
           color: c.ink,
           fontSize: 18,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w600,
         ),
       ),
       subtitle: Text(subtitle, style: TextStyle(color: c.muted)),
@@ -2470,8 +2467,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 text,
                 style: TextStyle(
                   color: c.ink,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -2491,16 +2488,16 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final all = slices(report);
     return Material(
       color: c.card,
-      borderRadius: BorderRadius.circular(26),
+      borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => navigate(Screen.chart),
         child: Padding(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(20),
           child: Row(
             children: [
               SpendingDonut(slices: all, size: 104, stroke: 18),
-              const SizedBox(width: 18),
+              const SizedBox(width: 20),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2522,7 +2519,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: c.ink,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
@@ -2530,14 +2527,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                               '${slicePercent(slice, all)}%',
                               style: TextStyle(
                                 color: c.muted,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w600,
                                 fontFeatures: moneyFigures,
                               ),
                             ),
                           ],
                         ),
                       ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Flexible(
@@ -2545,15 +2542,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                             all.length > 3
                                 ? 'All ${all.length} categories'
                                 : 'All categories',
-                            style: const TextStyle(
-                              color: overviewIndigo,
-                              fontWeight: FontWeight.w800,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
-                        const Icon(
+                        Icon(
                           Icons.chevron_right_rounded,
-                          color: overviewIndigo,
+                          color: c.muted,
                           size: 20,
                         ),
                       ],
@@ -2576,9 +2570,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       money: money,
       period: Material(
         color: c.card,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
-          padding: const EdgeInsets.only(right: 10),
+          padding: const EdgeInsets.only(right: 12),
           child: dateControls(),
         ),
       ),
@@ -2631,7 +2625,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         title(heading)
       else
         drillHeader(heading, line, report),
-      const SizedBox(height: 10),
+      const SizedBox(height: 12),
       if (line == null && accountFilter == null) ...[
         TextField(
           controller: searchController,
@@ -2648,7 +2642,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             filled: true,
             fillColor: c.card,
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               borderSide: BorderSide.none,
             ),
           ),
@@ -2665,9 +2659,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       else
         Material(
           color: c.card,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           child: Padding(
-            padding: const EdgeInsets.only(right: 10),
+            padding: const EdgeInsets.only(right: 12),
             child: dateControls(),
           ),
         ),
@@ -2725,7 +2719,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         gradient: gradient == null
             ? null
             : LinearGradient(colors: [color, gradient]),
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2733,14 +2727,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           Row(
             children: [
               Icon(icon, color: text),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   heading,
                   style: TextStyle(
                     color: text,
                     fontSize: 20,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -2754,13 +2748,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           if (line != null) ...[
             Text(
               'Posted total',
               style: TextStyle(
                 color: text.withValues(alpha: 0.75),
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
               ),
             ),
             MoneyText(
@@ -2774,7 +2768,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               'Latest balance',
               style: TextStyle(
                 color: text.withValues(alpha: 0.75),
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
               ),
             ),
             MoneyText(
@@ -2810,9 +2804,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ? 'Today'
           : DateUtils.isSameDay(day, yesterday)
           ? 'Yesterday'
-          : DateFormat('MMMM d.').format(day);
+          : DateFormat('MMMM d').format(day);
       yield Padding(
-        padding: const EdgeInsets.only(top: 18, bottom: 6, left: 4, right: 4),
+        padding: const EdgeInsets.only(top: 20, bottom: 8, left: 4, right: 4),
         child: Row(
           children: [
             Expanded(
@@ -2822,8 +2816,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                   Text(
                     label,
                     style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                       color: c.ink,
                     ),
                   ),
@@ -2842,9 +2836,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ],
         ),
       );
-      for (final entry in group) {
-        yield transactionTile(entry);
-      }
+      yield Material(
+        color: c.card,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [for (final entry in group) transactionTile(entry)],
+        ),
+      );
       start = end;
     }
   }
@@ -2856,8 +2855,6 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       activeAccounts.where((a) => a.key == key).firstOrNull?.name ??
       'an account not in MyBudget';
 
-  /// Ivy-style transaction card: category and account pills, the name,
-  /// then the amount beside a direction badge.
   /// Label, icon and color for an entry's classification.
   (String, IconData, Color) entryLook(Entry entry) {
     final value = classification(entry);
@@ -2896,8 +2893,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     return (label, icon, color);
   }
 
-  /// One-line row for the Overview's recent activity.
-  Widget compactTransactionTile(Entry entry) {
+  /// A transaction row: category badge, name, then what it is, the
+  /// account, tags and whether it's pending; the amount on the right.
+  /// [showDate] adds the date where no day heading gives it.
+  Widget transactionTile(Entry entry, {bool showDate = false}) {
     final (label, icon, color) = entryLook(entry);
     final cents = signedCents(entry);
     final kind = classification(entry).kind;
@@ -2906,130 +2905,89 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         kind != Kind.transfer &&
         kind != Kind.cardPayment &&
         kind != Kind.adjustment;
-    return ListTile(
-      onTap: () => editTransaction(entry),
-      leading: CircleAvatar(
-        backgroundColor: color,
-        child: Icon(icon, color: onColor(color), size: 20),
-      ),
-      title: Text(
-        entry.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w800),
-      ),
-      subtitle: Text(
-        '${entry.pending ? 'Pending · ' : ''}${DateFormat.MMMd().format(entry.date)} · $label',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: c.muted),
-      ),
-      trailing: MoneyText(
-        money(cents, entry.account.currency),
-        size: 16,
-        color: incoming ? ivyGreen : c.ink,
-      ),
+    final meta = TextStyle(color: c.muted, fontSize: 13);
+    Text part(String text, [TextStyle? style]) => Text(
+      text,
+      style: style ?? meta,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
     );
-  }
-
-  Widget transactionTile(Entry entry) {
-    final value = classification(entry);
-    final (label, icon, color) = entryLook(entry);
-    final cents = signedCents(entry);
-    final moved =
-        value.kind == Kind.transfer ||
-        value.kind == Kind.cardPayment ||
-        value.kind == Kind.adjustment;
-    final incoming = cents > 0 && !moved;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: c.card,
-        borderRadius: BorderRadius.circular(24),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => editTransaction(entry),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    Pill(
-                      label: label,
-                      icon: icon,
-                      background: color,
-                      foreground: onColor(color),
-                    ),
-                    Pill(
-                      label: entry.account.name,
-                      icon: entry.account.icon,
-                      background: c.surface,
-                    ),
-                    for (final tag in tagsOf(entry))
-                      Pill(
-                        label: '#${tag.name}',
-                        background: tag.color,
-                        foreground: onColor(tag.color),
-                      ),
-                  ],
-                ),
-                if (entry.pending) ...[
-                  const SizedBox(height: 10),
-                  const Text(
-                    'PENDING',
-                    style: TextStyle(
-                      color: Color(0xffe08a00),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                Text(
-                  entry.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 13,
-                      backgroundColor: incoming
-                          ? ivyGreen.withValues(alpha: 0.15)
-                          : c.surface,
-                      child: Icon(
-                        incoming
-                            ? Icons.south_west_rounded
-                            : moved
-                            ? Icons.swap_horiz_rounded
-                            : Icons.north_east_rounded,
-                        size: 15,
-                        color: incoming ? ivyGreen : c.ink,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: MoneyText(
-                        money(cents, entry.account.currency),
-                        size: 19,
-                        color: incoming ? ivyGreen : c.ink,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+    // (part, flex): status and date never shrink; the label keeps more
+    // room than the account and tags.
+    final details = <(Text, int)>[
+      if (entry.pending)
+        (
+          part(
+            'Pending',
+            meta.copyWith(
+              color: const Color(0xffb86e00),
+              fontWeight: FontWeight.w600,
             ),
           ),
+          0,
+        ),
+      if (showDate) (part(DateFormat.MMMd().format(entry.date)), 0),
+      (part(label), 3),
+      (part(entry.account.name), 2),
+      for (final tag in tagsOf(entry))
+        (
+          part(
+            '#${tag.name}',
+            meta.copyWith(color: tag.color, fontWeight: FontWeight.w600),
+          ),
+          1,
+        ),
+    ];
+    return InkWell(
+      onTap: () => editTransaction(entry),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: color,
+              child: Icon(icon, color: onColor(color), size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    entry.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: c.ink,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  // One line; the account and tags give way first.
+                  Row(
+                    children: [
+                      for (final (index, (part, flex)) in details.indexed) ...[
+                        if (index > 0) Text(' · ', style: meta),
+                        if (flex == 0)
+                          part
+                        else
+                          Flexible(flex: flex, child: part),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            MoneyText(
+              money(cents, entry.account.currency),
+              size: 16,
+              color: incoming ? ivyGreen : c.ink,
+            ),
+          ],
         ),
       ),
     );
@@ -3836,7 +3794,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 Text(
                   '${entry.account.name} · ${DateFormat.yMMMd().format(entry.date)}',
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 if (learned[entry.id] case final hint?
                     when !wasDetected && !edits.containsKey(entry.id))
                   Padding(
@@ -3965,13 +3923,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                         update(() => category = value == '' ? null : value),
                   ),
                 ],
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 TagPicker(
                   tags: tags.values.toList(),
                   selected: selectedTags,
                   onCreate: createTag,
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 20),
                 FilledButton(
                   onPressed:
                       (kind == Kind.refund && category == null) ||

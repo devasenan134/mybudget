@@ -114,7 +114,7 @@ Future<ManualEdit?> showManualEntrySheet(
                     child: Text(
                       editing ? 'Edit transaction' : 'Add transaction',
                       style: Theme.of(sheet).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                          ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
                   if (editing)
@@ -168,7 +168,7 @@ Future<ManualEdit?> showManualEntrySheet(
                   }
                 }),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               TextFormField(
                 initialValue: amountText,
                 autofocus: !editing,
@@ -248,7 +248,7 @@ Future<ManualEdit?> showManualEntrySheet(
                       update(() => category = value == '' ? null : value),
                 ),
               ],
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               TagPicker(
                 tags: tags,
                 selected: selectedTags,
@@ -272,7 +272,7 @@ Future<ManualEdit?> showManualEntrySheet(
               ),
               if (problem != null)
                 Text(problem!, style: const TextStyle(color: ivyRed)),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: context.ivy.inverse,

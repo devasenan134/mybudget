@@ -115,16 +115,16 @@ class SpendingChartPage extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
       children: [
         period,
-        const SizedBox(height: 18),
+        const SizedBox(height: 20),
         Text(
           'Spending',
           style: TextStyle(
             color: context.ivy.muted,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w600,
           ),
         ),
         MoneyText(total, size: 40, color: context.ivy.ink),
-        const SizedBox(height: 22),
+        const SizedBox(height: 24),
         Center(
           child: SpendingDonut(
             slices: slices,
@@ -135,7 +135,7 @@ class SpendingChartPage extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 26),
+        const SizedBox(height: 28),
         if (slices.isEmpty)
           Text(
             'No posted spending for the selected accounts.',
@@ -144,15 +144,15 @@ class SpendingChartPage extends StatelessWidget {
         for (final slice in slices)
           Padding(
             key: Key('category-${slice.name}'),
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 12),
             child: Material(
               color: context.ivy.card,
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(16),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => onCategory(slice.name),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 14, 18, 14),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 20, 16),
                   child: Row(
                     children: [
                       CircleAvatar(
@@ -163,7 +163,7 @@ class SpendingChartPage extends StatelessWidget {
                           color: onColor(slice.style.color),
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 16),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -172,7 +172,7 @@ class SpendingChartPage extends StatelessWidget {
                               slice.name,
                               style: TextStyle(
                                 color: context.ivy.ink,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                             MoneyText(
@@ -187,7 +187,7 @@ class SpendingChartPage extends StatelessWidget {
                         '${slicePercent(slice, slices)}%',
                         style: TextStyle(
                           color: context.ivy.ink,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w600,
                           fontFeatures: moneyFigures,
                         ),
                       ),

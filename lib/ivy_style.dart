@@ -133,7 +133,7 @@ ThemeData ivyTheme(Brightness brightness) {
     cardTheme: CardThemeData(
       color: colors.card,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.card,
@@ -147,7 +147,9 @@ ThemeData ivyTheme(Brightness brightness) {
     ),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: colors.card),
     dialogTheme: DialogThemeData(backgroundColor: colors.card),
-    chipTheme: const ChipThemeData(shape: StadiumBorder()),
+    chipTheme: ChipThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    ),
     extensions: [colors],
   );
 }
@@ -187,7 +189,7 @@ class MoneyText extends StatelessWidget {
     super.key,
     this.size = 16,
     this.color,
-    this.weight = FontWeight.w800,
+    this.weight = FontWeight.w600,
   });
 
   final String formatted;
@@ -264,18 +266,18 @@ class Pill extends StatelessWidget {
     final foreground = this.foreground ?? context.ivy.ink;
     return Material(
       color: background ?? context.ivy.surface,
-      shape: const StadiumBorder(),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
                 Icon(icon, size: 16, color: foreground),
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
               ],
               Flexible(
                 child: Text(
@@ -285,7 +287,7 @@ class Pill extends StatelessWidget {
                   style: TextStyle(
                     color: foreground,
                     fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),

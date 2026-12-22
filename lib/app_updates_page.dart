@@ -240,12 +240,12 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
       appBar: AppBar(
         title: const Text(
           'App updates',
-          style: TextStyle(fontWeight: FontWeight.w800),
+          style: TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           children: [
             Card(
               child: ListTile(
@@ -272,17 +272,17 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                       'Updates',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     const Text(
                       'MyBudget checks for a new version when it opens, at '
                       'most every 6 hours. Android asks before installing.',
                     ),
                     if (_status case final status?) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Text(status),
                     ],
                     if (_error case final error?) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Text(
                         error,
                         style: TextStyle(
@@ -291,14 +291,14 @@ class _AppUpdatesPageState extends State<AppUpdatesPage> {
                       ),
                     ],
                     if (_progress case final progress?) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       LinearProgressIndicator(
                         value: progress,
                         color: Theme.of(context).colorScheme.primary,
                       ),
                     ],
                     if (available != null && available.notes.isNotEmpty) ...[
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       Text(
                         'What’s new',
                         style: Theme.of(context).textTheme.titleSmall,

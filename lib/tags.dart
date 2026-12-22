@@ -32,8 +32,8 @@ class _TagPickerState extends State<TagPicker> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Tags', style: TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
+        const Text('Tags', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 4,
@@ -169,7 +169,7 @@ class TagsPage extends StatelessWidget {
           'project. They never change totals.',
           style: TextStyle(color: c.muted),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         FilledButton.icon(
           style: FilledButton.styleFrom(
             backgroundColor: c.inverse,
@@ -180,7 +180,7 @@ class TagsPage extends StatelessWidget {
           label: const Text('Add tag'),
           onPressed: onAdd,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         if (tags.isEmpty) const Text('No tags yet.'),
         for (final tag in tags)
           Card(
@@ -192,7 +192,7 @@ class TagsPage extends StatelessWidget {
               ),
               title: Text(
                 tag.name,
-                style: const TextStyle(fontWeight: FontWeight.w800),
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(switch (counts[tag.id] ?? 0) {
                 1 => '1 transaction',

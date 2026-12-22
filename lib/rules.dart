@@ -47,7 +47,7 @@ class RulesPage extends StatelessWidget {
           'applies.',
           style: TextStyle(color: c.muted),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         FilledButton.icon(
           style: FilledButton.styleFrom(
             backgroundColor: c.inverse,
@@ -58,7 +58,7 @@ class RulesPage extends StatelessWidget {
           label: const Text('Add rule'),
           onPressed: onAdd,
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         if (rules.isEmpty) const Text('No rules yet.'),
         for (final rule in rules)
           Card(
@@ -66,7 +66,7 @@ class RulesPage extends StatelessWidget {
             child: ListTile(
               title: Text(
                 '“${rule.pattern}”',
-                style: const TextStyle(fontWeight: FontWeight.w800),
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
                 '${ruleLabel(rule)} · ${switch (matches[rule.id] ?? 0) {

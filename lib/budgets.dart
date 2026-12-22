@@ -69,15 +69,15 @@ class BudgetCard extends StatelessWidget {
     final over = spent > budget.cents;
     final share = budget.cents == 0 ? 1.0 : spent / budget.cents;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: c.card,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -86,7 +86,7 @@ class BudgetCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         budget.name,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
                     MoneyText(
@@ -104,7 +104,7 @@ class BudgetCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
                   child: LinearProgressIndicator(
@@ -114,7 +114,7 @@ class BudgetCard extends StatelessWidget {
                     backgroundColor: c.surface,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   '${money(spent)} of ${money(budget.cents)}',
                   style: TextStyle(color: c.muted, fontSize: 13),

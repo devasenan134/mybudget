@@ -127,12 +127,12 @@ Future<ReportFilter?> showReportFilters(
   }
 
   Widget section(String title, List<Widget> chips) => Padding(
-    padding: const EdgeInsets.only(top: 14),
+    padding: const EdgeInsets.only(top: 16),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-        const SizedBox(height: 6),
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 4, children: chips),
       ],
     ),
@@ -164,7 +164,7 @@ Future<ReportFilter?> showReportFilters(
               Text(
                 'Filters',
                 style: Theme.of(sheet).textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w800),
+                    ?.copyWith(fontWeight: FontWeight.w600),
               ),
               section('Type', [
                 for (final MapEntry(:key, :value) in kindNames.entries)
@@ -183,7 +183,7 @@ Future<ReportFilter?> showReportFilters(
                   for (final tag in tags)
                     chip('#${tag.name}', tag.id, chosenTags, update),
                 ]),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
@@ -215,7 +215,7 @@ Future<ReportFilter?> showReportFilters(
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(

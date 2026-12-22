@@ -42,10 +42,10 @@ class AccountSettingsPage extends StatelessWidget {
           'the other side of a transfer.',
           style: TextStyle(color: c.muted),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 16),
         if (onAdd != null)
           Padding(
-            padding: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.only(bottom: 16),
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: c.inverse,
@@ -61,7 +61,7 @@ class AccountSettingsPage extends StatelessWidget {
         for (final account in accounts)
           Card(
             key: ValueKey('settings-${account.key}'),
-            margin: const EdgeInsets.only(bottom: 10),
+            margin: const EdgeInsets.only(bottom: 12),
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
@@ -75,7 +75,7 @@ class AccountSettingsPage extends StatelessWidget {
                   ),
                   title: Text(
                     account.name,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
                     [
@@ -95,7 +95,7 @@ class AccountSettingsPage extends StatelessWidget {
                   dense: true,
                   title: const Text(
                     'Show this account',
-                    style: TextStyle(fontWeight: FontWeight.w700),
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
                     hiddenKeys.contains(account.key)
@@ -192,12 +192,12 @@ Future<AccountEdit?> showAccountEditor(
                     backgroundColor: color,
                     child: Icon(accountIcons[iconKey], color: onColor(color)),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 16),
                   Expanded(
                     child: Text(
                       adding ? 'Add account' : 'Edit account',
                       style: Theme.of(sheet).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                          ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
                   if (account?.manual ?? false)
@@ -276,7 +276,7 @@ Future<AccountEdit?> showAccountEditor(
               const SizedBox(height: 16),
               const Text(
                 'Account type',
-                style: TextStyle(fontWeight: FontWeight.w700),
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
               SegmentedButton<bool>(
@@ -289,21 +289,21 @@ Future<AccountEdit?> showAccountEditor(
                 onSelectionChanged: (picked) =>
                     update(() => isCard = picked.single),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
                 'Paying a credit card from another account counts as a card '
                 'payment, not spending.',
                 style: TextStyle(color: context.ivy.muted, fontSize: 12.5),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               const Text(
                 'Color',
-                style: TextStyle(fontWeight: FontWeight.w700),
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
               colorChoices(color, (option) => update(() => color = option)),
-              const SizedBox(height: 18),
-              const Text('Icon', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 20),
+              const Text('Icon', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               iconChoices(
                 sheet,

@@ -59,7 +59,7 @@ class CashFlowSummary extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             onTap: onAccounts,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 6, 4, 14),
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -70,7 +70,7 @@ class CashFlowSummary extends StatelessWidget {
                           'Latest account balance',
                           style: TextStyle(
                             color: context.ivy.muted,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -99,7 +99,7 @@ class CashFlowSummary extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   incomeTile,
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   spendingTile,
                 ],
               );
@@ -116,17 +116,17 @@ class CashFlowSummary extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Container(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
           decoration: BoxDecoration(
             color: context.ivy.surface,
-            borderRadius: BorderRadius.circular(22),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
             children: [
               const Expanded(
                 child: Text(
                   'Net cash flow',
-                  style: TextStyle(fontWeight: FontWeight.w800),
+                  style: TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
               Flexible(
@@ -140,11 +140,11 @@ class CashFlowSummary extends StatelessWidget {
         ),
         if (unclassified case final amount?)
           ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
             leading: const Icon(Icons.rule_rounded, color: ivyPurple),
             title: const Text(
               'Unclassified inflows',
-              style: TextStyle(fontWeight: FontWeight.w700),
+              style: TextStyle(fontWeight: FontWeight.w600),
             ),
             trailing: MoneyText(amount, size: 16),
             onTap: onUnclassified,
@@ -178,28 +178,18 @@ class _FlowTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
+    // One flat fill: color says income or spending, not decoration.
     decoration: BoxDecoration(
-      gradient: LinearGradient(
-        colors: gradient,
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-      borderRadius: BorderRadius.circular(24),
-      boxShadow: [
-        BoxShadow(
-          color: gradient.first.withValues(alpha: 0.28),
-          blurRadius: 16,
-          offset: const Offset(0, 8),
-        ),
-      ],
+      color: gradient.first,
+      borderRadius: BorderRadius.circular(16),
     ),
     child: Material(
       type: MaterialType.transparency,
       child: InkWell(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -216,13 +206,13 @@ class _FlowTile extends StatelessWidget {
                       label,
                       style: TextStyle(
                         color: foreground,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               if (secret case final secret?)
                 Hideable(
                   secret,

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Scrollable;
 import 'package:mybudget/budget_db.dart';
 import 'package:mybudget/main.dart';
 import 'package:mybudget/planned.dart';
@@ -138,7 +139,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Overdue'), 200);
     expect(find.textContaining('Overdue since'), findsOneWidget);
-    await tester.ensureVisible(find.text('Pay'));
+    await Scrollable.ensureVisible(
+      tester.element(find.text('Pay')),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Pay'));
     await tester.pumpAndSettle();
 

@@ -159,6 +159,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Rewards credit card'));
     await tester.pumpAndSettle();
-    expect(find.text('PENDING'), findsWidgets);
+    expect(find.text('Pending'), findsWidgets);
   });
 }

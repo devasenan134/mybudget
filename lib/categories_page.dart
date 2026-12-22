@@ -75,7 +75,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
         ),
         const SizedBox(height: 12),
         for (final name in names) _card(name),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
@@ -100,12 +100,12 @@ class _CategoriesPageState extends State<CategoriesPage> {
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: context.ivy.card,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => widget.onOpen(name),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 8, 16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -122,7 +122,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
                         name,
                         style: const TextStyle(
                           fontSize: 17,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -136,11 +136,11 @@ class _CategoriesPageState extends State<CategoriesPage> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    Expanded(child: _figure('SPENT THIS MONTH', stats.spent)),
-                    Expanded(child: _figure('REFUNDS', stats.refunds)),
+                    Expanded(child: _figure('Spent this month', stats.spent)),
+                    Expanded(child: _figure('Refunds', stats.refunds)),
                   ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   stats.count == 1
                       ? '1 transaction'
@@ -162,9 +162,8 @@ class _CategoriesPageState extends State<CategoriesPage> {
         label,
         style: TextStyle(
           color: context.ivy.muted,
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.4,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
         ),
       ),
       MoneyText(widget.money(amount), size: 17),
@@ -219,13 +218,13 @@ Future<CategoryEdit?> showCategoryEditor(
                     backgroundColor: color,
                     child: Icon(categoryIcons[iconKey], color: onColor(color)),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 16),
                   Expanded(
                     child: Text(
                       name == null ? 'Add category' : 'Edit category',
                       style: const TextStyle(
                         fontSize: 24,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -267,15 +266,15 @@ Future<CategoryEdit?> showCategoryEditor(
                 decoration: const InputDecoration(labelText: 'Category name'),
                 onChanged: (value) => proposed = value.trim(),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               const Text(
                 'Color',
-                style: TextStyle(fontWeight: FontWeight.w700),
+                style: TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
               colorChoices(color, (option) => update(() => color = option)),
-              const SizedBox(height: 18),
-              const Text('Icon', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 20),
+              const Text('Icon', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               iconChoices(
                 sheet,
@@ -285,7 +284,7 @@ Future<CategoryEdit?> showCategoryEditor(
                 (key) => update(() => iconKey = key),
                 taken: taken,
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 24),
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: context.ivy.inverse,

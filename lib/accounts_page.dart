@@ -70,7 +70,7 @@ class AccountsPage extends StatelessWidget {
         if (accounts.isNotEmpty) _BalanceSummary(accounts),
         if (syncStatus case final status?)
           Card(
-            margin: const EdgeInsets.only(bottom: 18),
+            margin: const EdgeInsets.only(bottom: 20),
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               leading: Icon(
@@ -106,7 +106,7 @@ class AccountsPage extends StatelessWidget {
           ),
         if (onAddAccount != null)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.only(top: 8),
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size.fromHeight(48),
@@ -152,11 +152,11 @@ class _BalanceSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final totals = balancesByCurrency(accounts);
     return Container(
-      margin: const EdgeInsets.only(bottom: 18),
-      padding: const EdgeInsets.all(18),
+      margin: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: context.ivy.card,
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,7 +168,7 @@ class _BalanceSummary extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           for (final MapEntry(key: currency, value: total) in totals.entries)
             Semantics(
               key: ValueKey('total-$currency'),
@@ -229,9 +229,8 @@ class _AccountCard extends StatelessWidget {
             label,
             style: TextStyle(
               color: context.ivy.muted,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.4,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 2),
@@ -256,33 +255,33 @@ class _AccountCard extends StatelessWidget {
       ),
     );
     return Card(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: const EdgeInsets.only(bottom: 16),
       color: context.ivy.card,
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           Material(
             color: color,
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(16),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onOpen,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
                         Icon(account.icon, color: text),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             account.name,
                             style: TextStyle(
                               color: text,
                               fontSize: 17,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -299,7 +298,7 @@ class _AccountCard extends StatelessWidget {
                         style: TextStyle(color: text.withValues(alpha: 0.8)),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     Padding(
                       padding: const EdgeInsets.only(left: 34),
                       child: Hideable(
@@ -320,19 +319,19 @@ class _AccountCard extends StatelessWidget {
           ),
           if (month case final month?)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 4),
               child: Row(
                 children: [
                   figure(
-                    'INCOME THIS MONTH',
+                    'Income this month',
                     month.income,
                     secret: Secret.income,
                   ),
-                  figure('EXPENSES THIS MONTH', month.expenses),
+                  figure('Expenses this month', month.expenses),
                 ],
               ),
             ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
         ],
       ),
     );

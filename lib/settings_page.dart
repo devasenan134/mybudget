@@ -92,14 +92,14 @@ class BankConnectionCard extends StatelessWidget {
     ];
     final busy = syncing || loadingConnection;
     return Card(
-      margin: const EdgeInsets.only(bottom: 18),
+      margin: const EdgeInsets.only(bottom: 20),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('SimpleFin Bridge', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Semantics(
               liveRegion: true,
               child: AnimatedSwitcher(
@@ -134,7 +134,7 @@ class BankConnectionCard extends StatelessWidget {
               const SizedBox(height: 8),
               Text(message!, style: TextStyle(color: theme.colorScheme.error)),
             ],
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 4,
@@ -273,15 +273,15 @@ class SettingsPage extends StatelessWidget {
         const _Heading('Appearance'),
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Theme',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                  style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
                   child: SegmentedButton<ThemeMode>(
@@ -571,7 +571,7 @@ class _Heading extends StatelessWidget {
       header: true,
       child: Text(
         text,
-        style: TextStyle(color: context.ivy.muted, fontWeight: FontWeight.w700),
+        style: TextStyle(color: context.ivy.muted, fontWeight: FontWeight.w600),
       ),
     ),
   );

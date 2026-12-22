@@ -181,7 +181,7 @@ Future<PlannedEdit?> showPlannedEditor(
                           ? 'Add planned payment'
                           : 'Edit planned payment',
                       style: Theme.of(sheet).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                          ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
                   if (payment != null)
@@ -192,7 +192,7 @@ Future<PlannedEdit?> showPlannedEditor(
                     ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               SegmentedButton<Kind>(
                 segments: const [
                   ButtonSegment(value: Kind.expense, label: Text('Expense')),
@@ -202,7 +202,7 @@ Future<PlannedEdit?> showPlannedEditor(
                 onSelectionChanged: (value) =>
                     update(() => kind = value.single),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               TextFormField(
                 initialValue: amountText,
                 autofocus: payment == null,
@@ -320,7 +320,7 @@ Future<PlannedEdit?> showPlannedEditor(
               ),
               if (problem != null)
                 Text(problem!, style: const TextStyle(color: ivyRed)),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: context.ivy.inverse,
@@ -425,15 +425,15 @@ class PlannedTile extends StatelessWidget {
     final late = overdueCount(payment, today);
     final due = DateFormat.MMMEd().format(payment.next);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Material(
         color: c.card,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -454,7 +454,7 @@ class PlannedTile extends StatelessWidget {
                         children: [
                           Text(
                             payment.name,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                           if (detected)
                             const Text(
@@ -462,7 +462,7 @@ class PlannedTile extends StatelessWidget {
                               style: TextStyle(
                                 color: Color(0xffe08a00),
                                 fontSize: 13,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           Text(
@@ -492,7 +492,7 @@ class PlannedTile extends StatelessWidget {
                   ],
                 ),
                 if (onPay != null) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
@@ -564,10 +564,10 @@ class PlannedBalance extends StatelessWidget {
       ),
     );
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: c.inverse,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
