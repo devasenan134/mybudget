@@ -2,7 +2,7 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
-## Unreleased
+## 1.0.1 (build 5023)
 
 - Two tabs: Overview and Accounts. Transactions is a page: tap the total balance on Accounts, or a total, category or Recent activity on Overview. Back returns where you were.
 - Bank sync status moved off Accounts; it lives in Settings.
