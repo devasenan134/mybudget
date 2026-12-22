@@ -367,6 +367,111 @@ class BudgetDb {
   void deleteTransaction(String id) =>
       database.execute('delete from transactions where id = ?', [rowId(id)]);
 
+  /// Saves a manual transaction, inserting when [id] is null, and returns
+  /// its id. A transfer or card payment to manual account [to] keeps a
+  /// partner row there in step; changing it to anything else deletes the
+  /// partner. [outgoing] matters only for an adjustment.
+  String saveManual({
+    String? id,
+    required Kind kind,
+    required String account,
+    required DateTime date,
+    required String name,
+    required int cents,
+    bool outgoing = false,
+    String? category,
+    String? to,
+  }) {
+    var saved = id ?? '';
+    _transaction(() {
+      final oldPair = id == null
+          ? null
+          : database.select('select pair from transactions where id = ?', [
+                  rowId(id),
+                ]).firstOrNull?['pair']
+                as String?;
+      final manualPartner = rowId(oldPair ?? '') == null ? null : oldPair;
+      final moving = kind == Kind.transfer || kind == Kind.cardPayment;
+      void write(
+        String? rowIdText, {
+        required String on,
+        required bool out,
+        String? counterpart,
+        String? pair,
+        String? category,
+      }) {
+        if (rowIdText == null) {
+          saved = addTransaction(
+            account: on,
+            date: date,
+            name: name,
+            cents: cents,
+            outgoing: out,
+            kind: kind,
+            category: category,
+            counterpart: counterpart,
+            pair: pair,
+          );
+        } else {
+          updateTransaction(
+            rowIdText,
+            account: on,
+            date: date,
+            name: name,
+            cents: cents,
+            outgoing: out,
+            kind: kind,
+            category: category,
+            counterpart: counterpart,
+            pair: pair,
+          );
+        }
+      }
+
+      write(
+        id,
+        on: account,
+        out: switch (kind) {
+          Kind.expense => true,
+          Kind.adjustment => outgoing,
+          _ => moving,
+        },
+        counterpart: moving ? to : null,
+        category: category,
+      );
+      final mine = saved;
+      if (moving && to != null) {
+        write(
+          manualPartner,
+          on: to,
+          out: false,
+          counterpart: account,
+          pair: mine,
+        );
+        final partner = manualPartner ?? saved;
+        database.execute('update transactions set pair = ? where id = ?', [
+          partner,
+          rowId(mine),
+        ]);
+        saved = mine;
+      } else if (manualPartner != null) {
+        deleteTransaction(manualPartner);
+      }
+    });
+    return saved;
+  }
+
+  /// Deletes a manual transaction and its manual partner.
+  void deleteManual(String id) => _transaction(() {
+    final pair =
+        database.select('select pair from transactions where id = ?', [
+              rowId(id),
+            ]).firstOrNull?['pair']
+            as String?;
+    deleteTransaction(id);
+    if (rowId(pair ?? '') != null) deleteTransaction(pair!);
+  });
+
   /// Manual accounts with their transactions; each balance is the sum of
   /// the account's transactions.
   BankData get manualData {

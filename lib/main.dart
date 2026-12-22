@@ -26,6 +26,7 @@ import 'bank_store.dart';
 import 'budget_db.dart';
 import 'categories_page.dart';
 import 'ivy_style.dart';
+import 'manual_entry_sheet.dart';
 import 'monthly_report.dart';
 import 'overview_widgets.dart';
 import 'settings_page.dart';
@@ -790,7 +791,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             Screen.chart => chart(),
             _ => ListView(
               key: ValueKey(screen),
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 96),
               children: switch (screen) {
                 Screen.transactions => transactions(),
                 Screen.settings => [settings()],
@@ -801,6 +802,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             ),
           },
         ),
+        floatingActionButton: !onTab || backStack.isNotEmpty
+            ? null
+            : FloatingActionButton(
+                tooltip: 'Add transaction',
+                backgroundColor: c.inverse,
+                foregroundColor: c.onInverse,
+                onPressed: addManualTransaction,
+                child: const Icon(Icons.add),
+              ),
         bottomNavigationBar: !onTab || backStack.isNotEmpty
             ? null
             : NavigationBar(
@@ -2002,7 +2012,105 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     return null;
   }
 
+  /// The + button: adds to a shown manual account. Bank transactions are
+  /// import-only, so without a manual account it offers to add one.
+  Future<void> addManualTransaction() async {
+    final targets = [
+      if (!sampleMode)
+        for (final account in manual.accounts)
+          if (!excluded.contains(account.key)) account,
+    ];
+    if (targets.isEmpty) {
+      final add = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Add a manual account first'),
+          content: const Text(
+            'Bank transactions come from SimpleFin. To enter transactions '
+            'yourself, add a manual account such as Cash.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Add account'),
+            ),
+          ],
+        ),
+      );
+      if (add == true && mounted) await addAccount();
+      return;
+    }
+    final result = await showManualEntrySheet(
+      context,
+      accounts: targets,
+      categories: categories,
+      today: reportingNow,
+      initialAccount: targets
+          .where((a) => a.key == accountFilter?.key)
+          .firstOrNull,
+    );
+    if (result != null && mounted) saveManual(null, result);
+  }
+
+  /// Saves the sheet's result. A transfer from a bank account to a credit
+  /// card is saved as a card payment.
+  void saveManual(String? id, ManualEdit result) {
+    final db = widget.database;
+    if (result.delete) {
+      db.deleteManual(id!);
+    } else {
+      bool isCard(String? key) =>
+          manual.accounts.any((a) => a.key == key && a.isCard);
+      db.saveManual(
+        id: id,
+        kind:
+            result.kind == Kind.transfer &&
+                isCard(result.to) &&
+                !isCard(result.account)
+            ? Kind.cardPayment
+            : result.kind,
+        account: result.account,
+        date: result.date!,
+        name: result.name,
+        cents: result.cents,
+        outgoing: result.outgoing,
+        category: result.category,
+        to: result.to,
+      );
+    }
+    setState(() => manual = db.manualData);
+  }
+
+  /// Manual transactions are fully editable; a manual transfer is edited
+  /// from its sending side so From and To read naturally.
+  Future<void> editManual(Entry entry) async {
+    var target = entry;
+    if ((entry.kind == Kind.transfer || entry.kind == Kind.cardPayment) &&
+        !entry.outgoingTransfer) {
+      target =
+          manual.entries.where((e) => e.id == entry.pair).firstOrNull ?? entry;
+    }
+    final result = await showManualEntrySheet(
+      context,
+      accounts: [
+        for (final account in manual.accounts)
+          if (!excluded.contains(account.key) ||
+              account.key == target.account.key)
+            account,
+      ],
+      categories: categories,
+      today: reportingNow,
+      entry: target,
+    );
+    if (result != null && mounted) saveManual(target.id, result);
+  }
+
   Future<void> editTransaction(Entry entry) async {
+    if (entry.account.manual) return editManual(entry);
     final original = classification(entry);
     var kind = original.kind;
     var category = original.category;

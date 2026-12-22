@@ -1,0 +1,155 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mybudget/budget_db.dart';
+import 'package:mybudget/main.dart';
+import 'package:mybudget/wallet_models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+String account(BudgetDb db, String name, {bool card = false}) =>
+    db.addManualAccount(
+      name: name,
+      currency: 'CAD',
+      isCard: card,
+      color: 0xff13b886,
+      icon: card ? 'card' : 'cash',
+      balance: 0,
+      today: DateTime(2026, 12, 1),
+    );
+
+void main() {
+  late BudgetDb db;
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    db = BudgetDb.memory(await SharedPreferences.getInstance());
+  });
+
+  int balance(String key) =>
+      db.manualData.accounts.firstWhere((a) => a.key == key).balance;
+
+  test('a manual transfer keeps both sides in step', () {
+    final cash = account(db, 'Cash');
+    final jar = account(db, 'Jar');
+    final id = db.saveManual(
+      kind: Kind.transfer,
+      account: cash,
+      to: jar,
+      date: DateTime(2026, 12, 2),
+      name: 'Top up',
+      cents: 2000,
+    );
+    expect((balance(cash), balance(jar)), (-2000, 2000));
+    final sides = db.manualData.entries;
+    expect(sides, hasLength(2));
+    final incoming = sides.firstWhere((e) => e.account.key == jar);
+    expect(incoming.pair, id);
+    expect(incoming.counterpart, cash);
+    expect(sides.firstWhere((e) => e.id == id).pair, incoming.id);
+
+    db.saveManual(
+      id: id,
+      kind: Kind.transfer,
+      account: cash,
+      to: jar,
+      date: DateTime(2026, 12, 3),
+      name: 'Top up',
+      cents: 2500,
+    );
+    expect((balance(cash), balance(jar)), (-2500, 2500));
+    expect(db.manualData.entries.map((e) => e.date).toSet(), {
+      DateTime(2026, 12, 3),
+    });
+
+    // Changing it to an expense removes the other side.
+    db.saveManual(
+      id: id,
+      kind: Kind.expense,
+      account: cash,
+      date: DateTime(2026, 12, 3),
+      name: 'Top up',
+      cents: 2500,
+    );
+    expect(db.manualData.entries, hasLength(1));
+    expect((balance(cash), balance(jar)), (-2500, 0));
+    db.deleteManual(id);
+    expect(db.manualData.entries, isEmpty);
+  });
+
+  test('deleting one side of a manual transfer deletes both', () {
+    final cash = account(db, 'Cash');
+    final card = account(db, 'Store card', card: true);
+    final id = db.saveManual(
+      kind: Kind.cardPayment,
+      account: cash,
+      to: card,
+      date: DateTime(2026, 12, 2),
+      name: 'Pay card',
+      cents: 900,
+    );
+    expect((balance(cash), balance(card)), (-900, 900));
+    final other = db.manualData.entries.firstWhere((e) => e.id != id);
+    db.deleteManual(other.id);
+    expect(db.manualData.entries, isEmpty);
+  });
+
+  test('adjustments go either way and are not income or spending', () {
+    final cash = account(db, 'Cash');
+    db.saveManual(
+      kind: Kind.adjustment,
+      account: cash,
+      date: DateTime(2026, 12, 2),
+      name: 'Counted',
+      cents: 300,
+      outgoing: true,
+    );
+    expect(balance(cash), -300);
+  });
+
+  testWidgets('the + button adds an expense to a manual account', (
+    tester,
+  ) async {
+    final preferences = await SharedPreferences.getInstance();
+    await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
+    await tester.pumpAndSettle();
+
+    // Sample data has no manual account to add to.
+    await tester.tap(find.byTooltip('Add transaction'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add a manual account first'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    account(db, 'Cash');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add transaction'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Amount'),
+      '12.50',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Description'),
+      'Farmers market',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Add transaction'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Transactions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Farmers market'), findsOneWidget);
+    // No category yet, so it waits in Needs review.
+    expect(find.text('Uncategorized'), findsOneWidget);
+    expect(db.manualData.accounts.single.balance, -1250);
+
+    await tester.tap(find.text('Farmers market'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit transaction'), findsOneWidget);
+    await tester.tap(find.byTooltip('Delete transaction'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Farmers market'), findsNothing);
+    expect(db.manualData.accounts.single.balance, 0);
+  });
+}
