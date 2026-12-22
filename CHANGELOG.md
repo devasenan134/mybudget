@@ -4,7 +4,7 @@ Android releases are published on GitHub with a signed ARM64 APK. The app checks
 
 ## Unreleased
 
-- **New icon:** three columns, tall green, short purple and tall red, whose outline is an M for Margin. A **Liquid Glass** version (frosted columns over pools of colour) can be picked in Settings › Appearance. Android swaps the launcher icon, which can close the app for a moment.
+- **New icon:** three columns, tall green, short purple and tall red, whose outline is an M for Margin. A **Liquid Glass** version (tinted glass columns on a light tile, and clear glass on a dark tile when the phone is in dark mode) can be picked in Settings › Appearance. Android swaps the launcher icon, which can close the app for a moment.
 - **Note for this update:** the home-screen icon is a new launcher entry, so a Margin icon pinned to your home screen disappears once. Add it again from the app drawer.
 - **Launcher shortcuts:** long-press the icon for Add expense, Add income and Transfer.
 - **Quick Settings tile:** add "Add expense" to the pull-down panel to open a new expense from anywhere.
