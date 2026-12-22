@@ -57,7 +57,7 @@ void main() {
       of: travelAccount,
       matching: find.byType(SwitchListTile),
     );
-    await tester.drag(find.byType(ListView), const Offset(0, -360));
+    await tester.ensureVisible(include);
     await tester.pumpAndSettle();
     await tester.tap(include);
     await tester.pumpAndSettle();
@@ -89,6 +89,7 @@ void main() {
     await tester.tap(find.text('Needs review'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Online transfer'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Online transfer'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Use suggested transfer'));

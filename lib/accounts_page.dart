@@ -6,11 +6,20 @@ import 'package:material_ui/material_ui.dart';
 import 'bank_data.dart';
 import 'wallet_models.dart';
 
-// Copied from main.dart so this page does not import it (main imports us).
-const _ink = Color(0xff192f28);
-const _green = Color(0xff275c48);
-const _summarySurface = Color(0xffe4ede6);
-const _muted = Color(0xff5d6b64);
+import 'ivy_style.dart';
+
+const _green = ivyGreen;
+const _muted = ivyMuted;
+
+/// Card colors, assigned by position so each account keeps its color.
+const _accountColors = [
+  ivyGreen,
+  Color(0xff243b7a),
+  Color(0xff36b5f0),
+  ivyPurple,
+  Color(0xfff5a524),
+  Color(0xffe84f8a),
+];
 
 /// The Accounts tab: balances per currency, a sync status line that opens
 /// Settings, and one card per account. Holds no state; the wallet owns
@@ -25,7 +34,12 @@ class AccountsPage extends StatelessWidget {
     this.syncStatus,
     this.syncProblem = false,
     this.onOpenSettings,
+    this.thisMonth = const {},
   });
+
+  /// Posted money in and out this calendar month per [Account.key],
+  /// transfers left out.
+  final Map<String, ({int income, int expenses})> thisMonth;
 
   final List<Account> accounts;
 
@@ -74,9 +88,11 @@ class AccountsPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
-        for (final account in accounts)
+        for (final (index, account) in accounts.indexed)
           _AccountCard(
             account: account,
+            color: _accountColors[index % _accountColors.length],
+            month: thisMonth[account.key],
             included: !excludedKeys.contains(account.key),
             motion: motion,
             onOpen: () => onOpenAccount(account),
@@ -122,8 +138,8 @@ class _BalanceSummary extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 18),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: _summarySurface,
-        borderRadius: BorderRadius.circular(20),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(26),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,14 +158,7 @@ class _BalanceSummary extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.end,
                 spacing: 8,
                 children: [
-                  Text(
-                    formatMoney(total, currency),
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      color: _ink,
-                    ),
-                  ),
+                  MoneyText(formatMoney(total, currency), size: 34),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(
@@ -175,6 +184,8 @@ class _BalanceSummary extends StatelessWidget {
 class _AccountCard extends StatelessWidget {
   const _AccountCard({
     required this.account,
+    required this.color,
+    required this.month,
     required this.included,
     required this.motion,
     required this.onOpen,
@@ -182,6 +193,8 @@ class _AccountCard extends StatelessWidget {
   });
 
   final Account account;
+  final Color color;
+  final ({int income, int expenses})? month;
   final bool included;
   final Duration motion;
   final VoidCallback onOpen;
@@ -189,38 +202,106 @@ class _AccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final balance = formatMoney(account.balance, account.currency);
+    final text = onColor(color);
+    Widget figure(String label, int amount) => Expanded(
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4,
+            ),
+          ),
+          const SizedBox(height: 2),
+          MoneyText(
+            formatMoney(amount, account.currency),
+            size: 15,
+            color: Colors.white,
+          ),
+        ],
+      ),
+    );
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 14),
+      color: ivyDark,
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          ListTile(
-            leading: CircleAvatar(
-              backgroundColor: _summarySurface,
-              child: Icon(account.icon, color: _green),
-            ),
-            title: Text(
-              account.name,
-              style: const TextStyle(fontWeight: FontWeight.w700, color: _ink),
-            ),
-            subtitle: Text(
-              [account.institution, account.currency].nonNulls.join(' · '),
-            ),
-            trailing: Text(
-              balance,
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                color: account.balance < 0
-                    ? Theme.of(context).colorScheme.error
-                    : _ink,
+          Material(
+            color: color,
+            borderRadius: BorderRadius.circular(24),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onOpen,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(account.icon, color: text),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            account.name,
+                            style: TextStyle(
+                              color: text,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 34),
+                      child: Text(
+                        [
+                          account.institution,
+                          account.currency,
+                        ].nonNulls.join(' · '),
+                        style: TextStyle(color: text.withValues(alpha: 0.8)),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 34),
+                      child: MoneyText(
+                        formatMoney(account.balance, account.currency),
+                        size: 30,
+                        color: text,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            onTap: onOpen,
           ),
+          if (month case final month?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
+              child: Row(
+                children: [
+                  figure('INCOME THIS MONTH', month.income),
+                  figure('EXPENSES THIS MONTH', month.expenses),
+                ],
+              ),
+            ),
           SwitchListTile(
             dense: true,
-            title: const Text('Include in overview'),
+            activeThumbColor: ivyGreenLight,
+            title: const Text(
+              'Include in overview',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             subtitle: AnimatedSwitcher(
               duration: motion,
               child: Text(
@@ -228,6 +309,7 @@ class _AccountCard extends StatelessWidget {
                     ? 'Counts toward monthly totals'
                     : 'Activity still available',
                 key: ValueKey(included),
+                style: const TextStyle(color: Colors.white70),
               ),
             ),
             value: included,

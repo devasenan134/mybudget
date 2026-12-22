@@ -1,0 +1,197 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'ivy_style.dart';
+
+class ChartSlice {
+  const ChartSlice(this.name, this.amount, this.style);
+
+  final String name;
+
+  /// Net spending in minor units; refunds can make it zero or negative.
+  final int amount;
+  final CategoryStyle style;
+}
+
+/// Share of the positive total, in whole percent; 0 for non-positive rows.
+int slicePercent(ChartSlice slice, Iterable<ChartSlice> all) {
+  final total = all.fold<int>(0, (sum, s) => sum + math.max(0, s.amount));
+  return total == 0 || slice.amount <= 0
+      ? 0
+      : (slice.amount * 100 / total).round();
+}
+
+/// A ring split by category color. Non-positive slices are left out.
+class SpendingDonut extends StatelessWidget {
+  const SpendingDonut({
+    super.key,
+    required this.slices,
+    this.size = 220,
+    this.stroke = 34,
+    this.track = ivyDarkSurface,
+    this.center,
+  });
+
+  final List<ChartSlice> slices;
+  final double size;
+  final double stroke;
+  final Color track;
+  final Widget? center;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(
+      painter: _DonutPainter(slices, stroke, track),
+      child: Center(child: center),
+    ),
+  );
+}
+
+class _DonutPainter extends CustomPainter {
+  _DonutPainter(this.slices, this.stroke, this.track);
+
+  final List<ChartSlice> slices;
+  final double stroke;
+  final Color track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect =
+        Offset(stroke / 2, stroke / 2) &
+        Size(size.width - stroke, size.height - stroke);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    canvas.drawArc(rect, 0, math.pi * 2, false, paint..color = track);
+    final total = slices.fold<int>(0, (sum, s) => sum + math.max(0, s.amount));
+    if (total == 0) return;
+    var start = -math.pi / 2;
+    for (final slice in slices) {
+      if (slice.amount <= 0) continue;
+      final sweep = slice.amount / total * math.pi * 2;
+      canvas.drawArc(
+        rect,
+        start,
+        sweep,
+        false,
+        paint..color = slice.style.color,
+      );
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DonutPainter old) =>
+      old.slices != slices || old.track != track;
+}
+
+/// Dark full-screen spending view: total, ring, then each category with its
+/// share. Rows open that category's transactions.
+class SpendingChartPage extends StatelessWidget {
+  const SpendingChartPage({
+    super.key,
+    required this.slices,
+    required this.total,
+    required this.money,
+    required this.period,
+    required this.onCategory,
+  });
+
+  final List<ChartSlice> slices;
+  final String total;
+  final String Function(int) money;
+
+  /// Month and currency controls from the wallet.
+  final Widget period;
+  final ValueChanged<String> onCategory;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+      children: [
+        period,
+        const SizedBox(height: 18),
+        const Text(
+          'Spending',
+          style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700),
+        ),
+        MoneyText(total, size: 40, color: Colors.white),
+        const SizedBox(height: 22),
+        Center(
+          child: SpendingDonut(
+            slices: slices,
+            center: const Icon(
+              Icons.north_east_rounded,
+              color: Colors.white,
+              size: 34,
+            ),
+          ),
+        ),
+        const SizedBox(height: 26),
+        if (slices.isEmpty)
+          const Text(
+            'No posted spending for the selected accounts.',
+            style: TextStyle(color: Colors.white70),
+          ),
+        for (final slice in slices)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Material(
+              color: ivyDarkSurface,
+              borderRadius: BorderRadius.circular(24),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => onCategory(slice.name),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 18, 14),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 22,
+                        backgroundColor: slice.style.color,
+                        child: Icon(
+                          slice.style.icon,
+                          color: onColor(slice.style.color),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              slice.name,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            MoneyText(
+                              money(slice.amount),
+                              size: 18,
+                              color: Colors.white,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '${slicePercent(slice, slices)}%',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: moneyFigures,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

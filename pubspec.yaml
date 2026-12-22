@@ -1,7 +1,7 @@
 name: mybudget
 description: A personal money manager with an on-device SimpleFin sync.
 publish_to: none
-version: 0.4.0+5010
+version: 0.5.0+5011
 
 environment:
   sdk: ^3.14.3
@@ -25,3 +25,21 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Raleway 4.101 static TTFs from github.com/theleagueof/raleway, unmodified,
+  # under the SIL Open Font License 1.1 (shipped as an asset and shown in
+  # Settings > Open-source licenses).
+  assets:
+    - assets/fonts/Raleway-OFL.txt
+  fonts:
+    - family: Raleway
+      fonts:
+        - asset: assets/fonts/Raleway-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Raleway-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Raleway-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Raleway-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Raleway-ExtraBold.ttf
+          weight: 800

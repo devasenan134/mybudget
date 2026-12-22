@@ -218,19 +218,34 @@ class SettingsPage extends StatelessWidget {
             ],
           ),
         ),
-        if (onAppUpdates != null) ...[
-          const _Heading('App'),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              leading: const Icon(Icons.system_update_outlined, color: _accent),
-              title: const Text('App updates'),
-              subtitle: const Text('Check for a newer MyBudget release'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: onAppUpdates,
-            ),
+        const _Heading('App'),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              if (onAppUpdates != null)
+                ListTile(
+                  leading: const Icon(
+                    Icons.system_update_outlined,
+                    color: _accent,
+                  ),
+                  title: const Text('App updates'),
+                  subtitle: const Text('Check for a newer MyBudget release'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onAppUpdates,
+                ),
+              ListTile(
+                leading: const Icon(Icons.description_outlined, color: _accent),
+                title: const Text('Open-source licenses'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: 'MyBudget',
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ],
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mybudget/ivy_style.dart';
 import 'package:mybudget/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,7 +19,7 @@ String tileAmount(WidgetTester tester, String label) {
   );
   return tester
       .widgetList<Text>(find.descendant(of: tile, matching: find.byType(Text)))
-      .map((text) => text.data!)
+      .map((text) => text.data ?? text.textSpan!.toPlainText())
       .firstWhere((text) => text.contains(r'$'));
 }
 
@@ -67,7 +68,13 @@ void main() {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       expect(find.text(title), findsOneWidget);
-      expect(find.text('Posted total $amount'), findsOneWidget);
+      expect(find.text('Posted total'), findsOneWidget);
+      expect(
+        tester
+            .widget<MoneyText>(find.byKey(const Key('drill-total')))
+            .formatted,
+        amount,
+      );
       await tester.tap(find.text('Overview'));
       await tester.pumpAndSettle();
     }
@@ -101,12 +108,14 @@ void main() {
     await openApp(tester);
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('category-Housing')));
+    await tester.pumpAndSettle();
     final offset = tester
         .state<ScrollableState>(find.byType(Scrollable).first)
         .position
         .pixels;
 
-    await tester.tap(find.text('Housing'));
+    await tester.tap(find.byKey(const Key('category-Housing')));
     await tester.pumpAndSettle();
     expect(find.text('Monthly rent'), findsOneWidget);
     await tester.tap(find.text('Overview'));
@@ -146,8 +155,10 @@ void main() {
     await openApp(tester);
     await tester.tap(find.text('Accounts'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Rewards credit card'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Rewards credit card'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('· Pending'), findsWidgets);
+    expect(find.text('PENDING'), findsWidgets);
   });
 }

@@ -1,0 +1,65 @@
+# Ivy-style roadmap
+
+MyBudget will match Ivy Wallet's features and the way its screens are laid out. Everything is our own Flutter code with Material icons. No code, icons or other assets come from Ivy, which is GPL-3.0. MyBudget keeps its Overview, Transactions and Accounts tabs. It uses a light theme with Ivy's dark accents: the dark spending chart, the dark expense card and colored account cards.
+
+Each phase below ships as its own Android release.
+
+## What MyBudget already has
+
+- SimpleFin import, read-only.
+- Monthly overview with income, spending and net cash flow.
+- Spending breakdown.
+- Transaction classification: income, expense, transfer, refund and unclassified inflow.
+- Category suggestions.
+- Pending transactions.
+- Per-account overview inclusion.
+- Separate totals per currency.
+- Settings and in-app updates.
+
+## Ivy features compared
+
+| Ivy feature | MyBudget plan | Phase |
+| --- | --- | --- |
+| Visual system: big amounts with small decimals, pill chips, rounded cards, colored income/expense cards | Restyle all screens | 1 |
+| Category color and icon, Categories screen with monthly income and expense per card, sort and reorder | Build | 1 |
+| Category detail: header with totals, period, history | Build | 1 |
+| Pie chart screen: income/expense switch, % per category, tap to drill in | Build (dark screen) | 1 |
+| Period selector: month, custom range, last N days, all time; start day of month | Build (moved from phase 1: it changes how monthly totals are calculated) | 5 |
+| Manual accounts: name, currency, color, icon, starting balance, include in balance, reorder | Build | 2 |
+| Colored account cards with income and expenses this month; account detail screen | Build for bank and manual accounts | 2 |
+| + button: add income, expense or transfer, with amount keypad, title suggestions, description, date and time, duplicate, delete | Build. Manual transactions go on manual accounts only (see decision 2) | 2 |
+| Tags on transactions | Build | 2 |
+| Planned payments, one-time and recurring, with Upcoming/Overdue on Overview and Pay, Skip, Skip all | Build | 3 |
+| Balance screen: current balance and balance after planned payments | Build | 3 |
+| Budgets: category, multi-category or total; spent-versus-limit bar; remaining total | Build | 4 |
+| Search | Build | 5 |
+| Reports with filters (type, period, accounts, categories, amount, keywords, tags) and CSV export | Build | 5 |
+| Backup and restore: all data as one JSON file | Build | 6 |
+| App lock with fingerprint or device PIN | Build | 6 |
+| Hide balance and hide income (tap to show for 5 seconds) | Build | 6 |
+| Daily reminder notification | Build | 6 |
+| Greeting name ("Hi {name}") and savings goal | Build | 6 |
+| Loans: borrow or lend, repayment records, interest | Build | 7 |
+| Home-screen widgets (balance, quick add), Quick Settings tile, launcher shortcuts | Build | 8 |
+| Light/Dark/AMOLED theme switch | Skip: light theme with dark accents chosen | — |
+| Exchange rates and one base currency | Skip: totals stay per currency (decision 3) | — |
+| Import from other budgeting apps; CSV column mapping | Skip for now (SimpleFin is the import path) | — |
+| Onboarding login, polls, rate us, share, contributors, Telegram, cloud data | Skip | — |
+| Advanced feature flags (compact cards, keypad layout) | Skip unless asked | — |
+
+## Phases
+
+1. **Look and categories** (0.5.0). Shared design pieces and the bundled Raleway font. Every screen restyled. Category colors and icons, the Categories screen, category detail and the dark spending chart.
+2. **Accounts and manual entry.** The storage move (decision 1). Manual accounts. Colored account cards and account detail. A floating + button over the tab bar. The transaction editor with keypad. Tags.
+3. **Planned payments.** Rules, the Upcoming and Overdue cards with Pay and Skip, and the Balance screen.
+4. **Budgets.**
+5. **Search, reports and periods.** Filters, CSV export, and the custom period selector with start day of month.
+6. **Safety and comfort.** Backup and restore, app lock, hiding amounts, the reminder, the name and the savings goal.
+7. **Loans.**
+8. **Android extras.** Widgets, the Quick Settings tile and launcher shortcuts.
+
+## Decisions (2026-12-21)
+
+1. **Storage.** Phase 2 moves storage to an on-device SQLite database. Existing SharedPreferences data migrates once and stays on the phone ([ADR 0001](../adr/0001-keep-financial-data-on-device.md)).
+2. **Manual transactions.** The + button adds transactions only to manual accounts (cash, wallets). SimpleFin transactions stay import-only. Their category, type and tags can still be edited.
+3. **Currencies.** Totals stay separate per currency. There is no exchange-rate service and no base currency.

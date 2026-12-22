@@ -3,7 +3,12 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show
+        LicenseEntryWithLineBreaks,
+        LicenseRegistry,
+        TargetPlatform,
+        defaultTargetPlatform;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:http/http.dart' as http;
@@ -16,21 +21,25 @@ import 'app_updates.dart';
 import 'app_updates_page.dart';
 import 'bank_data.dart';
 import 'bank_store.dart';
+import 'categories_page.dart';
+import 'ivy_style.dart';
 import 'monthly_report.dart';
 import 'overview_widgets.dart';
 import 'settings_page.dart';
 import 'simplefin.dart';
+import 'spending_chart.dart';
 import 'wallet_models.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const ink = Color(0xff192f28);
-const paper = Color(0xfff8f7f2);
-const green = Color(0xff275c48);
+const ink = ivyInk;
+const paper = ivyCanvas;
+const green = ivyGreen;
 
-enum Screen { overview, transactions, accounts, settings }
+/// The first three are tabs; the rest open over them with a back arrow.
+enum Screen { overview, transactions, accounts, settings, categories, chart }
 
 const accounts = [
   Account('Everyday chequing', 'CAD', 423580, Icons.account_balance_outlined),
@@ -136,6 +145,11 @@ List<Entry> sampleEntries(DateTime month) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Raleway',
+    ], await rootBundle.loadString('assets/fonts/Raleway-OFL.txt'));
+  });
   final preferences = await SharedPreferences.getInstance();
   tz_data.initializeTimeZones();
   var zone = preferences.getString('reportingTimeZone');
@@ -188,9 +202,28 @@ class MyBudget extends StatelessWidget {
       title: 'MyBudget',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: green, surface: paper),
-        scaffoldBackgroundColor: paper,
         useMaterial3: true,
+        fontFamily: 'Raleway',
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: ivyPurple,
+          primary: ivyPurple,
+          surface: paper,
+        ),
+        scaffoldBackgroundColor: paper,
+        textTheme: ivyTextTheme(ThemeData.light().textTheme),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+        ),
+        navigationBarTheme: const NavigationBarThemeData(
+          backgroundColor: Colors.white,
+          indicatorColor: ivySurface,
+          elevation: 0,
+        ),
+        chipTheme: const ChipThemeData(shape: StadiumBorder()),
       ),
       home: Wallet(
         preferences: preferences,
@@ -511,10 +544,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       ),
   };
 
+  late final CategoryStyles styles = CategoryStyles(widget.preferences);
+
   Screen screen = Screen.overview;
 
-  /// Where Settings returns to.
-  Screen beforeSettings = Screen.overview;
+  /// Screens to return to from Settings, Categories and the chart.
+  final List<Screen> backStack = [];
+  bool get onTab => screen.index <= Screen.accounts.index;
   String currency = 'CAD';
   ReportLine? reportLine;
   bool compactHeader = false;
@@ -559,8 +595,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   void navigate(Screen target, {ReportLine? line, Account? account}) {
     setState(() {
-      if (target == Screen.settings && screen != Screen.settings) {
-        beforeSettings = screen;
+      // Leaving a pushed screen (or opening one) keeps a way back; tabs reset.
+      if (!onTab || target.index > Screen.accounts.index) {
+        backStack.add(screen);
       }
       screen = target;
       reportLine = line;
@@ -570,8 +607,17 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     });
   }
 
+  void goBack() {
+    if (backStack.isEmpty) return;
+    setState(() => screen = backStack.removeLast());
+  }
+
   Future<void> saveEdit(Entry entry, Classification value) async {
     setState(() => edits[entry.id] = value);
+    await persistEdits();
+  }
+
+  Future<void> persistEdits() async {
     await widget.preferences.setString(
       'edits',
       jsonEncode({
@@ -586,31 +632,34 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final background = screen == Screen.overview ? overviewCanvas : paper;
-    final inSettings = screen == Screen.settings;
+    final dark = screen == Screen.chart;
+    final background = dark ? ivyDark : paper;
+    final foreground = dark ? Colors.white : ink;
     return PopScope(
-      canPop: !inSettings,
+      canPop: backStack.isEmpty,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && inSettings) navigate(beforeSettings);
+        if (!didPop) goBack();
       },
       child: Scaffold(
         backgroundColor: background,
         appBar: AppBar(
           backgroundColor: background,
-          leading: inSettings
-              ? BackButton(onPressed: () => navigate(beforeSettings))
-              : null,
-          title: Text(
-            inSettings ? 'Settings' : 'MyBudget',
-            style: const TextStyle(fontWeight: FontWeight.w800, color: ink),
-          ),
+          foregroundColor: foreground,
+          surfaceTintColor: Colors.transparent,
+          leading: backStack.isEmpty ? null : BackButton(onPressed: goBack),
+          title: Text(switch (screen) {
+            Screen.settings => 'Settings',
+            Screen.categories => 'Categories',
+            Screen.chart => 'Spending by category',
+            _ => 'MyBudget',
+          }, style: TextStyle(fontWeight: FontWeight.w800, color: foreground)),
           actions: [
-            if (sampleMode && !inSettings)
+            if (sampleMode && onTab)
               const Padding(
                 padding: EdgeInsets.only(right: 4),
                 child: Chip(label: Text('Sample data')),
               ),
-            if (!inSettings)
+            if (onTab)
               IconButton(
                 tooltip: 'Settings',
                 icon: const Icon(Icons.settings_outlined),
@@ -620,35 +669,43 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ],
         ),
         body: SafeArea(
-          child: screen == Screen.overview
-              ? overview()
-              : ListView(
-                  key: ValueKey(screen),
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-                  children: switch (screen) {
-                    Screen.transactions => transactions(),
-                    Screen.settings => [settings()],
-                    _ => accountList(),
-                  },
-                ),
+          child: switch (screen) {
+            Screen.overview => overview(),
+            Screen.chart => chart(),
+            _ => ListView(
+              key: ValueKey(screen),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+              children: switch (screen) {
+                Screen.transactions => transactions(),
+                Screen.settings => [settings()],
+                Screen.categories => [categoryList()],
+                _ => accountList(),
+              },
+            ),
+          },
         ),
-        bottomNavigationBar: inSettings
+        bottomNavigationBar: !onTab || backStack.isNotEmpty
             ? null
             : NavigationBar(
                 selectedIndex: screen.index,
-                onDestinationSelected: (index) =>
-                    navigate(Screen.values[index]),
+                onDestinationSelected: (index) {
+                  backStack.clear();
+                  navigate(Screen.values[index]);
+                },
                 destinations: const [
                   NavigationDestination(
-                    icon: Icon(Icons.donut_large),
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home_rounded),
                     label: 'Overview',
                   ),
                   NavigationDestination(
                     icon: Icon(Icons.receipt_long_outlined),
+                    selectedIcon: Icon(Icons.receipt_long),
                     label: 'Transactions',
                   ),
                   NavigationDestination(
                     icon: Icon(Icons.account_balance_wallet_outlined),
+                    selectedIcon: Icon(Icons.account_balance_wallet),
                     label: 'Accounts',
                   ),
                 ],
@@ -711,11 +768,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// Month and currency controls; [compactLine] fades in on the Overview
   /// header once the summary scrolls under it.
-  Widget dateControls({String? compactLine}) {
+  Widget dateControls({String? compactLine, bool dark = false}) {
     final motion = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
-    return Row(
+    final foreground = dark ? Colors.white : ink;
+    final row = Row(
       children: [
         IconButton(
           tooltip: 'Previous month',
@@ -747,11 +805,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          const Icon(Icons.calendar_today_outlined, size: 17),
+                          const SizedBox(width: 8),
                           Flexible(
                             child: Text(
                               DateFormat.yMMMM().format(month),
                               style: const TextStyle(
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
@@ -807,6 +867,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           icon: const Icon(Icons.chevron_right),
         ),
         DropdownButton<String>(
+          dropdownColor: dark ? ivyDarkSurface : null,
+          underline: const SizedBox(),
+          style: TextStyle(
+            color: foreground,
+            fontFamily: 'Raleway',
+            fontWeight: FontWeight.w800,
+          ),
           value: currencies.contains(currency) ? currency : null,
           items: [
             for (final code in currencies)
@@ -822,6 +889,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           },
         ),
       ],
+    );
+    return IconTheme.merge(
+      data: IconThemeData(color: foreground),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: foreground),
+        child: row,
+      ),
     );
   }
 
@@ -894,79 +968,33 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           child: Text((bankMessage ?? importWarning)!),
         ),
       if (!sampleMode) ...coverageNotes(),
-      const SizedBox(height: 17),
-      const Text(
+      const SizedBox(height: 22),
+      sectionHeader(
         'Spending breakdown',
-        style: TextStyle(
-          color: overviewInk,
-          fontSize: 22,
-          fontWeight: FontWeight.w800,
-        ),
+        action: categories.isEmpty ? null : 'Chart',
+        onAction: () => navigate(Screen.chart),
       ),
-      const SizedBox(height: 8),
       if (categories.isEmpty)
         const Text('No posted spending for the selected accounts.')
-      else
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (final item in categories)
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 2,
-                  ),
-                  title: Text(
-                    item.key,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Padding(
-                    padding: const EdgeInsets.only(top: 7),
-                    child: LinearProgressIndicator(
-                      minHeight: 4,
-                      borderRadius: BorderRadius.circular(4),
-                      value: item.value.abs() / scale,
-                      backgroundColor: const Color(0xffeceefa),
-                      color: item.value < 0 ? green : overviewIndigo,
-                    ),
-                  ),
-                  trailing: Text(
-                    money(item.value),
-                    style: const TextStyle(
-                      color: overviewInk,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  onTap: () => navigate(
-                    Screen.transactions,
-                    line: ReportLine.category(item.key),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      const SizedBox(height: 17),
-      Row(
-        children: [
-          const Expanded(
-            child: Text(
-              'Recent activity',
-              style: TextStyle(
-                color: overviewInk,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-              ),
+      else ...[
+        spendingPreview(report),
+        const SizedBox(height: 10),
+        for (final item in categories)
+          categoryRow(
+            item.key,
+            money(item.value),
+            item.value.abs() / scale,
+            () => navigate(
+              Screen.transactions,
+              line: ReportLine.category(item.key),
             ),
           ),
-          if (recent.isNotEmpty)
-            TextButton(
-              onPressed: () => navigate(Screen.transactions),
-              child: const Text('See all'),
-            ),
-        ],
+      ],
+      const SizedBox(height: 22),
+      sectionHeader(
+        'Recent activity',
+        action: recent.isEmpty ? null : 'See all',
+        onAction: () => navigate(Screen.transactions),
       ),
       if (recent.isEmpty)
         const Text('No activity this month yet.')
@@ -1013,6 +1041,182 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     );
   }
 
+  Widget sectionHeader(String text, {String? action, VoidCallback? onAction}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                text,
+                style: const TextStyle(
+                  color: ink,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            if (action != null)
+              TextButton(onPressed: onAction, child: Text(action)),
+          ],
+        ),
+      );
+
+  List<ChartSlice> slices(MonthlyReport report) => [
+    for (final item in report.categories)
+      ChartSlice(item.key, item.value, styles.of(item.key)),
+  ];
+
+  /// Dark card with a small ring and the top categories; opens the chart.
+  Widget spendingPreview(MonthlyReport report) {
+    final all = slices(report);
+    return Material(
+      color: ivyDark,
+      borderRadius: BorderRadius.circular(26),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => navigate(Screen.chart),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              SpendingDonut(slices: all, size: 104, stroke: 18),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final slice in all.take(3))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 5,
+                              backgroundColor: slice.style.color,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                slice.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${slicePercent(slice, all)}%',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontWeight: FontWeight.w800,
+                                fontFeatures: moneyFigures,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Open chart',
+                      style: TextStyle(
+                        color: ivyGreenLight,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget categoryRow(
+    String name,
+    String amount,
+    double share,
+    VoidCallback onTap,
+  ) {
+    final style = styles.of(name);
+    return Padding(
+      key: Key('category-$name'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 21,
+                  backgroundColor: style.color,
+                  child: Icon(style.icon, color: onColor(style.color)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          MoneyText(amount, size: 15),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(
+                        minHeight: 6,
+                        borderRadius: BorderRadius.circular(6),
+                        value: share,
+                        backgroundColor: ivySurface,
+                        color: style.color,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget chart() {
+    final report = monthReport;
+    return SpendingChartPage(
+      slices: slices(report),
+      total: money(report.spending),
+      money: money,
+      period: Material(
+        color: ivyDarkSurface,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: dateControls(dark: true),
+        ),
+      ),
+      onCategory: (name) =>
+          navigate(Screen.transactions, line: ReportLine.category(name)),
+    );
+  }
+
   List<Widget> transactions() {
     final line = reportLine;
     final report = monthReport;
@@ -1024,23 +1228,30 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               (!reviewOnly || needsReview(entry)),
         )
         .toList();
-    return [
-      title(
+    final heading =
         line?.category ??
-            accountFilter?.name ??
-            switch (line?.kind) {
-              Kind.income => 'Income deposits',
-              Kind.expense => 'Spending',
-              Kind.inflow => 'Unclassified inflows',
-              _ => 'Transactions',
-            },
-      ),
-      if (line != null)
-        Text(
-          'Posted total ${money(report.total(line))}',
-          style: const TextStyle(fontWeight: FontWeight.w600),
+        accountFilter?.name ??
+        switch (line?.kind) {
+          Kind.income => 'Income deposits',
+          Kind.expense => 'Spending',
+          Kind.inflow => 'Unclassified inflows',
+          _ => 'Transactions',
+        };
+    return [
+      if (line == null && accountFilter == null)
+        title(heading)
+      else
+        drillHeader(heading, line, report),
+      const SizedBox(height: 10),
+      Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: dateControls(),
         ),
-      dateControls(),
+      ),
+      const SizedBox(height: 8),
       Align(
         alignment: Alignment.centerLeft,
         child: Wrap(
@@ -1068,6 +1279,87 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     ];
   }
 
+  /// Colored banner for a category, total or account drill-down.
+  Widget drillHeader(String heading, ReportLine? line, MonthlyReport report) {
+    final style = line?.category == null ? null : styles.of(line!.category);
+    final (color, icon, gradient) = switch (line?.kind) {
+      _ when style != null => (style.color, style.icon, null),
+      Kind.income => (ivyGreen, Icons.south_west_rounded, ivyGreenLight),
+      Kind.expense => (ivyDark, Icons.north_east_rounded, null),
+      Kind.inflow => (ivyPurple, Icons.rule_rounded, null),
+      _ => (ivyDark, accountFilter?.icon ?? Icons.account_balance, null),
+    };
+    final text = onColor(color);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 16, 12, 20),
+      decoration: BoxDecoration(
+        color: color,
+        gradient: gradient == null
+            ? null
+            : LinearGradient(colors: [color, gradient]),
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: text),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  heading,
+                  style: TextStyle(
+                    color: text,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (line?.category case final name?
+                  when categories.contains(name))
+                IconButton(
+                  tooltip: 'Edit category',
+                  color: text,
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => editCategory(name),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (line != null) ...[
+            Text(
+              'Posted total',
+              style: TextStyle(
+                color: text.withValues(alpha: 0.75),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            MoneyText(
+              money(report.total(line)),
+              key: const Key('drill-total'),
+              size: 36,
+              color: text,
+            ),
+          ] else if (accountFilter case final account?) ...[
+            Text(
+              'Latest balance',
+              style: TextStyle(
+                color: text.withValues(alpha: 0.75),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            MoneyText(
+              money(account.balance, account.currency),
+              size: 36,
+              color: text,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   /// Rows under friendly day headings (Today, Yesterday, weekday) with each
   /// day's posted total, so a day's activity reads at a glance.
   Iterable<Widget> groupedByDay(
@@ -1090,18 +1382,31 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ? 'Today'
           : DateUtils.isSameDay(day, yesterday)
           ? 'Yesterday'
-          : DateFormat('EEEE, MMM d').format(day);
+          : DateFormat('MMMM d.').format(day);
       yield Padding(
         padding: const EdgeInsets.only(top: 18, bottom: 6, left: 4, right: 4),
         child: Row(
           children: [
             Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(fontWeight: FontWeight.w700, color: ink),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: ink,
+                    ),
+                  ),
+                  Text(
+                    DateFormat('EEEE').format(day),
+                    style: const TextStyle(color: ivyMuted, fontSize: 12),
+                  ),
+                ],
               ),
             ),
-            if (showTotals)
+            if (showTotals && group.any((entry) => !entry.pending))
               Text(
                 money(total, group.first.account.currency),
                 style: const TextStyle(
@@ -1112,14 +1417,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ],
         ),
       );
-      yield Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [for (final entry in group) transactionTile(entry)],
-        ),
-      );
+      for (final entry in group) {
+        yield transactionTile(entry);
+      }
       start = end;
     }
   }
@@ -1131,6 +1431,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       ? -entry.cents
       : entry.cents;
 
+  /// Ivy-style transaction card: category and account pills, the name,
+  /// then the amount beside a direction badge.
   Widget transactionTile(Entry entry) {
     final value = classification(entry);
     final label = switch (value.kind) {
@@ -1140,56 +1442,105 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       Kind.transfer => 'Transfer',
       Kind.inflow => 'Unclassified inflow',
     };
-    final (icon, tint) = switch (value.kind) {
-      Kind.income => (Icons.south_west_rounded, const Color(0xffe3efdc)),
-      Kind.refund => (Icons.undo_rounded, const Color(0xffe3efdc)),
-      Kind.transfer => (Icons.swap_horiz_rounded, const Color(0xffe8ecfa)),
-      Kind.inflow => (Icons.help_outline_rounded, const Color(0xfffff1cc)),
+    final (icon, color) = switch (value.kind) {
+      Kind.income => (Icons.south_west_rounded, ivyGreen),
+      Kind.refund => (Icons.undo_rounded, styles.of(value.category).color),
+      Kind.transfer => (Icons.swap_horiz_rounded, const Color(0xff2f80ed)),
+      Kind.inflow => (Icons.help_outline_rounded, ivyPurple),
       Kind.expense => (
-        categoryIcon(value.category),
-        value.category == null
-            ? const Color(0xfffff1cc)
-            : const Color(0xfff8e7df),
+        styles.of(value.category).icon,
+        styles.of(value.category).color,
       ),
     };
     final cents = signedCents(entry);
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      leading: CircleAvatar(
-        backgroundColor: tint,
-        child: Icon(icon, size: 20, color: ink),
-      ),
-      title: Text(
-        entry.name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w700),
-      ),
-      subtitle: Text(
-        '$label${entry.pending ? ' · Pending' : ''}\n${entry.account.name}',
-      ),
-      isThreeLine: true,
-      trailing: Text(
-        money(cents, entry.account.currency),
-        style: TextStyle(
-          fontWeight: FontWeight.w700,
-          color: cents > 0 && value.kind != Kind.transfer ? green : ink,
+    final incoming = cents > 0 && value.kind != Kind.transfer;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => editTransaction(entry),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    Pill(
+                      label: label,
+                      icon: icon,
+                      background: color,
+                      foreground: onColor(color),
+                    ),
+                    Pill(
+                      label: entry.account.name,
+                      icon: entry.account.icon,
+                      background: ivySurface,
+                    ),
+                  ],
+                ),
+                if (entry.pending) ...[
+                  const SizedBox(height: 10),
+                  const Text(
+                    'PENDING',
+                    style: TextStyle(
+                      color: Color(0xffe08a00),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Text(
+                  entry.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 13,
+                      backgroundColor: incoming
+                          ? ivyGreen.withValues(alpha: 0.15)
+                          : ivySurface,
+                      child: Icon(
+                        incoming
+                            ? Icons.south_west_rounded
+                            : value.kind == Kind.transfer
+                            ? Icons.swap_horiz_rounded
+                            : Icons.north_east_rounded,
+                        size: 15,
+                        color: incoming ? ivyGreen : ink,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: MoneyText(
+                        money(cents, entry.account.currency),
+                        size: 19,
+                        color: incoming ? ivyGreen : ink,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       ),
-      onTap: () => editTransaction(entry),
     );
   }
-
-  IconData categoryIcon(String? category) => switch (category?.toLowerCase()) {
-    null => Icons.label_outline_rounded,
-    'groceries' => Icons.local_grocery_store_outlined,
-    'dining' => Icons.restaurant_outlined,
-    'transport' => Icons.directions_bus_outlined,
-    'housing' => Icons.home_outlined,
-    'bills' => Icons.receipt_outlined,
-    'shopping' => Icons.shopping_bag_outlined,
-    _ => Icons.sell_outlined,
-  };
 
   List<Widget> accountList() => [
     title('Accounts'),
@@ -1199,6 +1550,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       syncStatus: syncStatus,
       syncProblem: bankMessage != null || importWarning != null,
       onOpenSettings: () => navigate(Screen.settings),
+      thisMonth: accountMonthTotals(),
       onOpenAccount: (account) =>
           navigate(Screen.transactions, account: account),
       onOverviewChanged: (account, include) async {
@@ -1211,6 +1563,27 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       },
     ),
   ];
+
+  /// Posted money in and out this calendar month per account, transfers
+  /// left out, for the account cards.
+  Map<String, ({int income, int expenses})> accountMonthTotals() {
+    final now = reportingNow;
+    final totals = <String, ({int income, int expenses})>{};
+    for (final entry in entries) {
+      if (entry.pending ||
+          entry.date.year != now.year ||
+          entry.date.month != now.month ||
+          classification(entry).kind == Kind.transfer) {
+        continue;
+      }
+      final cents = signedCents(entry);
+      final current = totals[entry.account.key] ?? (income: 0, expenses: 0);
+      totals[entry.account.key] = cents > 0
+          ? (income: current.income + cents, expenses: current.expenses)
+          : (income: current.income, expenses: current.expenses - cents);
+    }
+    return totals;
+  }
 
   /// One-line bank sync summary for Accounts; details live in Settings.
   String? get syncStatus {
@@ -1246,7 +1619,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             onDisconnect: disconnectBank,
             onToggleSample: () => setState(() => setWorkspace(!sampleMode)),
           ),
-    onManageCategories: manageCategories,
+    onManageCategories: () => navigate(Screen.categories),
     reportingZone: widget.reportingZone?.name,
     onAppUpdates:
         widget.bankStore != null &&
@@ -1285,74 +1658,78 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> manageCategories() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, updateSheet) => ListView(
-          children: [
-            for (final name in categories)
-              ListTile(
-                title: Text(name),
-                trailing: const Icon(Icons.edit_outlined),
-                onTap: () async {
-                  await changeCategory(name);
-                  if (context.mounted) updateSheet(() {});
-                },
-              ),
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: const Text('Add category'),
-              onTap: () async {
-                await changeCategory();
-                if (context.mounted) updateSheet(() {});
-              },
-            ),
-          ],
-        ),
-      ),
+  Widget categoryList() {
+    final report = monthReport;
+    final stats = <String, CategoryStats>{};
+    for (final name in categories) {
+      var spent = 0, refunds = 0;
+      final rows = report.contributors(ReportLine.category(name));
+      for (final entry in rows) {
+        if (classification(entry).kind == Kind.refund) {
+          refunds += entry.cents;
+        } else {
+          spent += entry.cents;
+        }
+      }
+      stats[name] = CategoryStats(
+        spent: spent,
+        refunds: refunds,
+        count: rows.length,
+      );
+    }
+    return CategoriesPage(
+      categories: categories,
+      styleOf: styles.of,
+      stats: stats,
+      money: money,
+      onOpen: (name) =>
+          navigate(Screen.transactions, line: ReportLine.category(name)),
+      onEdit: editCategory,
+      onAdd: editCategory,
     );
   }
 
-  Future<void> changeCategory([String? old]) async {
-    var proposed = old ?? '';
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(old == null ? 'Add category' : 'Rename category'),
-        content: TextFormField(
-          initialValue: proposed,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Category name'),
-          onChanged: (value) => proposed = value.trim(),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, proposed),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+  /// Adds ([old] null), renames, restyles or deletes a category.
+  Future<void> editCategory([String? old]) async {
+    final result = await showCategoryEditor(
+      context,
+      name: old,
+      style: styles.of(old ?? 'New category'),
     );
-    if (!mounted || name == null || name.isEmpty || name == old) return;
+    if (!mounted || result == null) return;
+    if (result.delete) {
+      setState(() {
+        categories.remove(old);
+        for (final entry in entries) {
+          final value = classification(entry);
+          if (value.category == old) {
+            edits[entry.id] = Classification(value.kind, null);
+          }
+        }
+        if (reportLine?.category == old) reportLine = null;
+      });
+      await persistEdits();
+      await styles.remove(old!);
+      await widget.preferences.setStringList('categories', categories);
+      return;
+    }
+    final name = result.name;
+    if (name.isEmpty) return;
     if (name.toLowerCase() == 'uncategorized' ||
         categories.any(
-          (existing) => existing.toLowerCase() == name.toLowerCase(),
+          (existing) =>
+              existing != old && existing.toLowerCase() == name.toLowerCase(),
         )) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Choose a unique category name.')),
       );
       return;
     }
-    if (old == null) {
-      setState(() => categories.add(name));
-    } else {
-      setState(() {
+    await styles.save(name, result.style, previous: old);
+    setState(() {
+      if (old == null) {
+        categories.add(name);
+      } else if (name != old) {
         categories[categories.indexOf(old)] = name;
         for (final entry in entries) {
           final value = classification(entry);
@@ -1360,18 +1737,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             edits[entry.id] = Classification(value.kind, name);
           }
         }
-      });
-      await widget.preferences.setString(
-        'edits',
-        jsonEncode({
-          for (final item in edits.entries)
-            item.key: {
-              'kind': item.value.kind.name,
-              'category': item.value.category,
-            },
-        }),
-      );
-    }
+        if (reportLine?.category == old) {
+          reportLine = ReportLine.category(name);
+        }
+      }
+    });
+    if (old != null && name != old) await persistEdits();
     await widget.preferences.setStringList('categories', categories);
   }
 
