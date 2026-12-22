@@ -2,7 +2,7 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
-## Unreleased, phase 5
+## 0.9.0 (build 5019), phase 5
 
 - **Month starts on** (Settings): pick a day from the 1st to the 28th, such as your payday. With the 15th, December runs from Dec 15 to Jan 14. Overview, Transactions, budgets and the account cards' "this month" totals all follow it.
 - The period picker adds **Last 30 days**, **Last 90 days**, **All time** and **Custom range…** next to the months. Budgets and planned payments show only when a month is selected.
