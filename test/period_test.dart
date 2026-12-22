@@ -97,4 +97,33 @@ void main() {
     );
     expect(find.byKey(const Key('category-Rent')), findsOneWidget);
   });
+
+  testWidgets('All time, then a custom range, opens the range picker', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      MyBudget(
+        preferences: preferences,
+        database: BudgetDb.memory(preferences),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final now = DateTime.now();
+    await tester.tap(
+      find.text(Period.month(DateTime(now.year, now.month)).label),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All time'));
+    await tester.pumpAndSettle();
+    expect(find.text('All time'), findsOneWidget);
+    expect(find.text('Overview'), findsWidgets);
+    await tester.tap(find.text('All time'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Custom range…'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Save'), findsOneWidget);
+  });
 }

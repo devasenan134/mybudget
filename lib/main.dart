@@ -1489,7 +1489,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         context: context,
         firstDate: DateTime(earliestMonth.year - 1),
         lastDate: DateTime(today.year + 1, 12, 31),
-        initialDateRange: DateTimeRange(start: period.from, end: period.last),
+        initialDateRange: period.isAll
+            ? null
+            : DateTimeRange(start: period.from, end: period.last),
       );
       if (range == null || !mounted) return;
       setState(() => customPeriod = Period.range(range.start, range.end));
@@ -1720,6 +1722,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         onAccounts: () => navigate(Screen.accounts),
       ),
       if (sampleMode &&
+          customPeriod == null &&
           currency == 'USD' &&
           month == DateTime(currentMonth.year, currentMonth.month - 2) &&
           !excluded.contains(accounts.last.name))
@@ -1779,7 +1782,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         slivers: [
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-            sliver: SliverToBoxAdapter(child: title('Monthly overview')),
+            sliver: SliverToBoxAdapter(
+              child: title(
+                customPeriod == null ? 'Monthly overview' : 'Overview',
+              ),
+            ),
           ),
           PinnedHeaderSliver(
             child: ColoredBox(
@@ -2478,7 +2485,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     });
   }
 
-  /// Posted money in and out this calendar month per account, transfers
+  /// Posted money in and out this month (from the start day) per account, transfers
   /// left out, for the account cards.
   Map<String, ({int income, int expenses})> accountMonthTotals() {
     final now = Period.month(currentMonth, startDay: startDay);
