@@ -797,19 +797,16 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   List<Widget> budgetSection(MonthlyReport report) {
     if (sampleMode || period.month == null) return const [];
     final shown = shownBudgets;
+    // Empty sections hide; the Set up more card offers to add one.
+    if (shown.isEmpty) return const [];
     return [
       const SizedBox(height: 22),
       sectionHeader(
         'Budgets',
-        action: shown.isEmpty ? 'Add' : 'See all',
-        onAction: shown.isEmpty
-            ? () => editBudget(null)
-            : () => navigate(Screen.budgets),
+        action: 'See all',
+        onAction: () => navigate(Screen.budgets),
       ),
-      if (shown.isEmpty)
-        const Text('Set a monthly limit for a category or all spending.')
-      else
-        for (final budget in shown) budgetCard(budget, report),
+      for (final budget in shown) budgetCard(budget, report),
     ];
   }
 
@@ -1009,21 +1006,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         ],
       ),
     );
+    if (overdue.isEmpty && upcoming.isEmpty) return const [];
     return [
       const SizedBox(height: 22),
       sectionHeader(
         'Planned payments',
-        action: planned.isEmpty ? 'Add' : 'See all',
-        onAction: planned.isEmpty
-            ? () => editPlanned(null)
-            : () => navigate(Screen.planned),
+        action: 'See all',
+        onAction: () => navigate(Screen.planned),
       ),
-      if (overdue.isEmpty && upcoming.isEmpty)
-        Text(
-          planned.isEmpty
-              ? 'Plan rent, bills and paydays to see them here.'
-              : 'Nothing due in the next 30 days.',
-        ),
       if (overdue.isNotEmpty) ...[
         label(
           'Overdue',
@@ -2229,6 +2219,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         spendingPreview(report),
       const SizedBox(height: 22),
       recentActivity(recent),
+      if (setUpMore() case final card?) ...[const SizedBox(height: 12), card],
     ];
 
     return NotificationListener<Notification>(
@@ -2281,51 +2272,91 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// Collapsed by default so the overview stays about totals; opens to the
   /// latest rows and a link to the full list.
-  Widget recentActivity(List<Entry> recent) => Material(
+  Widget recentActivity(List<Entry> recent) => collapsibleCard(
+    key: 'recent-activity',
+    title: 'Recent activity',
+    subtitle: recent.isEmpty
+        ? 'No activity in this period yet.'
+        : recent.length == 1
+        ? 'Latest transaction'
+        : 'Latest ${recent.length} transactions',
+    children: [
+      for (final entry in recent) compactTransactionTile(entry),
+      ListTile(
+        title: const Text(
+          'See all',
+          style: TextStyle(color: overviewIndigo, fontWeight: FontWeight.w800),
+        ),
+        trailing: const Icon(
+          Icons.chevron_right_rounded,
+          color: overviewIndigo,
+        ),
+        onTap: () => navigate(Screen.transactions),
+      ),
+    ],
+  );
+
+  /// Offers what Overview hides while it is empty: planned payments and
+  /// budgets. Null when both have something to show, or in sample mode.
+  Widget? setUpMore() {
+    if (sampleMode) return null;
+    final addPlanned = shownPlanned.isEmpty;
+    final addBudget = shownBudgets.isEmpty;
+    if (!addPlanned && !addBudget) return null;
+    Widget action(String label, IconData icon, VoidCallback onTap) => ListTile(
+      leading: Icon(icon, color: c.ink),
+      title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      trailing: Icon(Icons.chevron_right_rounded, color: c.muted),
+      onTap: onTap,
+    );
+    return collapsibleCard(
+      key: 'set-up-more',
+      title: 'Set up more',
+      subtitle: [
+        if (addPlanned) 'Planned payments',
+        if (addBudget) 'Budgets',
+      ].join(' and '),
+      children: [
+        if (addPlanned)
+          action(
+            'Add planned payment',
+            Icons.event_repeat_rounded,
+            () => editPlanned(null),
+          ),
+        if (addBudget)
+          action('Add budget', Icons.savings_outlined, () => editBudget(null)),
+      ],
+    );
+  }
+
+  /// A card that starts closed and remembers open or closed across tab
+  /// switches under [key].
+  Widget collapsibleCard({
+    required String key,
+    required String title,
+    required String subtitle,
+    required List<Widget> children,
+  }) => Material(
     color: c.card,
     borderRadius: BorderRadius.circular(22),
     clipBehavior: Clip.antiAlias,
     child: ExpansionTile(
-      // Remembers open or closed across tab switches.
-      key: const PageStorageKey('recent-activity'),
+      key: PageStorageKey(key),
       shape: const Border(),
       collapsedShape: const Border(),
       iconColor: c.ink,
       collapsedIconColor: c.muted,
       tilePadding: const EdgeInsets.fromLTRB(18, 4, 14, 4),
       title: Text(
-        'Recent activity',
+        title,
         style: TextStyle(
           color: c.ink,
           fontSize: 18,
           fontWeight: FontWeight.w800,
         ),
       ),
-      subtitle: Text(
-        recent.isEmpty
-            ? 'No activity in this period yet.'
-            : recent.length == 1
-            ? 'Latest transaction'
-            : 'Latest ${recent.length} transactions',
-        style: TextStyle(color: c.muted),
-      ),
-      children: [
-        for (final entry in recent) compactTransactionTile(entry),
-        ListTile(
-          title: const Text(
-            'See all',
-            style: TextStyle(
-              color: overviewIndigo,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          trailing: const Icon(
-            Icons.chevron_right_rounded,
-            color: overviewIndigo,
-          ),
-          onTap: () => navigate(Screen.transactions),
-        ),
-      ],
+      subtitle: Text(subtitle, style: TextStyle(color: c.muted)),
+      children: children,
     ),
   );
 
