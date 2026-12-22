@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:intl/intl.dart';
+
 import 'accounts_page.dart';
+import 'bank_data.dart';
+import 'categories_page.dart';
 import 'ivy_style.dart';
 import 'wallet_models.dart';
 
@@ -13,6 +17,7 @@ class AccountSettingsPage extends StatelessWidget {
     required this.hiddenKeys,
     required this.onShow,
     required this.onEdit,
+    this.onAdd,
   });
 
   final List<Account> accounts;
@@ -21,6 +26,9 @@ class AccountSettingsPage extends StatelessWidget {
   final Set<String> hiddenKeys;
   final void Function(Account account, bool show) onShow;
   final ValueChanged<Account> onEdit;
+
+  /// Adds a manual account; null hides the button.
+  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +43,20 @@ class AccountSettingsPage extends StatelessWidget {
           style: TextStyle(color: c.muted),
         ),
         const SizedBox(height: 14),
+        if (onAdd != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: c.inverse,
+                foregroundColor: c.onInverse,
+                minimumSize: const Size.fromHeight(48),
+              ),
+              icon: const Icon(Icons.add),
+              label: const Text('Add account'),
+              onPressed: onAdd,
+            ),
+          ),
         if (accounts.isEmpty) const Text('No accounts yet.'),
         for (final account in accounts)
           Card(
@@ -45,8 +67,11 @@ class AccountSettingsPage extends StatelessWidget {
               children: [
                 ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: c.surface,
-                    child: Icon(account.icon, color: c.ink),
+                    backgroundColor: accountColor(account),
+                    child: Icon(
+                      account.icon,
+                      color: onColor(accountColor(account)),
+                    ),
                   ),
                   title: Text(
                     account.name,
@@ -55,7 +80,7 @@ class AccountSettingsPage extends StatelessWidget {
                   subtitle: Text(
                     [
                       account.isCard ? 'Credit card' : 'Bank account',
-                      account.institution,
+                      account.manual ? 'Manual' : account.institution,
                       account.currency,
                     ].nonNulls.join(' · '),
                   ),
@@ -89,28 +114,67 @@ class AccountSettingsPage extends StatelessWidget {
 }
 
 class AccountEdit {
-  const AccountEdit({this.name, required this.isCard});
+  const AccountEdit({
+    this.name,
+    required this.isCard,
+    required this.color,
+    required this.iconKey,
+    this.currency,
+    this.balance = 0,
+  }) : delete = false;
+
+  const AccountEdit.delete()
+    : name = null,
+      isCard = false,
+      color = const Color(0x00000000),
+      iconKey = '',
+      currency = null,
+      balance = 0,
+      delete = true;
 
   /// Null keeps the bank's name.
   final String? name;
   final bool isCard;
+  final Color color;
+  final String iconKey;
+
+  /// For a new account: its currency, fixed from then on, and starting
+  /// balance in minor units (negative when money is owed).
+  final String? currency;
+  final int balance;
+
+  /// Delete this manual account and its transactions.
+  final bool delete;
 }
 
-/// Name and type editor. Renaming is offered only when [canRename].
+/// Adds a manual account when [account] is null; otherwise edits one.
+/// Connected accounts can be renamed (the bank's name stays visible) but
+/// not deleted. Every account gets a type, color and icon.
 Future<AccountEdit?> showAccountEditor(
   BuildContext context,
-  Account account, {
-  required bool canRename,
+  Account? account, {
+  String defaultCurrency = 'CAD',
 }) {
-  var name = account.name;
-  var isCard = account.isCard;
+  final adding = account == null;
+  var name = account?.name ?? '';
+  var isCard = account?.isCard ?? false;
+  var color = account == null ? categoryColors.first : accountColor(account);
+  var iconKey =
+      accountIcons.entries
+          .where((icon) => icon.value == account?.icon)
+          .firstOrNull
+          ?.key ??
+      (isCard ? 'card' : (adding ? 'wallet' : 'bank'));
+  var currency = defaultCurrency;
+  var balanceText = '';
+  String? problem;
   return showModalBottomSheet<AccountEdit>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
     builder: (sheet) => StatefulBuilder(
       builder: (sheet, update) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
             24,
             0,
@@ -121,34 +185,95 @@ Future<AccountEdit?> showAccountEditor(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'Edit account',
-                style: Theme.of(sheet).textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                [
-                  account.institution,
-                  account.currency,
-                  formatMoney(account.balance, account.currency),
-                ].nonNulls.join(' · '),
-                style: TextStyle(color: context.ivy.muted),
-              ),
-              const SizedBox(height: 16),
-              if (canRename) ...[
-                TextFormField(
-                  initialValue: name,
-                  decoration: InputDecoration(
-                    labelText: 'Account name',
-                    helperText: account.importedName == null
-                        ? null
-                        : 'Bank name: ${account.importedName}',
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 26,
+                    backgroundColor: color,
+                    child: Icon(accountIcons[iconKey], color: onColor(color)),
                   ),
-                  onChanged: (value) => name = value.trim(),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      adding ? 'Add account' : 'Edit account',
+                      style: Theme.of(sheet).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  if (account?.manual ?? false)
+                    IconButton(
+                      tooltip: 'Delete account',
+                      icon: const Icon(Icons.delete_outline, color: ivyRed),
+                      onPressed: () async {
+                        if (await confirmAccountDelete(sheet, account!) &&
+                            sheet.mounted) {
+                          Navigator.pop(sheet, const AccountEdit.delete());
+                        }
+                      },
+                    ),
+                ],
+              ),
+              if (account != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  [
+                    account.manual ? 'Manual account' : account.institution,
+                    account.currency,
+                    formatMoney(account.balance, account.currency),
+                  ].nonNulls.join(' · '),
+                  style: TextStyle(color: context.ivy.muted),
                 ),
-                const SizedBox(height: 16),
               ],
+              const SizedBox(height: 16),
+              TextFormField(
+                initialValue: name,
+                autofocus: adding,
+                decoration: InputDecoration(
+                  labelText: 'Account name',
+                  helperText: account?.importedName == null
+                      ? null
+                      : 'Bank name: ${account!.importedName}',
+                ),
+                onChanged: (value) => name = value.trim(),
+              ),
+              if (adding) ...[
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 110,
+                      child: TextFormField(
+                        initialValue: currency,
+                        textCapitalization: TextCapitalization.characters,
+                        maxLength: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'Currency',
+                          counterText: '',
+                        ),
+                        onChanged: (value) =>
+                            currency = value.trim().toUpperCase(),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        keyboardType: const TextInputType.numberWithOptions(
+                          signed: true,
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Current balance',
+                          hintText: '0.00',
+                          helperText: 'Use a minus sign for money owed.',
+                        ),
+                        onChanged: (value) => balanceText = value,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 16),
               const Text(
                 'Account type',
                 style: TextStyle(fontWeight: FontWeight.w700),
@@ -170,19 +295,72 @@ Future<AccountEdit?> showAccountEditor(
                 'payment, not spending.',
                 style: TextStyle(color: context.ivy.muted, fontSize: 12.5),
               ),
+              const SizedBox(height: 18),
+              const Text(
+                'Color',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              colorChoices(color, (option) => update(() => color = option)),
+              const SizedBox(height: 18),
+              const Text('Icon', style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              iconChoices(
+                sheet,
+                accountIcons,
+                iconKey,
+                color,
+                (key) => update(() => iconKey = key),
+              ),
+              if (problem != null) ...[
+                const SizedBox(height: 12),
+                Text(problem!, style: const TextStyle(color: ivyRed)),
+              ],
               const SizedBox(height: 20),
               FilledButton(
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
                 ),
-                onPressed: () => Navigator.pop(
-                  sheet,
-                  AccountEdit(
-                    name: canRename && name.isNotEmpty ? name : null,
-                    isCard: isCard,
-                  ),
-                ),
-                child: const Text('Save'),
+                onPressed: () {
+                  int balance = 0;
+                  if (adding) {
+                    final error = name.isEmpty
+                        ? 'Enter an account name.'
+                        : !isCurrencyCode(currency)
+                        ? 'Enter a three-letter currency code, like CAD.'
+                        : null;
+                    final cleaned = balanceText.replaceAll(
+                      RegExp(r'[^0-9.\-]'),
+                      '',
+                    );
+                    if (error == null && cleaned.isNotEmpty) {
+                      try {
+                        balance = minorUnits(cleaned, currency);
+                      } on FormatException {
+                        update(
+                          () => problem = 'Enter the balance as a number.',
+                        );
+                        return;
+                      }
+                    }
+                    if (error != null) {
+                      update(() => problem = error);
+                      return;
+                    }
+                  }
+                  Navigator.pop(
+                    sheet,
+                    AccountEdit(
+                      name: name.isNotEmpty ? name : null,
+                      isCard: isCard,
+                      color: color,
+                      iconKey: iconKey,
+                      currency: adding ? currency : null,
+                      balance: balance,
+                    ),
+                  );
+                },
+                child: Text(adding ? 'Add account' : 'Save'),
               ),
             ],
           ),
@@ -190,4 +368,59 @@ Future<AccountEdit?> showAccountEditor(
       ),
     ),
   );
+}
+
+/// A code intl can format, so totals and amounts display correctly.
+bool isCurrencyCode(String code) {
+  if (!RegExp(r'^[A-Z]{3}$').hasMatch(code)) return false;
+  try {
+    return NumberFormat.simpleCurrency(name: code).decimalDigits != null;
+  } on Object {
+    return false;
+  }
+}
+
+/// Asks the user to type the account's name before deleting it.
+Future<bool> confirmAccountDelete(BuildContext context, Account account) async {
+  var typed = '';
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => StatefulBuilder(
+      builder: (dialog, update) => AlertDialog(
+        title: Text('Delete ${account.name}?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'This deletes the account and all its transactions. Transfers '
+              'with other accounts are unlinked. This can’t be undone.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: 'Type ${account.name} to confirm',
+              ),
+              onChanged: (value) => update(() => typed = value),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: ivyRed),
+            onPressed: typed.trim() == account.name
+                ? () => Navigator.pop(dialog, true)
+                : null,
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    ),
+  );
+  return sure ?? false;
 }

@@ -17,7 +17,8 @@ class BankData {
 int currencyDigits(String currency) =>
     NumberFormat.simpleCurrency(name: currency).decimalDigits!;
 
-int _minorUnits(String amount, String currency) {
+/// Parses a decimal amount like `-12.50` into minor units, rounding half up.
+int minorUnits(String amount, String currency) {
   final result = RegExp(r'^(-?)(\d+)(?:\.(\d+))?$').firstMatch(amount);
   if (result == null) throw const FormatException('Invalid balance or amount');
   final digits = currencyDigits(currency);
@@ -50,8 +51,8 @@ bool looksLikeCard(String name, int balance) =>
     ).hasMatch(name);
 
 /// Reads the saved SimpleFin snapshot. [overrides] holds the user's account
-/// settings by [Account.key]: `name` (a rename) and `type` (`card` or
-/// `bank`). They are applied here, not saved into the snapshot, because each
+/// settings by [Account.key]: `name` (a rename), `type` (`card` or
+/// `bank`), `color` (ARGB) and `icon` (an [accountIcons] key). They are applied here, not saved into the snapshot, because each
 /// sync rewrites the snapshot's names.
 BankData readBankData(
   Map<String, dynamic> snapshot,
@@ -65,7 +66,7 @@ BankData readBankData(
     final currency = record['currency'] as String;
     final id = bankAccountId(record);
     final imported = record['name'] as String;
-    final balance = _minorUnits(record['balance'] as String, currency);
+    final balance = minorUnits(record['balance'] as String, currency);
     final settings = overrides[id] as Map? ?? const {};
     final rename = (settings['name'] as String?)?.trim();
     final isCard = switch (settings['type']) {
@@ -77,7 +78,11 @@ BankData readBankData(
       rename == null || rename.isEmpty ? imported : rename,
       currency,
       balance,
-      isCard ? Icons.credit_card_outlined : Icons.account_balance_outlined,
+      accountIcons[settings['icon']] ??
+          (isCard
+              ? Icons.credit_card_outlined
+              : Icons.account_balance_outlined),
+      color: settings['color'] == null ? null : Color(settings['color'] as int),
       bankId: id,
       institution:
           record['conn_name'] as String? ??
@@ -97,7 +102,7 @@ BankData readBankData(
           ? (entry['transacted_at'] as int? ??
                 fallback.millisecondsSinceEpoch ~/ 1000)
           : posted;
-      final amount = _minorUnits(entry['amount'] as String, currency);
+      final amount = minorUnits(entry['amount'] as String, currency);
       final description = (entry['description'] as String).trim();
       entries.add(
         Entry(

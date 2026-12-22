@@ -292,8 +292,28 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   bool sampleMode = true;
   bool loadingConnection = true;
 
-  List<Account> get activeAccounts => sampleMode ? accounts : bank.accounts;
-  List<Entry> get entries => sampleMode ? sample : bank.entries;
+  /// Manual accounts and transactions, reread after each change.
+  late BankData manual = widget.database.manualData;
+
+  List<Account> get activeAccounts =>
+      sampleMode ? accounts : [...bank.accounts, ...manual.accounts];
+
+  /// Connected and manual transactions, newest first. Built once per change
+  /// so [detected]'s memo (keyed on this list) holds.
+  List<Entry> get entries {
+    if (sampleMode) return sample;
+    if (!identical(_mergedBank, bank) || !identical(_mergedManual, manual)) {
+      _merged = [...bank.entries, ...manual.entries]
+        ..sort((a, b) => b.date.compareTo(a.date));
+      _mergedBank = bank;
+      _mergedManual = manual;
+    }
+    return _merged;
+  }
+
+  List<Entry> _merged = const [];
+  BankData? _mergedBank;
+  BankData? _mergedManual;
   List<String> get currencies =>
       {for (final account in activeAccounts) account.currency}.toList()..sort();
 
@@ -301,6 +321,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (manual.accounts.isNotEmpty) setWorkspace(false);
     unawaited(loadBank());
     WidgetsBinding.instance.addPostFrameCallback((_) => checkForUpdate());
   }
@@ -575,8 +596,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   /// the transactions or edits change.
   Map<String, Classification> get detected {
     if (!identical(_detectedFor, entries) || _detectedEdits != _editsVersion) {
+      // Only connected accounts: manual transfers are entered as such.
       _detected = detectTransfers(
-        entries,
+        entries.where((entry) => !entry.account.manual),
         skip: edits.keys.toSet(),
         hidden: excluded,
       );
@@ -618,6 +640,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       Classification(
         entry.kind,
         entry.suggestion == Kind.refund ? null : entry.category,
+        counterpart: entry.counterpart,
+        pair: entry.pair,
       );
 
   bool needsReview(Entry entry) {
@@ -1536,6 +1560,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             : 'Card payment from ${accountName(value.counterpart)}',
       Kind.cardPayment => 'Card payment',
       Kind.inflow => 'Unclassified inflow',
+      Kind.adjustment => 'Balance adjustment',
     };
     final (icon, color) = switch (value.kind) {
       Kind.cardPayment => (
@@ -1546,13 +1571,17 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       Kind.refund => (Icons.undo_rounded, styles.of(value.category).color),
       Kind.transfer => (Icons.swap_horiz_rounded, const Color(0xff2f80ed)),
       Kind.inflow => (Icons.help_outline_rounded, ivyPurple),
+      Kind.adjustment => (Icons.tune_rounded, const Color(0xff9b9ba8)),
       Kind.expense => (
         styles.of(value.category).icon,
         styles.of(value.category).color,
       ),
     };
     final cents = signedCents(entry);
-    final moved = value.kind == Kind.transfer || value.kind == Kind.cardPayment;
+    final moved =
+        value.kind == Kind.transfer ||
+        value.kind == Kind.cardPayment ||
+        value.kind == Kind.adjustment;
     final incoming = cents > 0 && !moved;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -1648,6 +1677,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       accounts: shownAccounts,
       hiddenCount: activeAccounts.length - shownAccounts.length,
       onManageAccounts: () => navigate(Screen.accountSettings),
+      onAddAccount: addAccount,
       syncStatus: syncStatus,
       syncProblem: bankMessage != null || importWarning != null,
       onOpenSettings: () => navigate(Screen.settings),
@@ -1668,35 +1698,109 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       widget.database.setHidden(account.key, !show);
     },
     onEdit: editAccount,
+    onAdd: addAccount,
   );
 
-  /// Renames a bank account or sets its type, then rereads bank data so
-  /// every transaction shows the new name.
+  /// Edits an account's name, type, color and icon, or deletes a manual
+  /// one. Bank data is reread so every transaction shows the change.
   Future<void> editAccount(Account account) async {
-    if (account.bankId == null) {
+    if (account.bankId == null && !account.manual) {
       showBankNotice('Sample accounts can’t be edited.');
       return;
     }
-    final result = await showAccountEditor(context, account, canRename: true);
-    final store = widget.bankStore;
-    if (result == null || store == null || !mounted) return;
+    final result = await showAccountEditor(context, account);
+    if (result == null || !mounted) return;
+    final db = widget.database;
+    if (account.manual) {
+      if (result.delete) {
+        final gone = db.deleteManualAccount(account.key);
+        edits.removeWhere(
+          (id, value) => gone.contains(id) || gone.contains(value.pair),
+        );
+        excluded.remove(account.key);
+        await persistEdits();
+        if (accountFilter?.key == account.key) accountFilter = null;
+      } else {
+        db.updateManualAccount(
+          account.key,
+          name: result.name ?? account.name,
+          isCard: result.isCard,
+          color: result.color.toARGB32(),
+          icon: result.iconKey,
+        );
+      }
+      setState(() => manual = db.manualData);
+      return;
+    }
     accountOverrides[account.key] = {
       if (result.name != null &&
           result.name != (account.importedName ?? account.name))
         'name': result.name,
       'type': result.isCard ? 'card' : 'bank',
+      'color': result.color.toARGB32(),
+      'icon': result.iconKey,
     };
-    widget.database.saveAccountSettings(
+    final saved = accountOverrides[account.key] as Map;
+    db.saveAccountSettings(
       account.key,
-      name: accountOverrides[account.key]['name'] as String?,
-      type: accountOverrides[account.key]['type'] as String?,
+      name: saved['name'] as String?,
+      type: saved['type'] as String?,
+      color: saved['color'] as int?,
+      icon: saved['icon'] as String?,
     );
     final data = readBankData(
-      widget.database.snapshot,
+      db.snapshot,
       widget.reportingZone,
       overrides: accountOverrides,
     );
     if (mounted) setState(() => bank = data);
+  }
+
+  /// Adds a manual account. Sample data is switched off first: sample and
+  /// real data never mix.
+  Future<void> addAccount() async {
+    if (sampleMode) {
+      final sure = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Start using your own data?'),
+          content: const Text(
+            'Sample data will be hidden. Your manual accounts and any bank '
+            'you connect are kept separately from it.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      );
+      if (sure != true || !mounted) return;
+    }
+    final result = await showAccountEditor(
+      context,
+      null,
+      defaultCurrency: sampleMode || currencies.isEmpty ? 'CAD' : currency,
+    );
+    if (result == null || !mounted) return;
+    widget.database.addManualAccount(
+      name: result.name!,
+      currency: result.currency!,
+      isCard: result.isCard,
+      color: result.color.toARGB32(),
+      icon: result.iconKey,
+      balance: result.balance,
+      today: reportingNow,
+    );
+    setState(() {
+      manual = widget.database.manualData;
+      setWorkspace(false);
+    });
   }
 
   /// Posted money in and out this calendar month per account, transfers
@@ -1710,7 +1814,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           entry.date.year != now.year ||
           entry.date.month != now.month ||
           kind == Kind.transfer ||
-          kind == Kind.cardPayment) {
+          kind == Kind.cardPayment ||
+          kind == Kind.adjustment) {
         continue;
       }
       final cents = signedCents(entry);

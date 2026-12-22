@@ -1,11 +1,11 @@
 import 'wallet_models.dart';
 
 /// Money in is positive, money out negative, as the bank recorded it.
-int signedAmount(Entry entry) =>
-    entry.kind == Kind.expense ||
-        (entry.kind == Kind.transfer && entry.outgoingTransfer)
-    ? -entry.cents
-    : entry.cents;
+int signedAmount(Entry entry) => switch (entry.kind) {
+  Kind.expense => -entry.cents,
+  Kind.income || Kind.refund || Kind.inflow => entry.cents,
+  _ => entry.outgoingTransfer ? -entry.cents : entry.cents,
+};
 
 /// Days between two calendar dates, ignoring daylight-saving hours.
 int dayGap(DateTime a, DateTime b) => DateTime.utc(

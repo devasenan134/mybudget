@@ -1,8 +1,10 @@
 import 'dart:convert';
 
+import 'package:material_ui/material_ui.dart' show Color, Icons;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'bank_data.dart';
 import 'wallet_models.dart';
 
 /// Starter categories for a new install.
@@ -46,7 +48,14 @@ class BudgetDb {
           name text primary key, color integer not null, icon text not null);
         create table accounts(
           key text primary key, name text, type text,
-          hidden integer not null default 0);
+          hidden integer not null default 0, color integer, icon text,
+          manual integer not null default 0, currency text, created text);
+        create table transactions(
+          id integer primary key autoincrement,
+          account text not null references accounts(key),
+          date text not null, name text not null, cents integer not null,
+          outgoing integer not null, kind text not null, category text,
+          counterpart text, pair text);
       ''');
       if (preferences.getString('simplefin.snapshot') case final snapshot?) {
         _setValue('snapshot', snapshot);
@@ -183,25 +192,243 @@ class BudgetDb {
   void removeStyle(String name) =>
       database.execute('delete from category_styles where name = ?', [name]);
 
-  /// Renames and types of connected accounts by [Account.key], in the shape
-  /// [readBankData] takes.
+  /// Renames, types, colors and icons of connected accounts by
+  /// [Account.key], in the shape [readBankData] takes.
   Map<String, dynamic> get accountOverrides => {
     for (final row in database.select(
-      'select * from accounts where name is not null or type is not null',
+      'select * from accounts where manual = 0 and coalesce(name, type, '
+      'color, icon) is not null',
     ))
       row['key'] as String: {
-        if (row['name'] != null) 'name': row['name'],
-        if (row['type'] != null) 'type': row['type'],
+        for (final field in const ['name', 'type', 'color', 'icon'])
+          if (row[field] != null) field: row[field],
       },
   };
 
-  void saveAccountSettings(String key, {String? name, String? type}) =>
+  void saveAccountSettings(
+    String key, {
+    String? name,
+    String? type,
+    int? color,
+    String? icon,
+  }) => database.execute(
+    'insert into accounts(key, name, type, color, icon) values (?, ?, ?, ?, ?) '
+    'on conflict(key) do update set name = excluded.name, '
+    'type = excluded.type, color = excluded.color, icon = excluded.icon',
+    [key, name, type, color, icon],
+  );
+
+  /// Adds a manual account. A non-zero [balance] is saved as a balance
+  /// adjustment dated [today], so the balance is always the sum of the
+  /// account's transactions.
+  String addManualAccount({
+    required String name,
+    required String currency,
+    required bool isCard,
+    required int color,
+    required String icon,
+    required int balance,
+    required DateTime today,
+  }) {
+    final key = 'manual:${DateTime.now().microsecondsSinceEpoch}';
+    _transaction(() {
       database.execute(
-        'insert into accounts(key, name, type) values (?, ?, ?) '
-        'on conflict(key) do update set name = excluded.name, '
-        'type = excluded.type',
-        [key, name, type],
+        'insert into accounts(key, manual, name, currency, type, color, icon, '
+        'created) values (?, 1, ?, ?, ?, ?, ?, ?)',
+        [
+          key,
+          name,
+          currency,
+          isCard ? 'card' : 'bank',
+          color,
+          icon,
+          _date(today),
+        ],
       );
+      if (balance != 0) {
+        addTransaction(
+          account: key,
+          date: today,
+          name: 'Starting balance',
+          cents: balance.abs(),
+          outgoing: balance < 0,
+          kind: Kind.adjustment,
+        );
+      }
+    });
+    return key;
+  }
+
+  void updateManualAccount(
+    String key, {
+    required String name,
+    required bool isCard,
+    required int color,
+    required String icon,
+  }) => database.execute(
+    'update accounts set name = ?, type = ?, color = ?, icon = ? '
+    'where key = ? and manual = 1',
+    [name, isCard ? 'card' : 'bank', color, icon, key],
+  );
+
+  /// Deletes a manual account and its transactions. Their manual partners
+  /// become transfers to an account not in MyBudget; connected partners
+  /// lose their link in [edits] (returned so the caller can update its copy).
+  Set<String> deleteManualAccount(String key) {
+    final ids = {
+      for (final row in database.select(
+        'select id from transactions where account = ?',
+        [key],
+      ))
+        entryId(row['id'] as int),
+    };
+    _transaction(() {
+      database.execute('delete from transactions where account = ?', [key]);
+      database.execute(
+        'update transactions set counterpart = null, pair = null '
+        'where counterpart = ?',
+        [key],
+      );
+      database.execute('delete from accounts where key = ?', [key]);
+    });
+    return ids;
+  }
+
+  static String entryId(int id) => 'manual-tx:$id';
+  static int? rowId(String entryId) => entryId.startsWith('manual-tx:')
+      ? int.tryParse(entryId.substring('manual-tx:'.length))
+      : null;
+
+  static String _date(DateTime day) => DateTime.utc(
+    day.year,
+    day.month,
+    day.day,
+  ).toIso8601String().substring(0, 10);
+
+  /// Saves a manual transaction and returns its [Entry.id].
+  String addTransaction({
+    required String account,
+    required DateTime date,
+    required String name,
+    required int cents,
+    required bool outgoing,
+    required Kind kind,
+    String? category,
+    String? counterpart,
+    String? pair,
+  }) {
+    database.execute(
+      'insert into transactions(account, date, name, cents, outgoing, kind, '
+      'category, counterpart, pair) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        account,
+        _date(date),
+        name,
+        cents,
+        outgoing ? 1 : 0,
+        kind.name,
+        category,
+        counterpart,
+        pair,
+      ],
+    );
+    return entryId(database.lastInsertRowId);
+  }
+
+  void updateTransaction(
+    String id, {
+    required String account,
+    required DateTime date,
+    required String name,
+    required int cents,
+    required bool outgoing,
+    required Kind kind,
+    String? category,
+    String? counterpart,
+    String? pair,
+  }) => database.execute(
+    'update transactions set account = ?, date = ?, name = ?, cents = ?, '
+    'outgoing = ?, kind = ?, category = ?, counterpart = ?, pair = ? '
+    'where id = ?',
+    [
+      account,
+      _date(date),
+      name,
+      cents,
+      outgoing ? 1 : 0,
+      kind.name,
+      category,
+      counterpart,
+      pair,
+      rowId(id),
+    ],
+  );
+
+  void deleteTransaction(String id) =>
+      database.execute('delete from transactions where id = ?', [rowId(id)]);
+
+  /// Manual accounts with their transactions; each balance is the sum of
+  /// the account's transactions.
+  BankData get manualData {
+    final rows = database.select(
+      'select * from accounts where manual = 1 order by created, key',
+    );
+    final transactions = database.select(
+      'select * from transactions order by date desc, id desc',
+    );
+    final balances = <String, int>{};
+    final accounts = <String, Account>{};
+    final entries = <Entry>[];
+    // Entries hold their Account, so balances are summed first.
+    for (final row in transactions) {
+      final signed = switch (Kind.values.byName(row['kind'] as String)) {
+        Kind.expense => -1,
+        Kind.income || Kind.refund || Kind.inflow => 1,
+        _ => row['outgoing'] == 1 ? -1 : 1,
+      };
+      balances.update(
+        row['account'] as String,
+        (sum) => sum + signed * (row['cents'] as int),
+        ifAbsent: () => signed * (row['cents'] as int),
+      );
+    }
+    for (final row in rows) {
+      final key = row['key'] as String;
+      accounts[key] = Account(
+        row['name'] as String,
+        row['currency'] as String,
+        balances[key] ?? 0,
+        accountIcons[row['icon']] ?? Icons.account_balance_wallet_outlined,
+        manualId: key,
+        isCard: row['type'] == 'card',
+        color: row['color'] == null ? null : Color(row['color'] as int),
+      );
+    }
+    for (final row in transactions) {
+      if (accounts[row['account']] case final account?) {
+        entries.add(_entry(row, account));
+      }
+    }
+    return BankData(accounts.values.toList(), entries);
+  }
+
+  static DateTime _localDay(String date) {
+    final day = DateTime.parse(date);
+    return DateTime(day.year, day.month, day.day);
+  }
+
+  Entry _entry(Row row, Account account) => Entry(
+    entryId(row['id'] as int),
+    account,
+    _localDay(row['date'] as String),
+    row['name'] as String,
+    row['cents'] as int,
+    Kind.values.byName(row['kind'] as String),
+    category: row['category'] as String?,
+    outgoingTransfer: row['outgoing'] == 1,
+    counterpart: row['counterpart'] as String?,
+    pair: row['pair'] as String?,
+  );
 
   /// Accounts switched off in Settings › Accounts.
   Set<String> get hidden => {

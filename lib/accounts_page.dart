@@ -10,7 +10,7 @@ import 'ivy_style.dart';
 
 const _green = ivyGreen;
 
-/// Card colors, picked from the account key so each keeps its color.
+/// Default card colors, picked from the account key so each keeps its color.
 const _accountColors = [
   ivyGreen,
   Color(0xff243b7a),
@@ -21,6 +21,7 @@ const _accountColors = [
 ];
 
 Color accountColor(Account account) =>
+    account.color ??
     _accountColors[account.key.codeUnits.fold(0, (a, b) => a + b) %
         _accountColors.length];
 
@@ -34,6 +35,7 @@ class AccountsPage extends StatelessWidget {
     required this.onOpenAccount,
     this.hiddenCount = 0,
     this.onManageAccounts,
+    this.onAddAccount,
     this.syncStatus,
     this.syncProblem = false,
     this.onOpenSettings,
@@ -51,6 +53,7 @@ class AccountsPage extends StatelessWidget {
   /// Accounts switched off, mentioned so they are easy to find again.
   final int hiddenCount;
   final VoidCallback? onManageAccounts;
+  final VoidCallback? onAddAccount;
 
   /// One-line bank sync summary; null hides it (no bank store).
   final String? syncStatus;
@@ -99,6 +102,18 @@ class AccountsPage extends StatelessWidget {
                   : 'Manage accounts',
             ),
             onPressed: onManageAccounts,
+          ),
+        if (onAddAccount != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              icon: const Icon(Icons.add),
+              label: const Text('Add account'),
+              onPressed: onAddAccount,
+            ),
           ),
       ],
     );

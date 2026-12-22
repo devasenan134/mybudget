@@ -272,51 +272,16 @@ Future<CategoryEdit?> showCategoryEditor(
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final option in categoryColors)
-                    Semantics(
-                      selected: option == color,
-                      label: 'Color',
-                      button: true,
-                      child: InkResponse(
-                        onTap: () => update(() => color = option),
-                        child: CircleAvatar(
-                          radius: 17,
-                          backgroundColor: option,
-                          child: option == color
-                              ? Icon(Icons.check, color: onColor(option))
-                              : null,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+              colorChoices(color, (option) => update(() => color = option)),
               const SizedBox(height: 18),
               const Text('Icon', style: TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final MapEntry(:key, :value) in categoryIcons.entries)
-                    IconButton.filledTonal(
-                      tooltip: key,
-                      isSelected: key == iconKey,
-                      style: IconButton.styleFrom(
-                        backgroundColor: key == iconKey
-                            ? color
-                            : context.ivy.surface,
-                        foregroundColor: key == iconKey
-                            ? onColor(color)
-                            : context.ivy.ink,
-                      ),
-                      icon: Icon(value),
-                      onPressed: () => update(() => iconKey = key),
-                    ),
-                ],
+              iconChoices(
+                sheet,
+                categoryIcons,
+                iconKey,
+                color,
+                (key) => update(() => iconKey = key),
               ),
               const SizedBox(height: 22),
               FilledButton(
@@ -338,3 +303,52 @@ Future<CategoryEdit?> showCategoryEditor(
     ),
   );
 }
+
+/// A row of color swatches; [selected] shows a check.
+Widget colorChoices(Color selected, ValueChanged<Color> onPick) => Wrap(
+  spacing: 10,
+  runSpacing: 10,
+  children: [
+    for (final option in categoryColors)
+      Semantics(
+        selected: option == selected,
+        label: 'Color',
+        button: true,
+        child: InkResponse(
+          onTap: () => onPick(option),
+          child: CircleAvatar(
+            radius: 17,
+            backgroundColor: option,
+            child: option == selected
+                ? Icon(Icons.check, color: onColor(option))
+                : null,
+          ),
+        ),
+      ),
+  ],
+);
+
+/// Icon buttons from [icons]; the [selected] key is filled with [color].
+Widget iconChoices(
+  BuildContext context,
+  Map<String, IconData> icons,
+  String selected,
+  Color color,
+  ValueChanged<String> onPick,
+) => Wrap(
+  spacing: 6,
+  runSpacing: 6,
+  children: [
+    for (final MapEntry(:key, :value) in icons.entries)
+      IconButton.filledTonal(
+        tooltip: key,
+        isSelected: key == selected,
+        style: IconButton.styleFrom(
+          backgroundColor: key == selected ? color : context.ivy.surface,
+          foregroundColor: key == selected ? onColor(color) : context.ivy.ink,
+        ),
+        icon: Icon(value),
+        onPressed: () => onPick(key),
+      ),
+  ],
+);
