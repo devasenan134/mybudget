@@ -53,6 +53,7 @@ void main() {
     BudgetDb(raw, preferences);
     raw.execute('drop table rules');
     raw.execute('drop table planned');
+    raw.execute('drop table budgets');
     raw.userVersion = 1;
     final db = BudgetDb(raw, preferences);
     db.saveRule(null, 'COSTCO', Kind.expense, 'Groceries');

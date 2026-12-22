@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'bank_data.dart';
+import 'budgets.dart';
 import 'planned.dart';
 import 'wallet_models.dart';
 
@@ -37,7 +38,7 @@ class BudgetDb {
         database.userVersion = 2;
       });
     }
-    // 0.8.0: planned payments.
+    // 0.8.0: planned payments and budgets.
     if (database.userVersion == 2) {
       _transaction(() {
         database.execute('''
@@ -46,6 +47,9 @@ class BudgetDb {
             kind text not null, name text not null, category text,
             cents integer not null, start text not null,
             every integer not null, unit text, done integer not null);
+          create table budgets(
+            id integer primary key autoincrement, name text not null,
+            cents integer not null, currency text not null, categories text);
         ''');
         database.userVersion = 3;
       });
@@ -631,6 +635,49 @@ class BudgetDb {
   void deletePlanned(int id) =>
       database.execute('delete from planned where id = ?', [id]);
 
+  List<Budget> get budgets => [
+    for (final row in database.select('select * from budgets order by id'))
+      Budget(
+        id: row['id'] as int,
+        name: row['name'] as String,
+        cents: row['cents'] as int,
+        currency: row['currency'] as String,
+        categories: switch (row['categories']) {
+          final String json => (jsonDecode(json) as List).cast<String>(),
+          _ => null,
+        },
+      ),
+  ];
+
+  /// Adds [budget] when its id is null; otherwise replaces it.
+  void saveBudget(Budget budget) {
+    final values = [
+      budget.name,
+      budget.cents,
+      budget.currency,
+      switch (budget.categories) {
+        final names? => jsonEncode(names),
+        null => null,
+      },
+    ];
+    if (budget.id == null) {
+      database.execute(
+        'insert into budgets(name, cents, currency, categories) '
+        'values (?, ?, ?, ?)',
+        values,
+      );
+    } else {
+      database.execute(
+        'update budgets set name = ?, cents = ?, currency = ?, '
+        'categories = ? where id = ?',
+        [...values, budget.id],
+      );
+    }
+  }
+
+  void deleteBudget(int id) =>
+      database.execute('delete from budgets where id = ?', [id]);
+
   /// Moves rules and manual transactions from category [old] to [name];
   /// null deletes the category: manual rows become Uncategorized and its
   /// rules are removed.
@@ -640,6 +687,28 @@ class BudgetDb {
       name,
       old,
     ]);
+    // A budget left with no categories is deleted, not made a total budget.
+    for (final budget in budgets) {
+      final names = budget.categories;
+      if (names == null || !names.contains(old)) continue;
+      final renamed = [
+        for (final n in names)
+          if (n != old) n else ?name,
+      ];
+      if (renamed.isEmpty) {
+        deleteBudget(budget.id!);
+      } else {
+        saveBudget(
+          Budget(
+            id: budget.id,
+            name: budget.name,
+            cents: budget.cents,
+            currency: budget.currency,
+            categories: renamed.toSet().toList(),
+          ),
+        );
+      }
+    }
     if (name == null) {
       database.execute('delete from rules where category = ?', [old]);
     } else {

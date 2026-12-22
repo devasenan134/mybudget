@@ -184,6 +184,7 @@ class SettingsPage extends StatelessWidget {
     this.onManageTags,
     this.onManageRules,
     this.onManagePlanned,
+    this.onManageBudgets,
     this.onExport,
     this.onImport,
     this.onAppUpdates,
@@ -207,6 +208,7 @@ class SettingsPage extends StatelessWidget {
 
   /// Null hides Planned payments (sample data).
   final VoidCallback? onManagePlanned;
+  final VoidCallback? onManageBudgets;
 
   /// Share transactions as CSV, and read categories back from one.
   final VoidCallback? onExport;
@@ -310,6 +312,19 @@ class SettingsPage extends StatelessWidget {
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: onManagePlanned,
+                ),
+              if (onManageBudgets != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.savings_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('Budgets'),
+                  subtitle: const Text(
+                    'Monthly limits by category or for all spending',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onManageBudgets,
                 ),
               if (onManageTags != null)
                 ListTile(

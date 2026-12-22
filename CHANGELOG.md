@@ -2,13 +2,17 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
-## Unreleased, phase 3
+## Unreleased, phases 3 and 4
 
 - **Planned payments** in Settings › Planned payments: expenses and income due once or every N days, weeks, months or years. Monthly and yearly dates keep their first day, so one set for the 31st lands on the last day of shorter months.
 - The current month's Overview shows **Overdue** and **Upcoming** (next 30 days) planned payments with **Pay** and **Skip**, and **Skip all** for every overdue date.
 - Paying on a manual account adds the transaction dated today. On a connected account it only marks the date paid (**Mark paid**), since the bank brings the transaction on its next sync.
 - The Planned payments screen opens with the **balance** now and after the planned payments due in the next 30 days, overdue ones included.
-- The database moves to schema version 3 (the `planned` table).
+- **Budgets** in Settings › Budgets: a monthly limit in one currency for one or more categories, or for all spending when none are chosen. Spending counts exactly as on Overview, refunds netted and pending transactions left out.
+- Overview shows each budget for the selected month and currency with a spent-versus-limit bar that turns red when over.
+- The Budgets screen opens with what's **left to spend**: the all-spending budget's remainder when there is one, otherwise the category budgets' remainders added up.
+- Renaming a category renames it in budgets. Deleting a category removes it from budgets, and deletes a budget left with none.
+- The database moves to schema version 3 (the `planned` and `budgets` tables).
 
 ## 0.7.4 (build 5017)
 

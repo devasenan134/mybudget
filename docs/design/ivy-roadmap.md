@@ -31,7 +31,7 @@ Each phase below ships as its own Android release.
 | Tags on transactions | Done in 0.7.0: several per transaction, filter on Transactions, managed in Settings | 2 |
 | Planned payments, one-time and recurring, with Upcoming/Overdue on Overview and Pay, Skip, Skip all | Done. Pay on a connected account only marks the date paid; the bank brings the transaction | 3 |
 | Balance screen: current balance and balance after planned payments | Done as the top card of Settings › Planned payments, through the next 30 days | 3 |
-| Budgets: category, multi-category or total; spent-versus-limit bar; remaining total | Build | 4 |
+| Budgets: category, multi-category or total; spent-versus-limit bar; remaining total | Done. Monthly only, one currency each | 4 |
 | Search | Build | 5 |
 | Reports with filters (type, period, accounts, categories, amount, keywords, tags) and CSV export | Build | 5 |
 | Backup and restore: all data as one JSON file | Build | 6 |

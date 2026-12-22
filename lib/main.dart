@@ -37,6 +37,7 @@ import 'monthly_report.dart';
 import 'overview_widgets.dart';
 import 'settings_page.dart';
 import 'simplefin.dart';
+import 'budgets.dart';
 import 'planned.dart';
 import 'rules.dart';
 import 'spending_chart.dart';
@@ -62,6 +63,7 @@ enum Screen {
   tags,
   rules,
   planned,
+  budgets,
 }
 
 const accounts = [
@@ -307,6 +309,112 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   late List<CategoryRule> rules = widget.database.rules;
   late List<PlannedPayment> planned = widget.database.planned;
+  late List<Budget> budgets = widget.database.budgets;
+
+  List<Budget> get shownBudgets => [
+    for (final budget in budgets)
+      if (budget.currency == currency) budget,
+  ];
+
+  Future<void> editBudget(Budget? budget) async {
+    final result = await showBudgetEditor(
+      context,
+      currency: budget?.currency ?? currency,
+      categories: categories,
+      budget: budget,
+    );
+    if (result == null || !mounted) return;
+    final db = widget.database;
+    if (result.budget case final saved?) {
+      db.saveBudget(saved);
+    } else {
+      db.deleteBudget(budget!.id!);
+    }
+    setState(() => budgets = db.budgets);
+  }
+
+  Widget budgetCard(Budget budget, MonthlyReport report) => BudgetCard(
+    key: Key('budget-${budget.id}'),
+    budget: budget,
+    spent: budget.spent(report),
+    money: (cents) => money(cents, budget.currency),
+    color: budget.categories?.length == 1
+        ? styles.of(budget.categories!.single).color
+        : ivyGreen,
+    onTap: () => editBudget(budget),
+  );
+
+  /// Overview: each budget in the selected currency for the selected month.
+  List<Widget> budgetSection(MonthlyReport report) {
+    if (sampleMode) return const [];
+    final shown = shownBudgets;
+    return [
+      const SizedBox(height: 22),
+      sectionHeader(
+        'Budgets',
+        action: shown.isEmpty ? 'Add' : 'See all',
+        onAction: shown.isEmpty
+            ? () => editBudget(null)
+            : () => navigate(Screen.budgets),
+      ),
+      if (shown.isEmpty)
+        const Text('Set a monthly limit for a category or all spending.')
+      else
+        for (final budget in shown) budgetCard(budget, report),
+    ];
+  }
+
+  /// Settings › Budgets: what's left this month, then every budget.
+  List<Widget> budgetList() {
+    final report = monthReport;
+    final shown = shownBudgets;
+    final left = leftToSpend(shown, report);
+    return [
+      Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: c.inverse,
+          borderRadius: BorderRadius.circular(28),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              left < 0
+                  ? 'Over budget in ${DateFormat.yMMMM().format(month)}'
+                  : 'Left to spend in ${DateFormat.yMMMM().format(month)}',
+              style: TextStyle(color: c.onInverse),
+            ),
+            const SizedBox(height: 6),
+            MoneyText(
+              money(left.abs()),
+              size: 30,
+              color: left < 0 ? ivyRed : c.onInverse,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: c.inverse,
+          foregroundColor: c.onInverse,
+          minimumSize: const Size.fromHeight(48),
+        ),
+        icon: const Icon(Icons.add),
+        label: const Text('Add budget'),
+        onPressed: () => editBudget(null),
+      ),
+      const SizedBox(height: 14),
+      if (shown.isEmpty) Text('No $currency budgets yet.'),
+      for (final budget in shown) budgetCard(budget, report),
+      if (budgets.length > shown.length)
+        Text(
+          '${budgets.length - shown.length} more in other currencies.',
+          style: TextStyle(color: c.muted),
+        ),
+    ];
+  }
 
   DateTime get today {
     final now = reportingNow;
@@ -1217,6 +1325,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             Screen.tags => 'Tags',
             Screen.rules => 'Rules',
             Screen.planned => 'Planned payments',
+            Screen.budgets => 'Budgets',
             _ => 'MyBudget',
           }, style: TextStyle(fontWeight: FontWeight.w800, color: foreground)),
           actions: [
@@ -1249,6 +1358,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 Screen.tags => [tagList()],
                 Screen.rules => [ruleList()],
                 Screen.planned => plannedList(),
+                Screen.budgets => budgetList(),
                 _ => accountList(),
               },
             ),
@@ -1544,6 +1654,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         ),
       if (!sampleMode) ...coverageNotes(),
       ...plannedSection(),
+      ...budgetSection(report),
       const SizedBox(height: 22),
       sectionHeader(
         'Spending breakdown',
@@ -2347,6 +2458,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onManageTags: () => navigate(Screen.tags),
     onManageRules: () => navigate(Screen.rules),
     onManagePlanned: sampleMode ? null : () => navigate(Screen.planned),
+    onManageBudgets: sampleMode ? null : () => navigate(Screen.budgets),
     onExport: sampleMode ? null : exportTransactions,
     onImport: sampleMode ? null : importCategories,
     reportingZone: widget.reportingZone?.name,
@@ -2444,6 +2556,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         widget.database.renameCategoryEverywhere(old!, null);
         rules = widget.database.rules;
         planned = widget.database.planned;
+        budgets = widget.database.budgets;
         manual = widget.database.manualData;
         if (reportLine?.category == old) reportLine = null;
       });
@@ -2479,6 +2592,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         widget.database.renameCategoryEverywhere(old, name);
         rules = widget.database.rules;
         planned = widget.database.planned;
+        budgets = widget.database.budgets;
         manual = widget.database.manualData;
         if (reportLine?.category == old) {
           reportLine = ReportLine.category(name);

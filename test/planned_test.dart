@@ -107,6 +107,7 @@ void main() {
     final raw = sqlite3.openInMemory();
     BudgetDb(raw, preferences);
     raw.execute('drop table planned');
+    raw.execute('drop table budgets');
     raw.userVersion = 2;
     final db = BudgetDb(raw, preferences);
     db.savePlanned(plan(DateTime(2027, 1, 1)));

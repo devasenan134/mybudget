@@ -100,5 +100,9 @@ _Avoid_: filter, auto-category
 A **Transaction type** and **Category** MyBudget copies onto an unedited **Connected account** transaction when the user gave at least two earlier transactions from the same merchant, with money moving the same way, the same type and category. A merchant the user splits across categories teaches nothing. It counts right away and stays in **Needs review** until confirmed. **Category rules** and **Detected transfers** take precedence.
 _Avoid_: AI category, prediction
 
+**Budget**
+A monthly spending limit in one currency for one or more **Categories**, or for all **Spending** when none are chosen. Spent counts the same way as Overview's **Spending**: refunds netted, **Pending transactions** left out. Left to spend is the all-spending budget's remainder when there is one, otherwise the category budgets' remainders added up.
+_Avoid_: limit, envelope
+
 **Needs review**
 A transaction filter for items awaiting a category assignment, confirmation of a suggested **Transfer** or **Refund** match, confirmation of a **Detected transfer**, or confirmation of a **Learned category**.
