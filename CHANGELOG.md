@@ -2,7 +2,7 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
-## Unreleased, phase 6
+## 0.10.0 (build 5020), phase 6
 
 - **Back up data** shares everything as one JSON file: accounts, manual transactions, edits, categories, rules, tags, planned payments, budgets, settings and the last SimpleFin import. It isn't encrypted. The SimpleFin access URL is never included.
 - **Restore from backup** checks the whole file, asks before replacing everything, and replaces it in one step, so a bad file changes nothing. It works from sample data too, for setting up a new phone. Reconnect SimpleFin afterwards.
