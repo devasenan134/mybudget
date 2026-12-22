@@ -1,5 +1,4 @@
-import 'package:flutter/widgets.dart'
-    show AppLifecycleState, Offset, Scrollable;
+import 'package:flutter/widgets.dart' show AppLifecycleState, Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mybudget/app_lock.dart';
 import 'package:mybudget/budget_db.dart';
@@ -63,7 +62,10 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('App lock'), 300);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+    await Scrollable.ensureVisible(
+      tester.element(find.text('App lock')),
+      alignment: 0.5,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('App lock'));
     await tester.pumpAndSettle();

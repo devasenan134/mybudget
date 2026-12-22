@@ -28,6 +28,7 @@ class IvyColors extends ThemeExtension<IvyColors> {
     required this.muted,
     required this.inverse,
     required this.onInverse,
+    this.glass = false,
   });
 
   /// Page background.
@@ -44,6 +45,10 @@ class IvyColors extends ThemeExtension<IvyColors> {
   /// The spending card: dark in light mode, light in dark mode.
   final Color inverse;
   final Color onInverse;
+
+  /// Liquid Glass: [card] is translucent and pages sit on a coloured
+  /// backdrop instead of [canvas].
+  final bool glass;
 
   static const light = IvyColors(
     canvas: ivyCanvas,
@@ -74,6 +79,7 @@ class IvyColors extends ThemeExtension<IvyColors> {
     Color? muted,
     Color? inverse,
     Color? onInverse,
+    bool? glass,
   }) => IvyColors(
     canvas: canvas ?? this.canvas,
     card: card ?? this.card,
@@ -82,6 +88,7 @@ class IvyColors extends ThemeExtension<IvyColors> {
     muted: muted ?? this.muted,
     inverse: inverse ?? this.inverse,
     onInverse: onInverse ?? this.onInverse,
+    glass: glass ?? this.glass,
   );
 
   @override
@@ -95,6 +102,7 @@ class IvyColors extends ThemeExtension<IvyColors> {
       muted: Color.lerp(muted, other.muted, t)!,
       inverse: Color.lerp(inverse, other.inverse, t)!,
       onInverse: Color.lerp(onInverse, other.onInverse, t)!,
+      glass: t < 0.5 ? glass : other.glass,
     );
   }
 }
@@ -110,22 +118,34 @@ extension IvyContext on BuildContext {
   }
 }
 
-/// The app theme for [brightness], with matching [IvyColors].
-ThemeData ivyTheme(Brightness brightness) {
-  final colors = brightness == Brightness.dark
-      ? IvyColors.dark
-      : IvyColors.light;
+/// The app theme for [brightness], with matching [IvyColors]. [accent]
+/// colours selection and links; [glass] makes cards and bars translucent.
+ThemeData ivyTheme(Brightness brightness, {Color? accent, bool glass = false}) {
+  final dark = brightness == Brightness.dark;
+  final solid = dark ? IvyColors.dark : IvyColors.light;
+  final colors = glass
+      ? solid.copyWith(
+          card: dark ? const Color(0x8c23232d) : const Color(0xa8ffffff),
+          surface: dark ? const Color(0x2effffff) : const Color(0x14000000),
+          glass: true,
+        )
+      : solid;
+  final primary = accent ?? (dark ? const Color(0xff9d88ff) : ivyPurple);
+  // A thin bright rim, like light catching the edge of glass.
+  final rim = glass
+      ? BorderSide(
+          color: dark ? const Color(0x1fffffff) : const Color(0x99ffffff),
+        )
+      : BorderSide.none;
   final base = ThemeData(brightness: brightness, useMaterial3: true);
   return ThemeData(
     brightness: brightness,
     useMaterial3: true,
     fontFamily: 'Raleway',
     colorScheme: ColorScheme.fromSeed(
-      seedColor: ivyPurple,
+      seedColor: primary,
       brightness: brightness,
-      primary: brightness == Brightness.dark
-          ? const Color(0xff9d88ff)
-          : ivyPurple,
+      primary: primary,
       surface: colors.canvas,
     ),
     scaffoldBackgroundColor: colors.canvas,
@@ -133,7 +153,10 @@ ThemeData ivyTheme(Brightness brightness) {
     cardTheme: CardThemeData(
       color: colors.card,
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: rim,
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.card,
@@ -145,8 +168,9 @@ ThemeData ivyTheme(Brightness brightness) {
       foregroundColor: colors.ink,
       surfaceTintColor: Colors.transparent,
     ),
-    bottomSheetTheme: BottomSheetThemeData(backgroundColor: colors.card),
-    dialogTheme: DialogThemeData(backgroundColor: colors.card),
+    // Sheets and dialogs stay solid so their text never sits on two layers.
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: solid.card),
+    dialogTheme: DialogThemeData(backgroundColor: solid.card),
     chipTheme: ChipThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     ),

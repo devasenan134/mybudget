@@ -25,6 +25,7 @@ import 'account_settings_page.dart';
 import 'app_lock.dart';
 import 'accounts_page.dart';
 import 'app_updates.dart';
+import 'appearance.dart';
 import 'app_updates_page.dart';
 import 'bank_data.dart';
 import 'bank_store.dart';
@@ -258,6 +259,13 @@ class _MyBudgetState extends State<MyBudget> {
     orElse: () => ThemeMode.system,
   );
 
+  late Appearance appearance = Appearance.load(widget.preferences);
+
+  Future<void> setAppearance(Appearance value) async {
+    setState(() => appearance = value);
+    await value.save(widget.preferences);
+  }
+
   Future<void> setThemeMode(ThemeMode mode) async {
     setState(() => themeMode = mode);
     await widget.preferences.setString('themeMode', mode.name);
@@ -268,9 +276,22 @@ class _MyBudgetState extends State<MyBudget> {
     return MaterialApp(
       title: 'Margin',
       debugShowCheckedModeBanner: false,
-      theme: ivyTheme(Brightness.light),
-      darkTheme: ivyTheme(Brightness.dark),
+      theme: ivyTheme(
+        Brightness.light,
+        accent: appearance.colors.light,
+        glass: appearance.glass,
+      ),
+      darkTheme: ivyTheme(
+        Brightness.dark,
+        accent: appearance.colors.dark,
+        glass: appearance.glass,
+      ),
       themeMode: themeMode,
+      builder: (context, child) => AppearanceScope(
+        value: appearance,
+        onChanged: setAppearance,
+        child: child!,
+      ),
       home: Wallet(
         key: ValueKey(restores),
         onRestored: () => setState(() => restores++),
@@ -1920,7 +1941,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     if (locked) return lockScreen();
     checkSubscriptions();
-    final background = c.canvas;
+    final background = c.glass ? Colors.transparent : c.canvas;
     final foreground = c.ink;
     return PopScope(
       canPop: backStack.isEmpty,
@@ -1938,121 +1959,132 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           if (hideIncome && revealed) Secret.income,
         },
         onHide: hideAgain,
-        child: Scaffold(
-          backgroundColor: background,
-          appBar: AppBar(
+        child: glassBackdrop(
+          Scaffold(
+            // Liquid Glass: pages scroll on under the frosted tab bar.
+            extendBody: c.glass,
             backgroundColor: background,
-            foregroundColor: foreground,
-            surfaceTintColor: Colors.transparent,
-            leading: backStack.isEmpty ? null : BackButton(onPressed: goBack),
-            title: Text(
-              switch (screen) {
-                Screen.settings => 'Settings',
-                Screen.categories => 'Categories',
-                Screen.chart => 'Spending by category',
-                Screen.transactions => 'Transactions',
-                Screen.accountSettings => 'Accounts',
-                Screen.tags => 'Tags',
-                Screen.rules => 'Rules',
-                Screen.planned => 'Planned payments',
-                Screen.budgets => 'Budgets',
-                Screen.reports => 'Reports',
-                _ => 'Margin',
-              },
-              style: TextStyle(fontWeight: FontWeight.w600, color: foreground),
-            ),
-            actions: [
-              if (sampleMode && onTab)
-                const Padding(
-                  padding: EdgeInsets.only(right: 4),
-                  child: Chip(label: Text('Sample data')),
-                ),
-              if (onTab)
-                IconButton(
-                  tooltip: 'Reports',
-                  icon: const Icon(Icons.insights_outlined),
-                  onPressed: () => navigate(Screen.reports),
-                ),
-              if (onTab)
-                IconButton(
-                  tooltip: 'Settings',
-                  icon: const Icon(Icons.settings_outlined),
-                  onPressed: () => navigate(Screen.settings),
-                ),
-              const SizedBox(width: 8),
-            ],
-          ),
-          body: SafeArea(
-            child: pageTransition(switch (screen) {
-              Screen.overview => overview(),
-              Screen.chart => chart(),
-              _ => ListView(
-                key: ValueKey(screen),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
-                children: switch (screen) {
-                  Screen.transactions => transactions(),
-                  Screen.settings => [settings()],
-                  Screen.categories => [categoryList()],
-                  Screen.accountSettings => [accountSettings()],
-                  Screen.tags => [tagList()],
-                  Screen.rules => [ruleList()],
-                  Screen.planned => plannedList(),
-                  Screen.budgets => budgetList(),
-                  Screen.reports => reportList(),
-                  _ => accountList(),
+            appBar: AppBar(
+              backgroundColor: background,
+              foregroundColor: foreground,
+              surfaceTintColor: Colors.transparent,
+              leading: backStack.isEmpty ? null : BackButton(onPressed: goBack),
+              title: Text(
+                switch (screen) {
+                  Screen.settings => 'Settings',
+                  Screen.categories => 'Categories',
+                  Screen.chart => 'Spending by category',
+                  Screen.transactions => 'Transactions',
+                  Screen.accountSettings => 'Accounts',
+                  Screen.tags => 'Tags',
+                  Screen.rules => 'Rules',
+                  Screen.planned => 'Planned payments',
+                  Screen.budgets => 'Budgets',
+                  Screen.reports => 'Reports',
+                  _ => 'Margin',
                 },
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: foreground,
+                ),
               ),
-            }),
-          ),
-          floatingActionButton: !onTab || backStack.isNotEmpty
-              ? null
-              : AddButton(
-                  actions: const [
-                    (
-                      label: 'Expense',
-                      icon: Icons.north_east_rounded,
-                      color: ivyRed,
-                    ),
-                    (
-                      label: 'Income',
-                      icon: Icons.south_west_rounded,
-                      color: ivyGreen,
-                    ),
-                    (
-                      label: 'Transfer',
-                      icon: Icons.swap_horiz_rounded,
-                      color: Color(0xff2f80ed),
-                    ),
-                  ],
-                  onSelected: (index) => addManualTransaction(
-                    kind: [Kind.expense, Kind.income, Kind.transfer][index],
+              actions: [
+                if (sampleMode && onTab)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 4),
+                    child: Chip(label: Text('Sample data')),
                   ),
-                ),
-          bottomNavigationBar: !onTab || backStack.isNotEmpty
-              ? null
-              : NavigationBar(
-                  selectedIndex: screen.index,
-                  onDestinationSelected: (index) {
-                    backStack.clear();
-                    navigate(Screen.values[index]);
+                if (onTab)
+                  IconButton(
+                    tooltip: 'Reports',
+                    icon: const Icon(Icons.insights_outlined),
+                    onPressed: () => navigate(Screen.reports),
+                  ),
+                if (onTab)
+                  IconButton(
+                    tooltip: 'Settings',
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: () => navigate(Screen.settings),
+                  ),
+                const SizedBox(width: 8),
+              ],
+            ),
+            body: SafeArea(
+              bottom: !c.glass,
+              child: pageTransition(switch (screen) {
+                Screen.overview => overview(),
+                Screen.chart => chart(),
+                _ => ListView(
+                  key: ValueKey(screen),
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
+                  children: switch (screen) {
+                    Screen.transactions => transactions(),
+                    Screen.settings => [settings()],
+                    Screen.categories => [categoryList()],
+                    Screen.accountSettings => [accountSettings()],
+                    Screen.tags => [tagList()],
+                    Screen.rules => [ruleList()],
+                    Screen.planned => plannedList(),
+                    Screen.budgets => budgetList(),
+                    Screen.reports => reportList(),
+                    _ => accountList(),
                   },
-                  destinations: const [
-                    NavigationDestination(
-                      icon: Icon(Icons.home_outlined),
-                      selectedIcon: Icon(Icons.home_rounded),
-                      label: 'Overview',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.account_balance_wallet_outlined),
-                      selectedIcon: Icon(Icons.account_balance_wallet),
-                      label: 'Accounts',
-                    ),
-                  ],
                 ),
+              }),
+            ),
+            floatingActionButton: !onTab || backStack.isNotEmpty
+                ? null
+                : AddButton(
+                    actions: const [
+                      (
+                        label: 'Expense',
+                        icon: Icons.north_east_rounded,
+                        color: ivyRed,
+                      ),
+                      (
+                        label: 'Income',
+                        icon: Icons.south_west_rounded,
+                        color: ivyGreen,
+                      ),
+                      (
+                        label: 'Transfer',
+                        icon: Icons.swap_horiz_rounded,
+                        color: Color(0xff2f80ed),
+                      ),
+                    ],
+                    onSelected: (index) => addManualTransaction(
+                      kind: [Kind.expense, Kind.income, Kind.transfer][index],
+                    ),
+                  ),
+            bottomNavigationBar: !onTab || backStack.isNotEmpty
+                ? null
+                : NavigationBar(
+                    selectedIndex: screen.index,
+                    onDestinationSelected: (index) {
+                      backStack.clear();
+                      navigate(Screen.values[index]);
+                    },
+                    destinations: const [
+                      NavigationDestination(
+                        icon: Icon(Icons.home_outlined),
+                        selectedIcon: Icon(Icons.home_rounded),
+                        label: 'Overview',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.account_balance_wallet_outlined),
+                        selectedIcon: Icon(Icons.account_balance_wallet),
+                        label: 'Accounts',
+                      ),
+                    ],
+                  ).frosted(c.glass),
+          ),
         ),
       ),
     );
   }
+
+  Widget glassBackdrop(Widget page) =>
+      c.glass ? GlassBackdrop(child: page) : page;
 
   Widget title(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 12),
@@ -2438,13 +2470,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ),
           PinnedHeaderSliver(
             child: ColoredBox(
-              color: c.canvas,
+              color: c.glass ? Colors.transparent : c.canvas,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                 child: Material(
                   color: c.card,
                   borderRadius: BorderRadius.circular(16),
-                  elevation: compactHeader ? 2 : 0,
+                  elevation: compactHeader && !c.glass ? 2 : 0,
                   animationDuration: MediaQuery.disableAnimationsOf(context)
                       ? Duration.zero
                       : const Duration(milliseconds: 180),
@@ -2452,7 +2484,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     padding: const EdgeInsets.only(right: 12),
                     child: dateControls(compactLine: money(report.netCashFlow)),
                   ),
-                ),
+                ).frosted(c.glass, radius: 16),
               ),
             ),
           ),

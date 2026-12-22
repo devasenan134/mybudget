@@ -4,6 +4,7 @@ Android releases are published on GitHub with a signed ARM64 APK. The app checks
 
 ## Unreleased
 
+- **Appearance** in Settings: Light, Dark or System; an accent colour (Violet, Blue, Teal, Orange, Pink or Graphite) for selection, switches and links; and **Liquid Glass**, which puts translucent cards and a frosted tab bar and month bar over soft pools of colour. Sheets and dialogs stay solid so their text stays easy to read.
 - **Spending colours no longer repeat.** Categories without a colour you chose each take the next free one from a new palette of ten hues, picked to stay apart for red-green colour blindness too. Colours you chose stay as they are. The ring leaves a thin gap between slices.
 
 ## 1.1.0 (build 5024)

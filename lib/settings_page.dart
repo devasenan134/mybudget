@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'accounts_page.dart';
 import 'period.dart' show dayLabel;
+import 'appearance.dart';
 import 'ivy_style.dart';
 
 /// SimpleFin status and controls. Holds no state; the wallet owns storage
@@ -389,13 +390,7 @@ class SettingsPage extends StatelessWidget {
               subtitle: 'Fingerprint or phone PIN after a minute away',
             ),
         ]),
-        ...group('General', [
-          link(
-            Icons.waving_hand_outlined,
-            'Your name',
-            onName,
-            subtitle: userName ?? 'Not set',
-          ),
+        ...group('Appearance', [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Row(
@@ -424,6 +419,15 @@ class SettingsPage extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          const AppearanceRows(),
+        ]),
+        ...group('General', [
+          link(
+            Icons.waving_hand_outlined,
+            'Your name',
+            onName,
+            subtitle: userName ?? 'Not set',
           ),
           if (onReminder != null)
             toggle(
