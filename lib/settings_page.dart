@@ -194,6 +194,15 @@ class SettingsPage extends StatelessWidget {
     this.reportingZone,
     this.startDay = 1,
     this.onStartDay,
+    this.userName,
+    this.onName,
+    this.savingsGoal,
+    this.savingsCurrency = 'CAD',
+    this.onSavingsGoal,
+    this.hideBalance = false,
+    this.hideIncome = false,
+    this.onHideBalance,
+    this.onHideIncome,
     this.themeMode = ThemeMode.system,
     this.onThemeMode,
     this.onAccounts,
@@ -230,6 +239,18 @@ class SettingsPage extends StatelessWidget {
   /// The day budget months start on; [onStartDay] changes it.
   final int startDay;
   final VoidCallback? onStartDay;
+
+  final String? userName;
+  final VoidCallback? onName;
+
+  /// The selected currency's goal, formatted, or null when unset.
+  final String? savingsGoal;
+  final String savingsCurrency;
+  final VoidCallback? onSavingsGoal;
+  final bool hideBalance;
+  final bool hideIncome;
+  final ValueChanged<bool>? onHideBalance;
+  final ValueChanged<bool>? onHideIncome;
 
   @override
   Widget build(BuildContext context) {
@@ -424,6 +445,53 @@ class SettingsPage extends StatelessWidget {
                   title: const Text('Reporting time zone'),
                   subtitle: Text(reportingZone!),
                 ),
+            ],
+          ),
+        ),
+        const _Heading('You'),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(
+                  Icons.waving_hand_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text('Your name'),
+                subtitle: Text(userName ?? 'Not set'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onName,
+              ),
+              ListTile(
+                leading: Icon(
+                  Icons.flag_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: Text('Savings goal · $savingsCurrency'),
+                subtitle: Text(savingsGoal ?? 'Not set'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onSavingsGoal,
+              ),
+              SwitchListTile(
+                secondary: Icon(
+                  Icons.visibility_off_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text('Hide balances'),
+                subtitle: const Text('Tap a hidden amount to show it'),
+                value: hideBalance,
+                onChanged: onHideBalance,
+              ),
+              SwitchListTile(
+                secondary: Icon(
+                  Icons.visibility_off_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text('Hide income'),
+                value: hideIncome,
+                onChanged: onHideIncome,
+              ),
             ],
           ),
         ),

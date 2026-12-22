@@ -40,6 +40,7 @@ import 'simplefin.dart';
 import 'budgets.dart';
 import 'period.dart';
 import 'planned.dart';
+import 'privacy.dart';
 import 'reports.dart';
 import 'rules.dart';
 import 'spending_chart.dart';
@@ -326,6 +327,172 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   late List<PlannedPayment> planned = widget.database.planned;
   late List<Budget> budgets = widget.database.budgets;
 
+  late String? userName = widget.database.setting('name');
+  late bool hideBalance = widget.database.setting('hideBalance') == 'true';
+  late bool hideIncome = widget.database.setting('hideIncome') == 'true';
+
+  /// Hidden amounts show for a few seconds after a tap.
+  bool revealed = false;
+  Timer? revealTimer;
+
+  void reveal() {
+    revealTimer?.cancel();
+    setState(() => revealed = true);
+    revealTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => revealed = false);
+    });
+  }
+
+  /// This currency's monthly savings goal in minor units, if set.
+  int? get savingsGoal =>
+      int.tryParse(widget.database.setting('savingsGoal.$currency') ?? '');
+
+  Future<void> editName() async {
+    var text = userName ?? '';
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Your name'),
+        content: TextFormField(
+          initialValue: text,
+          autofocus: true,
+          decoration: const InputDecoration(
+            helperText: 'Overview greets you with it. Leave empty for none.',
+          ),
+          onChanged: (value) => text = value.trim(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved == null || !mounted) return;
+    widget.database.setSetting('name', saved.isEmpty ? null : saved);
+    setState(() => userName = saved.isEmpty ? null : saved);
+  }
+
+  Future<void> editSavingsGoal() async {
+    final digits = currencyDigits(currency);
+    var text = switch (savingsGoal) {
+      final goal? => (goal / math.pow(10, digits)).toStringAsFixed(digits),
+      null => '',
+    };
+    final saved = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Monthly savings goal · $currency'),
+        content: TextFormField(
+          initialValue: text,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            helperText:
+                'How much more you want to earn than spend each '
+                'month. Leave empty for none.',
+            helperMaxLines: 2,
+          ),
+          onChanged: (value) => text = value.trim(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved == null || !mounted) return;
+    int? cents;
+    final cleaned = saved.replaceAll(RegExp(r'[^0-9.]'), '');
+    if (cleaned.isNotEmpty) {
+      try {
+        cents = minorUnits(cleaned, currency);
+      } on FormatException {
+        showBankNotice('Enter the goal as a number, like 500.');
+        return;
+      }
+    }
+    widget.database.setSetting(
+      'savingsGoal.$currency',
+      cents == null || cents == 0 ? null : '$cents',
+    );
+    setState(() {});
+  }
+
+  /// Overview: this month's net cash flow against the savings goal.
+  Widget? savingsCard(MonthlyReport report) {
+    final goal = savingsGoal;
+    if (goal == null || period.month == null) return null;
+    final saved = report.netCashFlow;
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Material(
+        color: c.card,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: editSavingsGoal,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Savings goal',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    Text(
+                      saved >= goal
+                          ? 'Reached'
+                          : '${(100 * saved.clamp(0, goal) / goal).round()}%',
+                      style: TextStyle(
+                        color: saved >= goal ? ivyGreen : c.muted,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: (saved / goal).clamp(0.0, 1.0),
+                    minHeight: 10,
+                    color: ivyGreen,
+                    backgroundColor: c.surface,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  saved < 0
+                      ? 'Spent ${money(-saved)} more than came in, '
+                            'goal ${money(goal)}'
+                      : 'Saved ${money(saved)} of ${money(goal)}',
+                  style: TextStyle(color: c.muted, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   final searchController = TextEditingController();
   final reportController = TextEditingController();
   ReportFilter reportFilter = const ReportFilter();
@@ -349,24 +516,30 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       excluded: excluded,
       classify: classification,
     );
-    Widget total(String label, int cents, {Color? color}) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: TextStyle(color: c.onInverse, fontSize: 13)),
-          const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: MoneyText(
-              money(cents),
-              size: 18,
-              color: color ?? c.onInverse,
-            ),
+    Widget total(String label, int cents, {Color? color, Secret? secret}) =>
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: TextStyle(color: c.onInverse, fontSize: 13)),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Hideable(
+                  secret,
+                  size: 18,
+                  color: color ?? c.onInverse,
+                  child: MoneyText(
+                    money(cents),
+                    size: 18,
+                    color: color ?? c.onInverse,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    );
+        );
     return [
       Material(
         color: c.card,
@@ -433,7 +606,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         ),
         child: Row(
           children: [
-            total('Income', report.income, color: ivyGreenLight),
+            total(
+              'Income',
+              report.income,
+              color: ivyGreenLight,
+              secret: Secret.income,
+            ),
             total('Spending', report.spending),
             total('Net cash flow', report.netCashFlow),
           ],
@@ -927,6 +1105,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    revealTimer?.cancel();
     searchController.dispose();
     reportController.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -1457,103 +1636,113 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) goBack();
       },
-      child: Scaffold(
-        backgroundColor: background,
-        appBar: AppBar(
+      child: Privacy(
+        masked: {
+          if (hideBalance && !revealed) Secret.balance,
+          if (hideIncome && !revealed) Secret.income,
+        },
+        onReveal: reveal,
+        child: Scaffold(
           backgroundColor: background,
-          foregroundColor: foreground,
-          surfaceTintColor: Colors.transparent,
-          leading: backStack.isEmpty ? null : BackButton(onPressed: goBack),
-          title: Text(switch (screen) {
-            Screen.settings => 'Settings',
-            Screen.categories => 'Categories',
-            Screen.chart => 'Spending by category',
-            Screen.accountSettings => 'Accounts',
-            Screen.tags => 'Tags',
-            Screen.rules => 'Rules',
-            Screen.planned => 'Planned payments',
-            Screen.budgets => 'Budgets',
-            Screen.reports => 'Reports',
-            _ => 'MyBudget',
-          }, style: TextStyle(fontWeight: FontWeight.w800, color: foreground)),
-          actions: [
-            if (sampleMode && onTab)
-              const Padding(
-                padding: EdgeInsets.only(right: 4),
-                child: Chip(label: Text('Sample data')),
-              ),
-            if (onTab)
-              IconButton(
-                tooltip: 'Reports',
-                icon: const Icon(Icons.insights_outlined),
-                onPressed: () => navigate(Screen.reports),
-              ),
-            if (onTab)
-              IconButton(
-                tooltip: 'Settings',
-                icon: const Icon(Icons.settings_outlined),
-                onPressed: () => navigate(Screen.settings),
-              ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        body: SafeArea(
-          child: switch (screen) {
-            Screen.overview => overview(),
-            Screen.chart => chart(),
-            _ => ListView(
-              key: ValueKey(screen),
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 96),
-              children: switch (screen) {
-                Screen.transactions => transactions(),
-                Screen.settings => [settings()],
-                Screen.categories => [categoryList()],
-                Screen.accountSettings => [accountSettings()],
-                Screen.tags => [tagList()],
-                Screen.rules => [ruleList()],
-                Screen.planned => plannedList(),
-                Screen.budgets => budgetList(),
-                Screen.reports => reportList(),
-                _ => accountList(),
+          appBar: AppBar(
+            backgroundColor: background,
+            foregroundColor: foreground,
+            surfaceTintColor: Colors.transparent,
+            leading: backStack.isEmpty ? null : BackButton(onPressed: goBack),
+            title: Text(
+              switch (screen) {
+                Screen.settings => 'Settings',
+                Screen.categories => 'Categories',
+                Screen.chart => 'Spending by category',
+                Screen.accountSettings => 'Accounts',
+                Screen.tags => 'Tags',
+                Screen.rules => 'Rules',
+                Screen.planned => 'Planned payments',
+                Screen.budgets => 'Budgets',
+                Screen.reports => 'Reports',
+                _ => 'MyBudget',
               },
+              style: TextStyle(fontWeight: FontWeight.w800, color: foreground),
             ),
-          },
-        ),
-        floatingActionButton: !onTab || backStack.isNotEmpty
-            ? null
-            : FloatingActionButton(
-                tooltip: 'Add transaction',
-                backgroundColor: c.inverse,
-                foregroundColor: c.onInverse,
-                onPressed: addManualTransaction,
-                child: const Icon(Icons.add),
-              ),
-        bottomNavigationBar: !onTab || backStack.isNotEmpty
-            ? null
-            : NavigationBar(
-                selectedIndex: screen.index,
-                onDestinationSelected: (index) {
-                  backStack.clear();
-                  navigate(Screen.values[index]);
+            actions: [
+              if (sampleMode && onTab)
+                const Padding(
+                  padding: EdgeInsets.only(right: 4),
+                  child: Chip(label: Text('Sample data')),
+                ),
+              if (onTab)
+                IconButton(
+                  tooltip: 'Reports',
+                  icon: const Icon(Icons.insights_outlined),
+                  onPressed: () => navigate(Screen.reports),
+                ),
+              if (onTab)
+                IconButton(
+                  tooltip: 'Settings',
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: () => navigate(Screen.settings),
+                ),
+              const SizedBox(width: 8),
+            ],
+          ),
+          body: SafeArea(
+            child: switch (screen) {
+              Screen.overview => overview(),
+              Screen.chart => chart(),
+              _ => ListView(
+                key: ValueKey(screen),
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 96),
+                children: switch (screen) {
+                  Screen.transactions => transactions(),
+                  Screen.settings => [settings()],
+                  Screen.categories => [categoryList()],
+                  Screen.accountSettings => [accountSettings()],
+                  Screen.tags => [tagList()],
+                  Screen.rules => [ruleList()],
+                  Screen.planned => plannedList(),
+                  Screen.budgets => budgetList(),
+                  Screen.reports => reportList(),
+                  _ => accountList(),
                 },
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home_rounded),
-                    label: 'Overview',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.receipt_long_outlined),
-                    selectedIcon: Icon(Icons.receipt_long),
-                    label: 'Transactions',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.account_balance_wallet_outlined),
-                    selectedIcon: Icon(Icons.account_balance_wallet),
-                    label: 'Accounts',
-                  ),
-                ],
               ),
+            },
+          ),
+          floatingActionButton: !onTab || backStack.isNotEmpty
+              ? null
+              : FloatingActionButton(
+                  tooltip: 'Add transaction',
+                  backgroundColor: c.inverse,
+                  foregroundColor: c.onInverse,
+                  onPressed: addManualTransaction,
+                  child: const Icon(Icons.add),
+                ),
+          bottomNavigationBar: !onTab || backStack.isNotEmpty
+              ? null
+              : NavigationBar(
+                  selectedIndex: screen.index,
+                  onDestinationSelected: (index) {
+                    backStack.clear();
+                    navigate(Screen.values[index]);
+                  },
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.home_outlined),
+                      selectedIcon: Icon(Icons.home_rounded),
+                      label: 'Overview',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.receipt_long_outlined),
+                      selectedIcon: Icon(Icons.receipt_long),
+                      label: 'Transactions',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.account_balance_wallet_outlined),
+                      selectedIcon: Icon(Icons.account_balance_wallet),
+                      label: 'Accounts',
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -1863,6 +2052,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             navigate(Screen.transactions, line: ReportLine.unclassified),
         onAccounts: () => navigate(Screen.accounts),
       ),
+      ?savingsCard(report),
       if (sampleMode &&
           customPeriod == null &&
           currency == 'USD' &&
@@ -1926,7 +2116,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
             sliver: SliverToBoxAdapter(
               child: title(
-                customPeriod == null ? 'Monthly overview' : 'Overview',
+                userName != null
+                    ? 'Hi $userName'
+                    : customPeriod == null
+                    ? 'Monthly overview'
+                    : 'Overview',
               ),
             ),
           ),
@@ -2744,6 +2938,24 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     reportingZone: widget.reportingZone?.name,
     startDay: startDay,
     onStartDay: pickStartDay,
+    userName: userName,
+    onName: editName,
+    savingsGoal: switch (savingsGoal) {
+      final goal? => '${money(goal)} a month',
+      null => null,
+    },
+    savingsCurrency: currency,
+    onSavingsGoal: editSavingsGoal,
+    hideBalance: hideBalance,
+    hideIncome: hideIncome,
+    onHideBalance: (on) {
+      widget.database.setSetting('hideBalance', on ? 'true' : null);
+      setState(() => hideBalance = on);
+    },
+    onHideIncome: (on) {
+      widget.database.setSetting('hideIncome', on ? 'true' : null);
+      setState(() => hideIncome = on);
+    },
     themeMode: widget.themeMode,
     onThemeMode: widget.onThemeMode,
     onAccounts: () => navigate(Screen.accountSettings),

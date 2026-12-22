@@ -7,6 +7,7 @@ import 'bank_data.dart';
 import 'wallet_models.dart';
 
 import 'ivy_style.dart';
+import 'privacy.dart';
 
 const _green = ivyGreen;
 
@@ -171,13 +172,19 @@ class _BalanceSummary extends StatelessWidget {
           for (final MapEntry(key: currency, value: total) in totals.entries)
             Semantics(
               key: ValueKey('total-$currency'),
-              label: '$currency total ${formatMoney(total, currency)}',
+              label: Privacy.hides(context, Secret.balance)
+                  ? '$currency total hidden'
+                  : '$currency total ${formatMoney(total, currency)}',
               excludeSemantics: true,
               child: Wrap(
                 crossAxisAlignment: WrapCrossAlignment.end,
                 spacing: 8,
                 children: [
-                  MoneyText(formatMoney(total, currency), size: 34),
+                  Hideable(
+                    Secret.balance,
+                    size: 34,
+                    child: MoneyText(formatMoney(total, currency), size: 34),
+                  ),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(
@@ -215,7 +222,7 @@ class _AccountCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = onColor(color);
-    Widget figure(String label, int amount) => Expanded(
+    Widget figure(String label, int amount, {Secret? secret}) => Expanded(
       child: Column(
         children: [
           Text(
@@ -228,11 +235,23 @@ class _AccountCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          MoneyText(
-            formatMoney(amount, account.currency),
-            size: 15,
-            color: context.ivy.ink,
-          ),
+          if (secret == null)
+            MoneyText(
+              formatMoney(amount, account.currency),
+              size: 15,
+              color: context.ivy.ink,
+            )
+          else
+            Hideable(
+              secret,
+              size: 15,
+              color: context.ivy.ink,
+              child: MoneyText(
+                formatMoney(amount, account.currency),
+                size: 15,
+                color: context.ivy.ink,
+              ),
+            ),
         ],
       ),
     );
@@ -283,10 +302,15 @@ class _AccountCard extends StatelessWidget {
                     const SizedBox(height: 10),
                     Padding(
                       padding: const EdgeInsets.only(left: 34),
-                      child: MoneyText(
-                        formatMoney(account.balance, account.currency),
+                      child: Hideable(
+                        Secret.balance,
                         size: 30,
                         color: text,
+                        child: MoneyText(
+                          formatMoney(account.balance, account.currency),
+                          size: 30,
+                          color: text,
+                        ),
                       ),
                     ),
                   ],
@@ -299,7 +323,11 @@ class _AccountCard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(12, 14, 12, 4),
               child: Row(
                 children: [
-                  figure('INCOME THIS MONTH', month.income),
+                  figure(
+                    'INCOME THIS MONTH',
+                    month.income,
+                    secret: Secret.income,
+                  ),
                   figure('EXPENSES THIS MONTH', month.expenses),
                 ],
               ),

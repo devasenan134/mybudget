@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'account_settings_page.dart' show isCurrencyCode;
 import 'bank_data.dart';
 import 'ivy_style.dart';
+import 'privacy.dart';
 import 'wallet_models.dart';
 
 /// How often a planned payment repeats; null on [PlannedPayment.unit] means
@@ -524,18 +525,31 @@ class PlannedBalance extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ivy;
-    Widget line(String label, String value, {Color? color, double size = 16}) =>
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(label, style: TextStyle(color: c.onInverse)),
-              ),
-              MoneyText(value, size: size, color: color ?? c.onInverse),
-            ],
+    Widget line(
+      String label,
+      String value, {
+      Color? color,
+      double size = 16,
+      Secret? secret,
+    }) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: TextStyle(color: c.onInverse)),
           ),
-        );
+          if (secret == null)
+            MoneyText(value, size: size, color: color ?? c.onInverse)
+          else
+            Hideable(
+              secret,
+              size: size,
+              color: color ?? c.onInverse,
+              child: MoneyText(value, size: size, color: color ?? c.onInverse),
+            ),
+        ],
+      ),
+    );
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -545,8 +559,13 @@ class PlannedBalance extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          line('Balance now', now, size: 22),
-          line('Planned income', '+$income', color: ivyGreenLight),
+          line('Balance now', now, size: 22, secret: Secret.balance),
+          line(
+            'Planned income',
+            '+$income',
+            color: ivyGreenLight,
+            secret: Secret.income,
+          ),
           line('Planned expenses', '-$spending', color: ivyRed),
           Divider(color: c.onInverse.withValues(alpha: 0.2)),
           line(
@@ -554,6 +573,7 @@ class PlannedBalance extends StatelessWidget {
             '${DateFormat.MMMd().format(through)}',
             after,
             size: 22,
+            secret: Secret.balance,
           ),
         ],
       ),

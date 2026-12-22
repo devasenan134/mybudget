@@ -249,6 +249,14 @@ class BudgetDb {
     });
   }
 
+  /// A setting saved with the data, or null when unset.
+  String? setting(String key) => _value('setting.$key');
+
+  /// Saves a setting; null removes it.
+  void setSetting(String key, String? value) => value == null
+      ? database.execute('delete from kv where key = ?', ['setting.$key'])
+      : _setValue('setting.$key', value);
+
   /// The day of the month (1–28) each budget month starts on.
   int get startDay => int.tryParse(_value('startDay') ?? '') ?? 1;
   set startDay(int day) => _setValue('startDay', '$day');

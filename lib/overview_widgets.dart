@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'ivy_style.dart';
+import 'privacy.dart';
 
 const overviewIndigo = ivyPurple;
 
@@ -36,6 +37,7 @@ class CashFlowSummary extends StatelessWidget {
       icon: Icons.south_west_rounded,
       gradient: const [ivyGreen, ivyGreenLight],
       onTap: onIncome,
+      secret: Secret.income,
     );
     final spendingTile = _FlowTile(
       label: 'Spending',
@@ -78,7 +80,11 @@ class CashFlowSummary extends StatelessWidget {
                       ),
                     ],
                   ),
-                  MoneyText(balance, size: 42),
+                  Hideable(
+                    Secret.balance,
+                    size: 42,
+                    child: MoneyText(balance, size: 42),
+                  ),
                 ],
               ),
             ),
@@ -151,9 +157,13 @@ class _FlowTile extends StatelessWidget {
     required this.gradient,
     required this.onTap,
     this.foreground = Colors.white,
+    this.secret,
   });
 
   final Color foreground;
+
+  /// Set when the amount can be hidden.
+  final Secret? secret;
 
   final String label;
   final String amount;
@@ -208,7 +218,15 @@ class _FlowTile extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 14),
-              MoneyText(amount, size: 22, color: foreground),
+              if (secret case final secret?)
+                Hideable(
+                  secret,
+                  size: 22,
+                  color: foreground,
+                  child: MoneyText(amount, size: 22, color: foreground),
+                )
+              else
+                MoneyText(amount, size: 22, color: foreground),
             ],
           ),
         ),
