@@ -461,6 +461,52 @@ class BudgetDb {
     return saved;
   }
 
+  /// Makes manual row [id] the other side of connected [entry]: money moves
+  /// the opposite way, with [entry]'s amount and date.
+  void linkMirror(String id, Entry entry, {required bool outgoing}) =>
+      database.execute(
+        'update transactions set counterpart = ?, pair = ?, outgoing = ?, '
+        'cents = ?, date = ? where id = ?',
+        [
+          entry.account.key,
+          entry.id,
+          outgoing ? 1 : 0,
+          entry.cents,
+          _date(entry.date),
+          rowId(id),
+        ],
+      );
+
+  /// Brings mirrored sides up to date with their connected transactions,
+  /// whose amount or date can change between syncs. Returns whether any
+  /// row changed.
+  // shortcut: a mirror whose connected transaction vanished (a pending one
+  // that posts with a new id) keeps its last amount; relink by hand.
+  bool refreshMirrors(Iterable<Entry> connected) {
+    final byId = {for (final entry in connected) entry.id: entry};
+    var changed = false;
+    for (final row in database.select(
+      "select id, pair, cents, date from transactions where pair is not null "
+      "and pair not like 'manual-tx:%'",
+    )) {
+      final entry = byId[row['pair']];
+      if (entry == null) continue;
+      if (entry.cents != row['cents'] || _date(entry.date) != row['date']) {
+        database.execute(
+          'update transactions set cents = ?, date = ? where id = ?',
+          [entry.cents, _date(entry.date), row['id']],
+        );
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  void renameTransaction(String id, String name) => database.execute(
+    'update transactions set name = ? where id = ?',
+    [name, rowId(id)],
+  );
+
   /// Deletes a manual transaction and its manual partner.
   void deleteManual(String id) => _transaction(() {
     final pair =

@@ -363,8 +363,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       );
       final credential = await store.access();
       if (!mounted) return;
+      final mirrorsMoved = widget.database.refreshMirrors(data.entries);
       setState(() {
         bank = data;
+        if (mirrorsMoved) manual = widget.database.manualData;
         lastSync = DateTime.tryParse(snapshot['lastSync'] as String? ?? '');
         lastImport = DateTime.tryParse(snapshot['lastImport'] as String? ?? '');
         importWarning = snapshot['warning'] as String?;
@@ -453,8 +455,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         );
       }
       if (!mounted) return;
+      final mirrorsMoved = widget.database.refreshMirrors(updated.entries);
       setState(() {
         bank = updated;
+        if (mirrorsMoved) manual = widget.database.manualData;
         lastSync = DateTime.tryParse(snapshot['lastSync'] as String? ?? '');
         lastImport = now;
         importWarning = result.warning;
@@ -704,13 +708,41 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     Entry? linked;
     final linking =
         value.kind == Kind.transfer || value.kind == Kind.cardPayment;
+    final db = widget.database;
+    final toManual = activeAccounts.any(
+      (a) => a.key == value.counterpart && a.manual,
+    );
     setState(() {
       if (before.pair case final oldPair?
           when !linking || value.counterpart != before.counterpart) {
         final partner = edits[oldPair];
         if (partner?.pair == entry.id) edits.remove(oldPair);
+        if (BudgetDb.rowId(oldPair) != null) db.deleteManual(oldPair);
       }
-      if (linking && value.counterpart != null) {
+      if (linking && toManual) {
+        // The manual side is created here and mirrors this transaction.
+        final mirror = db.saveManual(
+          id:
+              BudgetDb.rowId(before.pair ?? '') != null &&
+                  before.counterpart == value.counterpart
+              ? before.pair
+              : null,
+          kind: value.kind,
+          account: value.counterpart!,
+          date: entry.date,
+          name: entry.name,
+          cents: entry.cents,
+          outgoing: signedAmount(entry) > 0,
+        );
+        db.linkMirror(mirror, entry, outgoing: signedAmount(entry) > 0);
+        saved = Classification(
+          value.kind,
+          null,
+          counterpart: value.counterpart,
+          pair: mirror,
+        );
+        manual = db.manualData;
+      } else if (linking && value.counterpart != null) {
         final taken = {
           for (final MapEntry(:key, value: c) in edits.entries)
             if (c.pair != null && c.pair != entry.id) key,
@@ -1895,7 +1927,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       }
     }
     for (final account in activeAccounts) {
-      if (account.currency != currency || excluded.contains(account.key)) {
+      if (account.manual ||
+          account.currency != currency ||
+          excluded.contains(account.key)) {
         continue;
       }
       final first = firstByAccount[account.key];
@@ -2088,6 +2122,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   /// Manual transactions are fully editable; a manual transfer is edited
   /// from its sending side so From and To read naturally.
   Future<void> editManual(Entry entry) async {
+    if (entry.pair case final pair? when BudgetDb.rowId(pair) == null) {
+      return editMirror(entry, pair);
+    }
     var target = entry;
     if ((entry.kind == Kind.transfer || entry.kind == Kind.cardPayment) &&
         !entry.outgoingTransfer) {
@@ -2107,6 +2144,60 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       entry: target,
     );
     if (result != null && mounted) saveManual(target.id, result);
+  }
+
+  /// The manual side of a transfer with a bank account follows the bank's
+  /// amount and date; only its description can change. Removing it undoes
+  /// the transfer on the bank side too.
+  Future<void> editMirror(Entry entry, String bankId) async {
+    var name = entry.name;
+    final bank = entries.where((e) => e.id == bankId).firstOrNull;
+    final result = await showDialog<({bool remove, String name})>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(
+          entry.kind == Kind.cardPayment ? 'Card payment' : 'Transfer',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Created from ${bank?.name ?? 'a bank transaction'} on '
+              '${accountName(entry.counterpart)}. The amount and date follow '
+              'the bank.',
+              style: TextStyle(color: c.muted),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              initialValue: name,
+              decoration: const InputDecoration(labelText: 'Description'),
+              onChanged: (value) => name = value.trim(),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, (remove: true, name: name)),
+            child: const Text('Undo transfer'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, (remove: false, name: name)),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    final db = widget.database;
+    if (result.remove) {
+      db.deleteManual(entry.id);
+      edits.remove(bankId);
+      await persistEdits();
+    } else if (result.name.isNotEmpty) {
+      db.renameTransaction(entry.id, result.name);
+    }
+    setState(() => manual = db.manualData);
   }
 
   Future<void> editTransaction(Entry entry) async {
