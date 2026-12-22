@@ -1,0 +1,54 @@
+# Changelog
+
+Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
+
+## 0.7.4 (build 5017)
+
+- Every category gets its own icon. Categories that shared the old default tag icon get one their name suggests, like a key for Rent. The category editor disables icons other categories use.
+- The open-source licenses screen is removed from Settings. The license texts still ship inside the app.
+
+## 0.7.3 (build 5016)
+
+- **Learned categories.** Two or more edited bank transactions from the same merchant, with money moving the same way and the same type and category, teach MyBudget to classify the merchant's other unedited transactions. They count right away and stay in Needs review. See [categorization](docs/design/categorization.md).
+- After a second matching edit, a **Make rule** prompt turns the merchant into a rule.
+
+## 0.7.2 (build 5015)
+
+- **Category rules** in Settings › Rules: "description contains X" sets a type and category on unedited bank transactions.
+- Import also reads a rules CSV with `pattern`, `type` and `category` columns.
+- The database moves to schema version 2 (the `rules` table).
+
+## 0.7.1 (build 5014)
+
+- **Export transactions** shares every transaction as CSV: id, date, account, description, amount, currency, type, category and tags.
+- **Import categories** reads an edited export back by id, shows the changes, adds new categories and skips rows it can't apply (unknown ids, transfers, a type against the money's direction).
+
+## 0.7.0 (build 5013), phase 2
+
+- Storage moves to an on-device SQLite database ([ADR 0002](docs/adr/0002-store-budget-data-in-sqlite.md)). The first launch copies the SharedPreferences data once and leaves the old keys as a backup.
+- **Manual accounts** with currency, bank or card type, color, icon and a starting balance saved as a balance adjustment. Deleting one requires typing its name.
+- Every account, connected or manual, can choose a color and icon.
+- **+ button** for manual expenses, income, transfers and balance adjustments. Manual transactions are fully editable. A transfer between manual accounts saves both sides, and one to a card is a card payment.
+- A bank transaction marked as a transfer or card payment to a manual account creates the manual side. That side follows the bank's amount and date after each sync. Pending bank transactions can't link to manual accounts until they post.
+- **Tags**: several per transaction, a filter on Transactions, and Settings › Manage tags. They never change totals.
+
+## 0.6.0 (build 5012)
+
+- System, Light or Dark theme, applied on every screen.
+- Settings › Accounts: show or hide each account (hidden everywhere), rename it, and set bank or credit card type.
+- Transfers name the other account. Matching transactions are detected between connected accounts and count right away, then stay in Needs review.
+- **Credit card payment** type, so paying a card isn't counted as spending twice.
+
+## 0.5.0 (build 5011), phase 1
+
+- Ivy Wallet-inspired look in our own code: the Raleway font, large amounts with small decimals, pills and rounded cards.
+- Category colors and icons, the Categories screen, category detail and the dark spending chart.
+
+## 0.4.0 (build 5010)
+
+- Accounts SimpleFin no longer lists are pruned on a complete refresh, which removed duplicate accounts.
+- A Settings page holds bank sync, App updates and app options.
+
+## 0.3.x
+
+- First Android builds with SimpleFin Bridge sync and in-app updates from GitHub releases.

@@ -42,6 +42,8 @@ Each phase below ships as its own Android release.
 | Loans: borrow or lend, repayment records, interest | Build | 7 |
 | Home-screen widgets (balance, quick add), Quick Settings tile, launcher shortcuts | Build | 8 |
 | Light/Dark/System theme switch | Done in 0.6.0: every screen follows the chosen theme | 1 |
+| Category rules and learned categories (not in Ivy) | Done in 0.7.2 and 0.7.3. See [categorization](categorization.md) | 2 |
+| CSV export of transactions; import of categories and rules | Done in 0.7.1 and 0.7.2. Reports with filters and the full backup stay in phases 5 and 6 | 2 |
 | Exchange rates and one base currency | Skip: totals stay per currency (decision 3) | — |
 | Import from other budgeting apps; CSV column mapping | Skip for now (SimpleFin is the import path) | — |
 | Onboarding login, polls, rate us, share, contributors, Telegram, cloud data | Skip | — |
