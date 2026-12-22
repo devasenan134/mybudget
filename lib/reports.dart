@@ -16,6 +16,11 @@ const kindNames = {
   Kind.adjustment: 'Balance adjustment',
 };
 
+/// Expenses and refunds, the only types a category applies to, as in
+/// [MonthlyReport.contribution].
+bool spending(Classification value) =>
+    value.kind == Kind.expense || value.kind == Kind.refund;
+
 /// True when every word of [query] is in the description, category,
 /// account name or a tag name, ignoring case.
 bool matchesQuery(
@@ -28,7 +33,8 @@ bool matchesQuery(
   if (words.isEmpty) return true;
   final text = [
     entry.name,
-    reportCategory(value),
+    // Only spending is "Uncategorized"; tiles show other types by name.
+    if (spending(value)) reportCategory(value) else ?value.category,
     entry.account.name,
     ...tagNames,
   ].join('\n').toLowerCase();
@@ -83,7 +89,8 @@ class ReportFilter {
   bool matches(Entry entry, Classification value, Iterable<Tag> entryTags) =>
       (kinds.isEmpty || kinds.contains(value.kind)) &&
       (accounts.isEmpty || accounts.contains(entry.account.key)) &&
-      (categories.isEmpty || categories.contains(reportCategory(value))) &&
+      (categories.isEmpty ||
+          (spending(value) && categories.contains(reportCategory(value)))) &&
       (tags.isEmpty || entryTags.any((tag) => tags.contains(tag.id))) &&
       (minCents == null || entry.cents >= minCents!) &&
       (maxCents == null || entry.cents <= maxCents!) &&

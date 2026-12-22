@@ -57,6 +57,13 @@ void main() {
       ReportFilter(maxCents: coffee.cents).matches(coffee, value, []),
       isTrue,
     );
+    const pay = Classification(Kind.income, null);
+    expect(
+      const ReportFilter(categories: {'Uncategorized'})
+          .matches(coffee, pay, []),
+      isFalse,
+    );
+    expect(matchesQuery('uncategorized', coffee, pay, const []), isFalse);
     expect(const ReportFilter(tags: {1}).matches(coffee, value, []), isFalse);
     expect(
       const ReportFilter(tags: {1}).matches(coffee, value, [trip]),
