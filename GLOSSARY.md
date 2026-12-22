@@ -92,5 +92,9 @@ _Avoid_: label, hashtag
 "Description contains this text" sets a **Transaction type** (expense, income or refund) and **Category** on **Connected account** transactions the user hasn't edited. The first rule that matches the text and the money's direction applies. The user's own edits and **Detected transfers** win over rules.
 _Avoid_: filter, auto-category
 
+**Learned category**
+A **Transaction type** and **Category** MyBudget copies onto an unedited **Connected account** transaction when the user gave at least two earlier transactions from the same merchant, with money moving the same way, the same type and category. A merchant the user splits across categories teaches nothing. It counts right away and stays in **Needs review** until confirmed. **Category rules** and **Detected transfers** take precedence.
+_Avoid_: AI category, prediction
+
 **Needs review**
-A transaction filter for items awaiting a category assignment, confirmation of a suggested **Transfer** or **Refund** match, or confirmation of a **Detected transfer**.
+A transaction filter for items awaiting a category assignment, confirmation of a suggested **Transfer** or **Refund** match, confirmation of a **Detected transfer**, or confirmation of a **Learned category**.

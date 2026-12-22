@@ -31,6 +31,7 @@ import 'budget_db.dart';
 import 'categories_page.dart';
 import 'csv_transfer.dart';
 import 'ivy_style.dart';
+import 'learning.dart';
 import 'manual_entry_sheet.dart';
 import 'monthly_report.dart';
 import 'overview_widgets.dart';
@@ -735,6 +736,32 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     return _detected;
   }
 
+  /// Categories learned from the user's edits per merchant, for bank
+  /// transactions no edit, detected transfer or rule covers. They count
+  /// right away and stay in Needs review until confirmed.
+  Map<String, ({Classification value, int samples})> get learned {
+    if (!identical(_learnedFor, entries) ||
+        _learnedEdits != _editsVersion ||
+        !identical(_learnedRules, rules)) {
+      final found = detected;
+      _learned = learnCategories(
+        entries,
+        edits,
+        skip: (entry) =>
+            found.containsKey(entry.id) || matchRule(entry, rules) != null,
+      );
+      _learnedFor = entries;
+      _learnedEdits = _editsVersion;
+      _learnedRules = rules;
+    }
+    return _learned;
+  }
+
+  Map<String, ({Classification value, int samples})> _learned = const {};
+  Object? _learnedFor;
+  Object? _learnedRules;
+  int _learnedEdits = -1;
+
   Map<String, Classification> _detected = const {};
   Object? _detectedFor;
   int _detectedEdits = -1;
@@ -773,6 +800,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       : edits[entry.id] ??
             detected[entry.id] ??
             ruleClassification(entry) ??
+            learned[entry.id]?.value ??
             Classification(
               entry.kind,
               entry.suggestion == Kind.refund ? null : entry.category,
@@ -785,7 +813,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     return value.kind == Kind.inflow ||
         (value.kind == Kind.expense && value.category == null) ||
         (entry.suggestion != null && !edits.containsKey(entry.id)) ||
-        (detected.containsKey(entry.id) && !edits.containsKey(entry.id));
+        (detected.containsKey(entry.id) && !edits.containsKey(entry.id)) ||
+        (learned.containsKey(entry.id) && !edits.containsKey(entry.id));
   }
 
   List<Account> get shownAccounts => [
@@ -902,6 +931,35 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     await persistEdits();
     if (linked case final partner? when mounted) {
       showBankNotice('Also linked ${partner.name} on ${partner.account.name}.');
+    }
+    final pattern = ruleToOffer(entry, saved, entries, edits);
+    if (pattern != null &&
+        mounted &&
+        matchRule(entry, rules) == null &&
+        !rules.any((rule) => rule.pattern.toLowerCase() == pattern)) {
+      final label = saved.kind == Kind.income
+          ? 'Income'
+          : saved.kind == Kind.refund
+          ? 'refunds in ${saved.category}'
+          : saved.category;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          content: Text('Always put “$pattern” in $label?'),
+          action: SnackBarAction(
+            label: 'Make rule',
+            onPressed: () {
+              widget.database.saveRule(
+                null,
+                pattern,
+                saved.kind,
+                saved.category,
+              );
+              setState(() => rules = widget.database.rules);
+            },
+          ),
+        ),
+      );
     }
   }
 
@@ -2561,6 +2619,16 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                   '${entry.account.name} · ${DateFormat.yMMMd().format(entry.date)}',
                 ),
                 const SizedBox(height: 10),
+                if (learned[entry.id] case final hint?
+                    when !wasDetected && !edits.containsKey(entry.id))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      'Learned from ${hint.samples} transactions like this '
+                      'you categorized. Save to confirm, or change it.',
+                      style: TextStyle(color: c.muted),
+                    ),
+                  ),
                 if (wasDetected)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
