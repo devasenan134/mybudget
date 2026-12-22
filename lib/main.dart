@@ -37,6 +37,7 @@ import 'monthly_report.dart';
 import 'overview_widgets.dart';
 import 'settings_page.dart';
 import 'simplefin.dart';
+import 'planned.dart';
 import 'rules.dart';
 import 'spending_chart.dart';
 import 'tags.dart';
@@ -60,6 +61,7 @@ enum Screen {
   accountSettings,
   tags,
   rules,
+  planned,
 }
 
 const accounts = [
@@ -304,6 +306,226 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   bool loadingConnection = true;
 
   late List<CategoryRule> rules = widget.database.rules;
+  late List<PlannedPayment> planned = widget.database.planned;
+
+  DateTime get today {
+    final now = reportingNow;
+    return DateTime(now.year, now.month, now.day);
+  }
+
+  /// Planned payments on shown accounts in the selected currency.
+  List<PlannedPayment> get shownPlanned {
+    final keys = {
+      for (final account in shownAccounts)
+        if (account.currency == currency) account.key,
+    };
+    return [
+      for (final payment in planned)
+        if (keys.contains(payment.account)) payment,
+    ];
+  }
+
+  Account? plannedAccount(PlannedPayment payment) =>
+      activeAccounts.where((a) => a.key == payment.account).firstOrNull;
+
+  Future<void> editPlanned(PlannedPayment? payment) async {
+    if (shownAccounts.isEmpty) {
+      showBankNotice('Connect SimpleFin or add an account first.');
+      return;
+    }
+    final result = await showPlannedEditor(
+      context,
+      accounts: shownAccounts,
+      categories: categories,
+      today: today,
+      payment: payment,
+    );
+    if (result == null || !mounted) return;
+    final db = widget.database;
+    if (result.payment case final saved?) {
+      db.savePlanned(saved);
+    } else {
+      db.deletePlanned(payment!.id!);
+    }
+    setState(() => planned = db.planned);
+  }
+
+  /// Moves [payment] past [count] occurrences; a one-time one is removed.
+  void advancePlanned(PlannedPayment payment, int count) {
+    final db = widget.database;
+    if (payment.once) {
+      db.deletePlanned(payment.id!);
+    } else {
+      db.savePlanned(payment.withDone(payment.done + count));
+    }
+  }
+
+  /// A manual account gets the transaction now; a bank account's comes
+  /// with the next sync, so paying there only moves the schedule on.
+  void payPlanned(PlannedPayment payment) {
+    final account = plannedAccount(payment)!;
+    final db = widget.database;
+    if (account.manual) {
+      db.addTransaction(
+        account: account.key,
+        date: today,
+        name: payment.name,
+        cents: payment.cents,
+        outgoing: payment.kind == Kind.expense,
+        kind: payment.kind,
+        category: payment.category,
+      );
+    }
+    advancePlanned(payment, 1);
+    setState(() {
+      manual = db.manualData;
+      planned = db.planned;
+    });
+    showBankNotice(
+      account.manual
+          ? 'Added ${payment.name} to ${account.name}.'
+          : 'Marked ${payment.name} paid. ${account.name} adds the '
+                'transaction when it syncs.',
+    );
+  }
+
+  void skipPlanned(PlannedPayment payment, [int count = 1]) {
+    advancePlanned(payment, count);
+    setState(() => planned = widget.database.planned);
+  }
+
+  void skipAllOverdue() {
+    for (final payment in shownPlanned) {
+      final late = overdueCount(payment, today);
+      if (late > 0) advancePlanned(payment, late);
+    }
+    setState(() => planned = widget.database.planned);
+  }
+
+  Widget plannedTile(PlannedPayment payment, {bool actions = true}) {
+    final account = plannedAccount(payment)!;
+    return PlannedTile(
+      key: Key('planned-${payment.id}'),
+      payment: payment,
+      amount: money(payment.cents, account.currency),
+      accountName: account.name,
+      style: styles.of(payment.category),
+      today: today,
+      onTap: () => editPlanned(payment),
+      payLabel: account.manual ? 'Pay' : 'Mark paid',
+      onPay: actions ? () => payPlanned(payment) : null,
+      onSkip: actions ? () => skipPlanned(payment) : null,
+    );
+  }
+
+  /// Overview cards: overdue payments, then those due in the next 30 days.
+  List<Widget> plannedSection() {
+    if (sampleMode || month != currentMonth) return const [];
+    final shown = shownPlanned;
+    final horizon = today.add(const Duration(days: 30));
+    final overdue = [
+      for (final p in shown)
+        if (p.next.isBefore(today)) p,
+    ];
+    final upcoming = [
+      for (final p in shown)
+        if (!p.next.isBefore(today) && !p.next.isAfter(horizon)) p,
+    ];
+    Widget label(String text, {Widget? trailing}) => Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(color: c.muted, fontWeight: FontWeight.w700),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+    return [
+      const SizedBox(height: 22),
+      sectionHeader(
+        'Planned payments',
+        action: planned.isEmpty ? 'Add' : 'See all',
+        onAction: planned.isEmpty
+            ? () => editPlanned(null)
+            : () => navigate(Screen.planned),
+      ),
+      if (overdue.isEmpty && upcoming.isEmpty)
+        Text(
+          planned.isEmpty
+              ? 'Plan rent, bills and paydays to see them here.'
+              : 'Nothing due in the next 30 days.',
+        ),
+      if (overdue.isNotEmpty) ...[
+        label(
+          'Overdue',
+          trailing:
+              overdue.length > 1 || overdueCount(overdue.single, today) > 1
+              ? TextButton(
+                  onPressed: skipAllOverdue,
+                  child: const Text('Skip all'),
+                )
+              : null,
+        ),
+        for (final payment in overdue) plannedTile(payment),
+      ],
+      if (upcoming.isNotEmpty) ...[
+        label('Upcoming'),
+        for (final payment in upcoming) plannedTile(payment),
+      ],
+    ];
+  }
+
+  /// Settings › Planned payments: the balance after them, then every one.
+  List<Widget> plannedList() {
+    final horizon = today.add(const Duration(days: 30));
+    final shown = shownPlanned;
+    var income = 0;
+    var spending = 0;
+    for (final (:payment, date: _) in occurrencesThrough(shown, horizon)) {
+      if (payment.kind == Kind.income) {
+        income += payment.cents;
+      } else {
+        spending += payment.cents;
+      }
+    }
+    final balance = shownAccounts
+        .where((a) => a.currency == currency)
+        .fold<int>(0, (sum, a) => sum + a.balance);
+    final hidden = planned.length - shown.length;
+    return [
+      PlannedBalance(
+        now: money(balance),
+        income: money(income),
+        spending: money(spending),
+        after: money(balance + income - spending),
+        through: horizon,
+      ),
+      const SizedBox(height: 14),
+      FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: c.inverse,
+          foregroundColor: c.onInverse,
+          minimumSize: const Size.fromHeight(48),
+        ),
+        icon: const Icon(Icons.add),
+        label: const Text('Add planned payment'),
+        onPressed: () => editPlanned(null),
+      ),
+      const SizedBox(height: 14),
+      if (shown.isEmpty) const Text('No planned payments yet.'),
+      for (final payment in shown) plannedTile(payment, actions: false),
+      if (hidden > 0)
+        Text(
+          '$hidden more on hidden accounts or in other currencies.',
+          style: TextStyle(color: c.muted),
+        ),
+    ];
+  }
 
   Classification? ruleClassification(Entry entry) =>
       switch (matchRule(entry, rules)) {
@@ -994,6 +1216,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             Screen.accountSettings => 'Accounts',
             Screen.tags => 'Tags',
             Screen.rules => 'Rules',
+            Screen.planned => 'Planned payments',
             _ => 'MyBudget',
           }, style: TextStyle(fontWeight: FontWeight.w800, color: foreground)),
           actions: [
@@ -1025,6 +1248,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 Screen.accountSettings => [accountSettings()],
                 Screen.tags => [tagList()],
                 Screen.rules => [ruleList()],
+                Screen.planned => plannedList(),
                 _ => accountList(),
               },
             ),
@@ -1319,6 +1543,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           child: Text((bankMessage ?? importWarning)!),
         ),
       if (!sampleMode) ...coverageNotes(),
+      ...plannedSection(),
       const SizedBox(height: 22),
       sectionHeader(
         'Spending breakdown',
@@ -1983,7 +2208,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           icon: result.iconKey,
         );
       }
-      setState(() => manual = db.manualData);
+      setState(() {
+        manual = db.manualData;
+        planned = db.planned;
+      });
       return;
     }
     accountOverrides[account.key] = {
@@ -2118,6 +2346,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onManageCategories: () => navigate(Screen.categories),
     onManageTags: () => navigate(Screen.tags),
     onManageRules: () => navigate(Screen.rules),
+    onManagePlanned: sampleMode ? null : () => navigate(Screen.planned),
     onExport: sampleMode ? null : exportTransactions,
     onImport: sampleMode ? null : importCategories,
     reportingZone: widget.reportingZone?.name,
@@ -2214,6 +2443,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         }
         widget.database.renameCategoryEverywhere(old!, null);
         rules = widget.database.rules;
+        planned = widget.database.planned;
         manual = widget.database.manualData;
         if (reportLine?.category == old) reportLine = null;
       });
@@ -2248,6 +2478,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         }
         widget.database.renameCategoryEverywhere(old, name);
         rules = widget.database.rules;
+        planned = widget.database.planned;
         manual = widget.database.manualData;
         if (reportLine?.category == old) {
           reportLine = ReportLine.category(name);

@@ -2,6 +2,14 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## Unreleased, phase 3
+
+- **Planned payments** in Settings › Planned payments: expenses and income due once or every N days, weeks, months or years. Monthly and yearly dates keep their first day, so one set for the 31st lands on the last day of shorter months.
+- The current month's Overview shows **Overdue** and **Upcoming** (next 30 days) planned payments with **Pay** and **Skip**, and **Skip all** for every overdue date.
+- Paying on a manual account adds the transaction dated today. On a connected account it only marks the date paid (**Mark paid**), since the bank brings the transaction on its next sync.
+- The Planned payments screen opens with the **balance** now and after the planned payments due in the next 30 days, overdue ones included.
+- The database moves to schema version 3 (the `planned` table).
+
 ## 0.7.4 (build 5017)
 
 - Every category gets its own icon. Categories that shared the old default tag icon get one their name suggests, like a key for Rent. The category editor disables icons other categories use.

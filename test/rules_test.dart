@@ -52,11 +52,12 @@ void main() {
     final raw = sqlite3.openInMemory();
     BudgetDb(raw, preferences);
     raw.execute('drop table rules');
+    raw.execute('drop table planned');
     raw.userVersion = 1;
     final db = BudgetDb(raw, preferences);
     db.saveRule(null, 'COSTCO', Kind.expense, 'Groceries');
     expect(db.rules.single.pattern, 'COSTCO');
-    expect(raw.userVersion, 2);
+    expect(raw.userVersion, 3);
   });
 
   testWidgets('a rule categorizes matching bank transactions', (tester) async {

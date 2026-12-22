@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'bank_data.dart';
+import 'planned.dart';
 import 'wallet_models.dart';
 
 /// Starter categories for a new install.
@@ -34,6 +35,19 @@ class BudgetDb {
             pattern text not null, kind text not null, category text);
         ''');
         database.userVersion = 2;
+      });
+    }
+    // 0.8.0: planned payments.
+    if (database.userVersion == 2) {
+      _transaction(() {
+        database.execute('''
+          create table planned(
+            id integer primary key autoincrement, account text not null,
+            kind text not null, name text not null, category text,
+            cents integer not null, start text not null,
+            every integer not null, unit text, done integer not null);
+        ''');
+        database.userVersion = 3;
       });
     }
   }
@@ -312,6 +326,7 @@ class BudgetDb {
         [key],
       );
       database.execute('delete from accounts where key = ?', [key]);
+      database.execute('delete from planned where account = ?', [key]);
     });
     return ids;
   }
@@ -565,11 +580,66 @@ class BudgetDb {
   void deleteRule(int id) =>
       database.execute('delete from rules where id = ?', [id]);
 
+  /// Planned payments, soonest first.
+  List<PlannedPayment> get planned => [
+    for (final row in database.select('select * from planned'))
+      PlannedPayment(
+        id: row['id'] as int,
+        account: row['account'] as String,
+        kind: Kind.values.byName(row['kind'] as String),
+        name: row['name'] as String,
+        category: row['category'] as String?,
+        cents: row['cents'] as int,
+        start: DateTime.parse(row['start'] as String),
+        every: row['every'] as int,
+        unit: switch (row['unit']) {
+          final String unit => RepeatUnit.values.byName(unit),
+          _ => null,
+        },
+        done: row['done'] as int,
+      ),
+  ]..sort((a, b) => a.next.compareTo(b.next));
+
+  /// Adds [payment] when its id is null; otherwise replaces it.
+  void savePlanned(PlannedPayment payment) {
+    final values = [
+      payment.account,
+      payment.kind.name,
+      payment.name,
+      payment.category,
+      payment.cents,
+      _date(payment.start),
+      payment.every,
+      payment.unit?.name,
+      payment.done,
+    ];
+    if (payment.id == null) {
+      database.execute(
+        'insert into planned(account, kind, name, category, cents, start, '
+        'every, unit, done) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        values,
+      );
+    } else {
+      database.execute(
+        'update planned set account = ?, kind = ?, name = ?, category = ?, '
+        'cents = ?, start = ?, every = ?, unit = ?, done = ? where id = ?',
+        [...values, payment.id],
+      );
+    }
+  }
+
+  void deletePlanned(int id) =>
+      database.execute('delete from planned where id = ?', [id]);
+
   /// Moves rules and manual transactions from category [old] to [name];
   /// null deletes the category: manual rows become Uncategorized and its
   /// rules are removed.
   void renameCategoryEverywhere(String old, String? name) => _transaction(() {
     renameManualCategory(old, name);
+    database.execute('update planned set category = ? where category = ?', [
+      name,
+      old,
+    ]);
     if (name == null) {
       database.execute('delete from rules where category = ?', [old]);
     } else {

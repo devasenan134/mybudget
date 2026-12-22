@@ -55,7 +55,11 @@ Money moved between accounts owned by the same person. A transfer can name the o
 Money moved from a non-card account to a credit card account in MyBudget, connected or manual. Like a **Transfer** it is excluded from income and spending, because the card's purchases already count as spending. Paying a card that isn't in MyBudget, or a **Hidden account** card, stays an expense.
 
 **Detected transfer**
-A same-currency pair with opposite amounts on two **Connected accounts**, at most 5 days apart, matched one-to-one. MyBudget counts it as a **Transfer** or **Credit card payment** right away and lists it in **Needs review** until confirmed or changed. Changing one side releases the other.
+A same-currency pair with opposite amounts on two **Connected accounts**, at most 5 days apart, matched one-to-one. MyBudget counts it as a **Transfer** or **Credit card payment** right away and lists it in **Planned payment**
+An expense or income the user expects on a date, once or repeating every N days, weeks, months or years. Each date is paid or skipped. Paying on a **Manual account** adds a **Manual transaction**; paying on a **Connected account** only marks the date paid, because the bank brings the transaction. A date before today is overdue. Planned payments never count in **Income** or **Spending** until they become transactions.
+_Avoid_: bill, subscription, recurring transaction
+
+**Needs review** until confirmed or changed. Changing one side releases the other.
 
 **Refund**
 Money returned for an earlier purchase. It reduces spending in the purchase's category in the month the refund is received.

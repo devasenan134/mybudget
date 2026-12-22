@@ -183,6 +183,7 @@ class SettingsPage extends StatelessWidget {
     required this.onManageCategories,
     this.onManageTags,
     this.onManageRules,
+    this.onManagePlanned,
     this.onExport,
     this.onImport,
     this.onAppUpdates,
@@ -203,6 +204,9 @@ class SettingsPage extends StatelessWidget {
   final VoidCallback onManageCategories;
   final VoidCallback? onManageTags;
   final VoidCallback? onManageRules;
+
+  /// Null hides Planned payments (sample data).
+  final VoidCallback? onManagePlanned;
 
   /// Share transactions as CSV, and read categories back from one.
   final VoidCallback? onExport;
@@ -293,6 +297,19 @@ class SettingsPage extends StatelessWidget {
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: onManageRules,
+                ),
+              if (onManagePlanned != null)
+                ListTile(
+                  leading: Icon(
+                    Icons.event_repeat,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  title: const Text('Planned payments'),
+                  subtitle: const Text(
+                    'Bills and paydays, and your balance after them',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: onManagePlanned,
                 ),
               if (onManageTags != null)
                 ListTile(
