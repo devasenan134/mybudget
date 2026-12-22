@@ -422,7 +422,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   List<Widget> plannedSection() {
     if (sampleMode || month != currentMonth) return const [];
     final shown = shownPlanned;
-    final horizon = today.add(const Duration(days: 30));
+    final horizon = DateTime(today.year, today.month, today.day + 30);
     final overdue = [
       for (final p in shown)
         if (p.next.isBefore(today)) p,
@@ -482,7 +482,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// Settings › Planned payments: the balance after them, then every one.
   List<Widget> plannedList() {
-    final horizon = today.add(const Duration(days: 30));
+    final horizon = DateTime(today.year, today.month, today.day + 30);
     final shown = shownPlanned;
     var income = 0;
     var spending = 0;
