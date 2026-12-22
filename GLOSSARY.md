@@ -5,7 +5,17 @@ MyBudget helps one person understand where their money comes from and where it g
 ## Language
 
 **Monthly overview**
-A view of a selected month's income, spending, and **Net cash flow**. It opens on the current month and uses the current **Overview account** selection for every month, with separate totals per currency.
+A view of a selected month's income, spending, and **Net cash flow**. It opens on the current month and covers the **Shown accounts** for every month, with separate totals per currency.
+
+**Transaction type**
+What a transaction counts as: Expense, **Income**, **Refund**, **Transfer**, **Credit card payment**, **Unclassified inflow** or **Balance adjustment**.
+_Avoid_: kind, classification
+
+**Income**
+A deposit counted as earnings. It has no **Category**.
+
+**Spending**
+Expenses minus **Refunds**, for one month and currency.
 
 **Net cash flow**
 Income plus **Unclassified inflows**, minus spending after refunds, for one month and currency.
@@ -14,25 +24,44 @@ Income plus **Unclassified inflows**, minus spending after refunds, for one mont
 A view of the month's spending grouped by category, with the transactions behind each category total.
 
 **Connected account**
-A financial account linked to MyBudget whose transactions appear in the app.
+A financial account synced from SimpleFin. The bank's amounts, dates and descriptions are read-only; only how a transaction is classified can change. It can be hidden but not deleted.
+_Avoid_: bank feed account, linked account
 
-**Overview account**
-An account switched on in Settings › Accounts. Only these accounts appear on the Accounts tab and in the **Monthly overview**, the spending chart and Transactions. A switched-off account keeps syncing, stays listed in Settings, and can still be the other side of a **Transfer**.
+**Manual account**
+An account created in MyBudget whose transactions are all **Manual transactions**. It has one currency, fixed at creation, and its balance is its starting balance plus its transactions. Deleting it deletes its transactions.
+_Avoid_: cash account, wallet, offline account
+
+**Manual transaction**
+A transaction entered by hand in a **Manual account**. It has a date but no time, and is never pending. Its amount, date and description can be changed and it can be deleted, except the side of a **Transfer** created for a **Connected account**'s transaction, which follows that transaction.
+
+**Balance adjustment**
+A **Manual transaction** that records the difference when a **Manual account**'s balance is corrected. A starting balance is one, dated the day the account is created. It is excluded from income and spending.
+
+**Shown account**
+An account whose balance and transactions appear in MyBudget's views and totals.
+_Avoid_: overview account, included account
+
+**Hidden account**
+An account left out of every view and total. It keeps syncing and can still be the other side of a **Transfer**.
+_Avoid_: excluded account, switched-off account
 
 **History coverage**
-The period an account's imported data covers. If known coverage leaves part of a selected month missing, the **Monthly overview** identifies the affected account beside the available totals.
+The period a **Connected account**'s imported data covers. If known coverage leaves part of a selected month missing, the **Monthly overview** identifies the affected account beside the available totals.
 
 **Transfer**
-Money moved between accounts owned by the same person. A transfer can name the other account and link the matching transaction there. Transfers appear in account history and are excluded from income and spending.
+Money moved between accounts owned by the same person. A transfer can name the other account and link the matching transaction there. When the other account is a **Manual account**, its side is created with the transfer and removed when the transfer is undone; a transfer between two Manual accounts is entered once and keeps both sides equal. Transfers are excluded from income and spending.
 
 **Credit card payment**
-Money moved from a bank account to a credit card account in MyBudget. Like a **Transfer** it is excluded from income and spending, because the card's purchases already count as spending. Paying a card that isn't in MyBudget stays an expense.
+Money moved from a non-card account to a credit card account in MyBudget, connected or manual. Like a **Transfer** it is excluded from income and spending, because the card's purchases already count as spending. Paying a card that isn't in MyBudget, or a **Hidden account** card, stays an expense.
 
 **Detected transfer**
-A same-currency pair with opposite amounts on two accounts, at most 5 days apart, matched one-to-one. MyBudget counts it as a **Transfer** or **Credit card payment** right away and lists it in **Needs review** until confirmed or changed. Changing one side releases the other.
+A same-currency pair with opposite amounts on two **Connected accounts**, at most 5 days apart, matched one-to-one. MyBudget counts it as a **Transfer** or **Credit card payment** right away and lists it in **Needs review** until confirmed or changed. Changing one side releases the other.
 
 **Refund**
 Money returned for an earlier purchase. It reduces spending in the purchase's category in the month the refund is received.
+
+**Category**
+A named group of spending, with its own color and icon. Spending and **Refunds** have categories; income has none.
 
 **Uncategorized**
 Spending awaiting a category assignment. It contributes to the monthly spending total.
@@ -47,10 +76,17 @@ The date the financial institution posted a transaction, interpreted in the **Re
 The time zone used for calendar-month boundaries. MyBudget takes it from the phone during setup and keeps it when the phone travels.
 
 **Unclassified inflow**
-A deposit awaiting classification as income, a **Refund**, or a **Transfer**. It contributes to net cash flow while awaiting classification.
+A deposit on a **Connected account** awaiting classification as **Income**, a **Refund**, a **Transfer** or a **Credit card payment**. It contributes to net cash flow while awaiting classification.
+
+**Sample data**
+Demo accounts and transactions shown until real data exists: a **Connected account** or a **Manual account**. Sample data and real accounts are never shown together.
 
 **Pending transaction**
 A transaction the financial institution has yet to post. It may appear in account activity and is excluded from monthly totals.
+
+**Tag**
+A named, colored label on a transaction. A transaction can have several. Tags never change totals.
+_Avoid_: label, hashtag
 
 **Needs review**
 A transaction filter for items awaiting a category assignment, confirmation of a suggested **Transfer** or **Refund** match, or confirmation of a **Detected transfer**.
