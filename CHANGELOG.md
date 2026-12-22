@@ -2,7 +2,7 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
-## Unreleased
+## 1.0.0 (build 5022)
 
 - Overview shows Planned payments and Budgets only when they have something to show. A collapsed **Set up more** card at the bottom adds the first one.
 - **Detected subscriptions:** a merchant in a category named like Subscriptions, charged at least twice a week, month or year apart, becomes a planned payment by itself. It starts paid through the latest charge, new charges mark their dates paid, and it says "Detected subscription" until you open it. Each merchant is added once, so deleting one keeps it deleted. Single charges wait for the second one.
