@@ -25,10 +25,10 @@ Each phase below ships as its own Android release.
 | Category detail: header with totals, period, history | Build | 1 |
 | Pie chart screen: income/expense switch, % per category, tap to drill in | Build (dark screen) | 1 |
 | Period selector: month, custom range, last N days, all time; start day of month | Build (moved from phase 1: it changes how monthly totals are calculated) | 5 |
-| Manual accounts: name, currency, color, icon, starting balance, include in balance, reorder | Build | 2 |
-| Colored account cards with income and expenses this month; account detail screen | Build for bank and manual accounts | 2 |
-| + button: add income, expense or transfer, with amount keypad, title suggestions, description, date and time, duplicate, delete | Build. Manual transactions go on manual accounts only (see decision 2) | 2 |
-| Tags on transactions | Build | 2 |
+| Manual accounts: name, currency, color, icon, starting balance, include in balance, reorder | Done in 0.7.0, except reorder. The starting balance is a balance adjustment; Show/Hide is the include switch | 2 |
+| Colored account cards with income and expenses this month; account detail screen | Done: every account picks its color and icon; a card opens its transactions | 2 |
+| + button: add income, expense or transfer, with amount keypad, title suggestions, description, date and time, duplicate, delete | Done in 0.7.0 for expense, income, transfer and balance adjustment, with date and delete. Still to do: keypad, title suggestions, time of day, duplicate. Manual transactions go on manual accounts only (see decision 2) | 2 |
+| Tags on transactions | Done in 0.7.0: several per transaction, filter on Transactions, managed in Settings | 2 |
 | Planned payments, one-time and recurring, with Upcoming/Overdue on Overview and Pay, Skip, Skip all | Build | 3 |
 | Balance screen: current balance and balance after planned payments | Build | 3 |
 | Budgets: category, multi-category or total; spent-versus-limit bar; remaining total | Build | 4 |
@@ -50,7 +50,7 @@ Each phase below ships as its own Android release.
 ## Phases
 
 1. **Look and categories** (0.5.0). Shared design pieces and the bundled Raleway font. Every screen restyled. Category colors and icons, the Categories screen, category detail and the dark spending chart.
-2. **Accounts and manual entry.** The storage move (decision 1). Manual accounts. Colored account cards and account detail. A floating + button over the tab bar. The transaction editor with keypad. Tags.
+2. **Accounts and manual entry** (0.7.0). The storage move (decision 1). Manual accounts. Colored account cards and account detail. A floating + button over the tab bar. The transaction editor with keypad. Tags.
 3. **Planned payments.** Rules, the Upcoming and Overdue cards with Pay and Skip, and the Balance screen.
 4. **Budgets.**
 5. **Search, reports and periods.** Filters, CSV export, and the custom period selector with start day of month.
