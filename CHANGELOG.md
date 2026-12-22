@@ -2,6 +2,10 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## Unreleased
+
+- **Spending colours no longer repeat.** Categories without a colour you chose each take the next free one from a new palette of ten hues, picked to stay apart for red-green colour blindness too. Colours you chose stay as they are. The ring leaves a thin gap between slices.
+
 ## 1.1.0 (build 5024)
 
 - **New name and icon:** MyBudget is now **Margin**, with an icon of three budget bars (income, budget and spending) on a dark tile. On Android 13 and later it follows the themed-icon setting. Updates and your data carry over; the download is still named `MyBudget-android-arm64-build-N.apk` so older versions find it.

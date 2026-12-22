@@ -437,20 +437,27 @@ String pickCategoryIcon(String name, Set<String> used) {
   );
 }
 
+/// Category colors, most distinct first. New categories take the first one
+/// nobody uses yet, so the spending ring never shows two slices alike until
+/// all ten are taken. Picked for separation under normal and red-green
+/// colour vision; the last two are neutrals offered only in the picker.
 const categoryColors = <Color>[
-  Color(0xff13b886),
-  Color(0xff6a4cf5),
-  Color(0xfff5a524),
-  Color(0xfff04e4e),
-  Color(0xff2f80ed),
-  Color(0xffe84fd8),
-  Color(0xff27c3e8),
-  Color(0xff1f4e5f),
-  Color(0xff8bc34a),
-  Color(0xffff7a45),
+  Color(0xff13b886), // green
+  Color(0xff6a4cf5), // violet
+  Color(0xffe8930c), // amber
+  Color(0xff2f80ed), // blue
+  Color(0xfff04e4e), // red
+  Color(0xff9c27b0), // purple
+  Color(0xffc2185b), // raspberry
+  Color(0xff0097a7), // teal
+  Color(0xff7a8a1f), // olive
+  Color(0xffd94fc8), // magenta
   Color(0xff9b9ba8),
   Color(0xff1b1b21),
 ];
+
+/// Colors given out automatically: [categoryColors] without the neutrals.
+const _autoColors = 10;
 
 class CategoryStyle {
   const CategoryStyle(this.color, this.iconKey);
@@ -464,11 +471,11 @@ const uncategorizedStyle = CategoryStyle(Color(0xffc9c9d3), 'other');
 
 const _defaultStyles = {
   'groceries': CategoryStyle(Color(0xff13b886), 'groceries'),
-  'dining': CategoryStyle(Color(0xfff5a524), 'dining'),
+  'dining': CategoryStyle(Color(0xffe8930c), 'dining'),
   'transport': CategoryStyle(Color(0xff2f80ed), 'transport'),
   'housing': CategoryStyle(Color(0xff6a4cf5), 'home'),
   'bills': CategoryStyle(Color(0xfff04e4e), 'bills'),
-  'shopping': CategoryStyle(Color(0xffe84fd8), 'shopping'),
+  'shopping': CategoryStyle(Color(0xffd94fc8), 'shopping'),
 };
 
 /// Category colors and icons, keyed by category name. Every category in
@@ -492,13 +499,30 @@ class CategoryStyles {
   int _version = 0;
 
   Color _colorFor(String name) =>
-      categoryColors[name.codeUnits.fold(0, (a, b) => a + b) %
-          (categoryColors.length - 2)];
+      categoryColors[name.codeUnits.fold(0, (a, b) => a + b) % _autoColors];
 
   Map<String, CategoryStyle> get _styles {
     final key = '$_version\u0000${categories.join('\u0000')}';
     if (key != _resolvedFor) {
       final used = {uncategorizedStyle.iconKey};
+      // Colors someone chose stay theirs; the rest take a free one.
+      final taken = {
+        for (final name in categories)
+          if (_saved[name] case final saved?) saved.color.toARGB32(),
+      };
+      Color colorFor(String name) {
+        final preset = _defaultStyles[name.toLowerCase()]?.color;
+        final color = preset != null && !taken.contains(preset.toARGB32())
+            ? preset
+            : categoryColors
+                      .take(_autoColors)
+                      .where((c) => !taken.contains(c.toARGB32()))
+                      .firstOrNull ??
+                  _colorFor(name);
+        taken.add(color.toARGB32());
+        return color;
+      }
+
       _resolved = {
         for (final name in categories)
           name: () {
@@ -509,7 +533,7 @@ class CategoryStyles {
               icon = pickCategoryIcon(name, used);
             }
             used.add(icon);
-            return CategoryStyle(base?.color ?? _colorFor(name), icon);
+            return CategoryStyle(_saved[name]?.color ?? colorFor(name), icon);
           }(),
       };
       _resolvedFor = key;

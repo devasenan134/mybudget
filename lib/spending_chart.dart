@@ -87,17 +87,21 @@ class _DonutPainter extends CustomPainter {
     canvas.drawArc(rect, 0, math.pi * 2, false, paint..color = track);
     final total = slices.fold<int>(0, (sum, s) => sum + math.max(0, s.amount));
     if (total == 0) return;
+    final drawn = slices.where((s) => s.amount > 0).toList();
+    // A 2px gap in the track colour between slices keeps neighbours apart.
+    final gap = drawn.length > 1 ? 2 / (rect.width / 2) : 0.0;
     var start = -math.pi / 2;
-    for (final slice in slices) {
-      if (slice.amount <= 0) continue;
+    for (final slice in drawn) {
       final sweep = slice.amount / total * math.pi * 2 * progress;
-      canvas.drawArc(
-        rect,
-        start,
-        sweep,
-        false,
-        paint..color = slice.style.color,
-      );
+      if (sweep > gap) {
+        canvas.drawArc(
+          rect,
+          start + gap / 2,
+          sweep - gap,
+          false,
+          paint..color = slice.style.color,
+        );
+      }
       start += sweep;
     }
   }
