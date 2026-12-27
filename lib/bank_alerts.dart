@@ -89,6 +89,7 @@ const bankAppNames = {
   'com.rbc.mobile.android': 'RBC Mobile',
   'com.cibc.android.mobi': 'CIBC Mobile Banking',
   'com.bmo.mobile': 'BMO Canada',
+  'com.google.android.apps.walletnfcrel': 'Google Wallet',
 };
 
 Future<({Set<String> apps, String smsSender})?> pickBankAlertSources(
@@ -109,7 +110,7 @@ Future<({Set<String> apps, String smsSender})?> pickBankAlertSources(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Choose the banking apps that send your alerts.'),
+            const Text('Choose the apps that send your transaction alerts.'),
             for (final id in {
               ...apps.keys.where(bankAppNames.containsKey),
               ...status.apps,

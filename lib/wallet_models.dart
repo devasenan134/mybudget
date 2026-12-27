@@ -15,6 +15,7 @@ class Account {
     this.bankId,
     this.institution,
     this.isCard = false,
+    this.chequing,
     this.importedName,
     this.manualId,
     this.color,
@@ -30,6 +31,10 @@ class Account {
 
   /// A credit card: paying it from another account is a card payment.
   final bool isCard;
+  final bool? chequing;
+
+  /// Older accounts use their name or bank icon until explicitly classified.
+  bool get isChequing => !isCard && (chequing ?? looksLikeChequing(name, icon));
 
   /// The bank's own name when the user renamed the account.
   final String? importedName;
@@ -40,6 +45,27 @@ class Account {
   final int balance;
   final IconData icon;
 }
+
+bool looksLikeChequing(String name, IconData? icon) =>
+    RegExp(r'chequing|checking', caseSensitive: false).hasMatch(name) ||
+    (icon == Icons.account_balance_outlined &&
+        !RegExp(
+          r'savings|investment|loan|mortgage|line of credit|cash|wallet',
+          caseSensitive: false,
+        ).hasMatch(name));
+
+String accountType(bool isCard, bool? chequing) => switch ((isCard, chequing)) {
+  (true, _) => 'card',
+  (false, true) => 'chequing',
+  (false, false) => 'other',
+  _ => 'bank',
+};
+
+bool? chequingOverride(Object? type) => switch (type) {
+  'chequing' => true,
+  'other' => false,
+  _ => null,
+};
 
 /// Icons an account can use, stored by key (see categoryIcons).
 const accountIcons = <String, IconData>{

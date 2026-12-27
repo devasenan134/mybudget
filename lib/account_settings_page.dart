@@ -117,6 +117,7 @@ class AccountEdit {
   const AccountEdit({
     this.name,
     required this.isCard,
+    this.chequing,
     required this.color,
     required this.iconKey,
     this.currency,
@@ -126,6 +127,7 @@ class AccountEdit {
   const AccountEdit.delete()
     : name = null,
       isCard = false,
+      chequing = null,
       color = const Color(0x00000000),
       iconKey = '',
       currency = null,
@@ -135,6 +137,7 @@ class AccountEdit {
   /// Null keeps the bank's name.
   final String? name;
   final bool isCard;
+  final bool? chequing;
   final Color color;
   final String iconKey;
 
@@ -158,6 +161,7 @@ Future<AccountEdit?> showAccountEditor(
   final adding = account == null;
   var name = account?.name ?? '';
   var isCard = account?.isCard ?? false;
+  var chequing = account?.chequing;
   var color = account == null ? categoryColors.first : accountColor(account);
   var iconKey =
       accountIcons.entries
@@ -234,7 +238,7 @@ Future<AccountEdit?> showAccountEditor(
                       ? null
                       : 'Bank name: ${account!.importedName}',
                 ),
-                onChanged: (value) => name = value.trim(),
+                onChanged: (value) => update(() => name = value.trim()),
               ),
               if (adding) ...[
                 const SizedBox(height: 12),
@@ -295,6 +299,15 @@ Future<AccountEdit?> showAccountEditor(
                 'payment, not spending.',
                 style: TextStyle(color: context.ivy.muted, fontSize: 12.5),
               ),
+              if (!isCard)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Include in chequing balance'),
+                  value:
+                      chequing ??
+                      looksLikeChequing(name, accountIcons[iconKey]),
+                  onChanged: (value) => update(() => chequing = value),
+                ),
               const SizedBox(height: 20),
               const Text(
                 'Color',
@@ -353,6 +366,7 @@ Future<AccountEdit?> showAccountEditor(
                     AccountEdit(
                       name: name.isNotEmpty ? name : null,
                       isCard: isCard,
+                      chequing: chequing,
                       color: color,
                       iconKey: iconKey,
                       currency: adding ? currency : null,

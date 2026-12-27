@@ -61,11 +61,23 @@ private fun parsePostedDate(value: String): String? {
     }
 }
 
-internal fun parseBankAlert(title: String, body: String): ParsedBankAlert? {
+internal const val GOOGLE_WALLET_PACKAGE = "com.google.android.apps.walletnfcrel"
+private val walletPurchase = Regex(
+    """\b(?:you paid|paid|contactless payment|tap.to.pay|payment (?:made|successful|complete))\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val walletExclusion = Regex(
+    """\b(?:transfer|e-transfer|card payment|credit card payment|sent money|payment (?:request|reminder))\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun parseBankAlert(title: String, body: String, source: String? = null): ParsedBankAlert? {
     val text = if (body.startsWith(title, ignoreCase = true)) body else "$title\n$body"
-    if (text.length > 1000 || unrelated.containsMatchIn(text) ||
-        transferOrPayment.containsMatchIn(text)) return null
-    val event = activity.find(text)?.value?.lowercase() ?: return null
+    if (text.length > 1000 || unrelated.containsMatchIn(text)) return null
+    val wallet = source == GOOGLE_WALLET_PACKAGE
+    if ((if (wallet) walletExclusion else transferOrPayment).containsMatchIn(text)) return null
+    val event = activity.find(text)?.value?.lowercase()
+        ?: if (wallet && walletPurchase.containsMatchIn(text)) "purchase" else return null
     val value = money.findAll(text).singleOrNull() ?: return null
     val amount = (value.groups[2]?.value ?: value.groups[4]?.value ?: return null)
         .replace(",", "")

@@ -62,6 +62,8 @@ void main() {
     tester,
   ) async {
     await openApp(tester);
+    await tester.tap(find.text('Income & spending'));
+    await tester.pumpAndSettle();
     for (final (label, title) in [
       ('Spending', 'Spending'),
       ('Income', 'Income deposits'),

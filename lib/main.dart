@@ -1323,8 +1323,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   /// Manual accounts and transactions, reread after each change.
   late BankData manual = widget.database.manualData;
 
-  List<Account> get activeAccounts =>
-      sampleMode ? accounts : [...bank.accounts, ...manual.accounts];
+  List<Account> get activeAccounts {
+    if (sampleMode) return accounts;
+    final tracked = {for (final account in manual.accounts) account.key};
+    return [
+      for (final account in bank.accounts)
+        if (!tracked.contains(account.key)) account,
+      ...manual.accounts,
+    ];
+  }
 
   /// Connected and manual transactions, newest first. Built once per change
   /// so [detected]'s memo (keyed on this list) holds.
@@ -1557,6 +1564,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         existing.any(
           (entry) =>
               entry.account.key == account.key &&
+              entry.kind != Kind.adjustment &&
               entry.cents == cents &&
               signedAmount(entry).isNegative == (alert.kind == Kind.expense) &&
               dayGap(entry.date, date) <= 7,
@@ -1587,7 +1595,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       final current = await importer.status();
       if (!mounted) return;
       final db = widget.database;
-      final entries = [...manual.entries];
+      final entries = [...bank.entries, ...manual.entries];
       final accepted = <String>[];
       final remaining = <BankAlert>[];
       var added = false;
@@ -2509,6 +2517,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     return false;
   }
 
+  bool showOverviewCashFlow = false;
+
   Widget overview() {
     final report = monthReport;
     final categories = report.categories;
@@ -2520,57 +2530,67 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               !excluded.contains(account.key),
         )
         .toList();
-    final balance = balanceAccounts.fold<int>(
-      0,
-      (total, account) => total + account.balance,
-    );
+    String? balanceTotal(bool Function(Account) include) {
+      final matching = balanceAccounts.where(include);
+      if (matching.isEmpty) return null;
+      return money(
+        matching.fold<int>(0, (sum, account) => sum + account.balance),
+      );
+    }
 
     final recent = visibleMonth
         .where((entry) => !excluded.contains(entry.account.key))
         .take(5)
         .toList();
     final body = [
-      // New totals arrive from the side the month moved to.
-      AnimatedSwitcher(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 320),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.topCenter,
-          children: [...previous, ?current],
+      OverviewSlides(
+        showCashFlow: showOverviewCashFlow,
+        onSelect: (show) => setState(() => showOverviewCashFlow = show),
+        balances: AccountBalanceOverview(
+          chequing: balanceTotal((account) => account.isChequing),
+          creditCards: balanceTotal((account) => account.isCard),
+          onAccounts: () => navigate(Screen.accounts),
         ),
-        transitionBuilder: (child, animation) {
-          final incoming = child.key == ValueKey('${period.label}$currency');
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween(
-                begin: Offset(0.08 * (incoming ? slideFrom : -slideFrom), 0),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
+        // New totals arrive from the side the month moved to.
+        cashFlow: AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 320),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          layoutBuilder: (current, previous) => Stack(
+            alignment: Alignment.topCenter,
+            children: [...previous, ?current],
+          ),
+          transitionBuilder: (child, animation) {
+            final incoming = child.key == ValueKey('${period.label}$currency');
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween(
+                  begin: Offset(0.08 * (incoming ? slideFrom : -slideFrom), 0),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            );
+          },
+          child: KeyedSubtree(
+            key: ValueKey('${period.label}$currency'),
+            child: CashFlowSummary(
+              cashFlow: money(report.netCashFlow),
+              income: money(report.income),
+              spending: money(report.spending),
+              unclassified: report.unclassified == 0
+                  ? null
+                  : money(report.unclassified),
+              onIncome: () =>
+                  navigate(Screen.transactions, line: ReportLine.income),
+              onSpending: () =>
+                  navigate(Screen.transactions, line: ReportLine.spending),
+              onUnclassified: () =>
+                  navigate(Screen.transactions, line: ReportLine.unclassified),
             ),
-          );
-        },
-        child: KeyedSubtree(
-          key: ValueKey('${period.label}$currency'),
-          child: CashFlowSummary(
-            cashFlow: money(report.netCashFlow),
-            income: money(report.income),
-            spending: money(report.spending),
-            unclassified: report.unclassified == 0
-                ? null
-                : money(report.unclassified),
-            accountBalance: balanceAccounts.isEmpty ? null : money(balance),
-            onIncome: () =>
-                navigate(Screen.transactions, line: ReportLine.income),
-            onSpending: () =>
-                navigate(Screen.transactions, line: ReportLine.spending),
-            onUnclassified: () =>
-                navigate(Screen.transactions, line: ReportLine.unclassified),
-            onAccounts: () => navigate(Screen.accounts),
           ),
         ),
       ),
@@ -3051,21 +3071,39 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               size: 36,
               color: text,
             ),
-          ] else if (accountFilter case final account?) ...[
-            Text(
-              account.bankId == null
-                  ? 'Tracked balance'
-                  : 'Last imported balance',
-              style: TextStyle(
-                color: text.withValues(alpha: 0.75),
-                fontWeight: FontWeight.w600,
+          ] else if (accountFilter case final filter?) ...[
+            if (activeAccounts
+                    .where((account) => account.key == filter.key)
+                    .firstOrNull
+                case final account?) ...[
+              Text(
+                account.bankId == null
+                    ? 'Tracked balance'
+                    : 'Last imported balance',
+                style: TextStyle(
+                  color: text.withValues(alpha: 0.75),
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            MoneyText(
-              money(account.balance, account.currency),
-              size: 36,
-              color: text,
-            ),
+              MoneyText(
+                money(account.balance, account.currency),
+                size: 36,
+                color: text,
+              ),
+              if (!sampleMode)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonalIcon(
+                    onPressed: account.manual
+                        ? addManualTransaction
+                        : () => trackArchivedAccount(account),
+                    icon: const Icon(Icons.add),
+                    label: Text(
+                      account.manual ? 'Add transaction' : 'Track this account',
+                    ),
+                  ),
+                ),
+            ],
           ],
         ],
       ),
@@ -3311,6 +3349,67 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onAdd: addAccount,
   );
 
+  Future<void> trackArchivedAccount(Account account) async {
+    final digits = currencyDigits(account.currency);
+    var text = (account.balance / math.pow(10, digits)).toStringAsFixed(digits);
+    String? error;
+    final balance = await showDialog<int>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, update) => AlertDialog(
+          title: Text('Track ${account.name}'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Keep your imported history and add new transactions '
+                'to this account. Set the balance before the new activity you plan to record.',
+              ),
+              TextFormField(
+                initialValue: text,
+                decoration: InputDecoration(
+                  labelText: 'Opening balance · ${account.currency}',
+                  errorText: error,
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                ),
+                onChanged: (value) => text = value.trim(),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                try {
+                  Navigator.pop(dialog, minorUnits(text, account.currency));
+                } on FormatException {
+                  update(() => error = 'Enter a balance as a number.');
+                }
+              },
+              child: const Text('Start tracking'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (balance == null || !mounted) return;
+    final db = widget.database;
+    db.trackArchivedAccount(account, balance, reportingNow);
+    setState(() {
+      manual = db.manualData;
+      accountFilter = manual.accounts
+          .where((item) => item.key == account.key)
+          .firstOrNull;
+    });
+  }
+
   /// Edits an account's name, type, color and icon, or deletes a manual
   /// one. Bank data is reread so every transaction shows the change.
   Future<void> editAccount(Account account) async {
@@ -3335,6 +3434,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           account.key,
           name: result.name ?? account.name,
           isCard: result.isCard,
+          chequing: result.chequing,
           color: result.color.toARGB32(),
           icon: result.iconKey,
         );
@@ -3342,6 +3442,16 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       setState(() {
         manual = db.manualData;
         planned = db.planned;
+        if (bank.accounts.any((archived) => archived.key == account.key)) {
+          accountOverrides
+            ..clear()
+            ..addAll(db.accountOverrides);
+          bank = readBankData(
+            db.snapshot,
+            widget.reportingZone,
+            overrides: accountOverrides,
+          );
+        }
       });
       return;
     }
@@ -3349,7 +3459,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       if (result.name != null &&
           result.name != (account.importedName ?? account.name))
         'name': result.name,
-      'type': result.isCard ? 'card' : 'bank',
+      'type': accountType(result.isCard, result.chequing),
       'color': result.color.toARGB32(),
       'icon': result.iconKey,
     };
@@ -3406,6 +3516,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       name: result.name!,
       currency: result.currency!,
       isCard: result.isCard,
+      chequing: result.chequing,
       color: result.color.toARGB32(),
       icon: result.iconKey,
       balance: result.balance,

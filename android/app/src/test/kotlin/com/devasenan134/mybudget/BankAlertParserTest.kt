@@ -75,6 +75,19 @@ class BankAlertParserTest {
     }
 
     @Test
+    fun readsWalletPaymentsOnlyFromWallet() {
+        val body = "You paid $12.34 at Fixture Market with virtual card ending 0123."
+        val parsed = parseBankAlert("Payment successful", body, GOOGLE_WALLET_PACKAGE)
+        assertEquals("Fixture Market", parsed?.description)
+        assertEquals("0123", parsed?.accountSuffix)
+        assertEquals("expense", parsed?.kind)
+        assertNull(parsed?.postedDate)
+        assertNull(parseBankAlert("Payment successful", body, "com.bank.example"))
+        assertNull(parseBankAlert("New transaction", "Tap for details.", GOOGLE_WALLET_PACKAGE))
+        assertNull(parseBankAlert("Credit card payment", "You paid $12.34.", GOOGLE_WALLET_PACKAGE))
+    }
+
+    @Test
     fun skipsAmbiguousOrNonTransactionPreviews() {
         for (preview in listOf(
             "A purchase of $12.34 was declined.",

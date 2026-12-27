@@ -17,6 +17,10 @@ void main() {
     await tester.pumpWidget(MyBudget(preferences: preferences));
     await tester.pumpAndSettle();
 
+    expect(find.text('Chequing balance'), findsOneWidget);
+    expect(find.text('Credit card balance'), findsOneWidget);
+    await tester.drag(find.text('Chequing balance'), const Offset(-220, 0));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Income'));
     await tester.pumpAndSettle();
     expect(find.text('Income deposits'), findsOneWidget);
@@ -29,7 +33,9 @@ void main() {
     expect(find.text('Online transfer'), findsOneWidget);
 
     await openTab(tester, 'Overview');
-    await tester.tap(find.text('Latest account balance'));
+    await tester.tap(find.text('Balances'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chequing balance'));
     await tester.pumpAndSettle();
     expect(find.text('Everyday chequing'), findsOneWidget);
   });
@@ -48,6 +54,8 @@ void main() {
     await tester.tap(find.text('CAD'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('USD').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Income & spending'));
     await tester.pumpAndSettle();
     final usd = NumberFormat.simpleCurrency(name: 'USD');
     expect(find.text(usd.format(206.35)), findsOneWidget);
@@ -92,6 +100,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Monthly overview'), findsOneWidget);
+    await tester.tap(find.text('Income & spending'));
+    await tester.pumpAndSettle();
     final cad = NumberFormat.simpleCurrency(name: 'CAD');
     expect(find.text(cad.format(375.73)), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Spending breakdown'), 100);

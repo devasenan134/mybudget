@@ -85,6 +85,8 @@ void main() {
 
     // The app could stop after the SQLite write and before clearing the inbox.
     service.inbox.add(alert);
+    await tester.ensureVisible(find.text('Check inbox'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Check inbox'));
     await tester.pumpAndSettle();
     expect(review, findsNothing);

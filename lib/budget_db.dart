@@ -344,7 +344,8 @@ class BudgetDb {
   /// [Account.key], in the shape [readBankData] takes.
   Map<String, dynamic> get accountOverrides => {
     for (final row in database.select(
-      'select * from accounts where manual = 0 and coalesce(name, type, '
+      "select * from accounts where (manual = 0 or key not like 'manual:%') "
+      'and coalesce(name, type, '
       'color, icon) is not null',
     ))
       row['key'] as String: {
@@ -373,6 +374,7 @@ class BudgetDb {
     required String name,
     required String currency,
     required bool isCard,
+    bool? chequing,
     required int color,
     required String icon,
     required int balance,
@@ -387,7 +389,7 @@ class BudgetDb {
           key,
           name,
           currency,
-          isCard ? 'card' : 'bank',
+          accountType(isCard, chequing),
           color,
           icon,
           _date(today),
@@ -407,16 +409,60 @@ class BudgetDb {
     return key;
   }
 
+  /// Starts a local ledger on the same key as an archived bank account.
+  /// Keeping the key preserves its history, classification and account links.
+  void trackArchivedAccount(Account account, int balance, DateTime today) {
+    _transaction(() {
+      if (database.select(
+        'select 1 from accounts where key = ? and manual = 1',
+        [account.key],
+      ).isNotEmpty) {
+        return;
+      }
+      final icon = accountIcons.entries
+          .where((entry) => entry.value == account.icon)
+          .firstOrNull
+          ?.key;
+      database.execute(
+        'insert into accounts(key, manual, name, currency, type, color, icon, created) '
+        'values (?, 1, ?, ?, ?, ?, ?, ?) on conflict(key) do update set '
+        'manual = 1, name = excluded.name, currency = excluded.currency, '
+        'type = excluded.type, color = excluded.color, icon = excluded.icon, '
+        'created = excluded.created',
+        [
+          account.key,
+          account.name,
+          account.currency,
+          accountType(account.isCard, account.chequing),
+          account.color?.toARGB32(),
+          icon,
+          _date(today),
+        ],
+      );
+      if (balance != 0) {
+        addTransaction(
+          account: account.key,
+          date: today,
+          name: 'Starting balance',
+          cents: balance.abs(),
+          outgoing: balance < 0,
+          kind: Kind.adjustment,
+        );
+      }
+    });
+  }
+
   void updateManualAccount(
     String key, {
     required String name,
     required bool isCard,
+    bool? chequing,
     required int color,
     required String icon,
   }) => database.execute(
     'update accounts set name = ?, type = ?, color = ?, icon = ? '
     'where key = ? and manual = 1',
-    [name, isCard ? 'card' : 'bank', color, icon, key],
+    [name, accountType(isCard, chequing), color, icon, key],
   );
 
   /// Deletes a manual account and its transactions. Their manual partners
@@ -888,6 +934,7 @@ class BudgetDb {
         accountIcons[row['icon']] ?? Icons.account_balance_wallet_outlined,
         manualId: key,
         isCard: row['type'] == 'card',
+        chequing: chequingOverride(row['type']),
         color: row['color'] == null ? null : Color(row['color'] as int),
       );
     }

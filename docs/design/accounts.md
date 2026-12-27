@@ -6,6 +6,7 @@ Accounts shows local accounts and archived bank accounts. Settings › Accounts 
 - Archived accounts show their last imported balance on their individual cards. Their historical transactions still contribute to reports for periods that include them.
 - Tap an account card to open its transactions. The balance summary or Transactions button opens the combined list.
 - Add a local account from Accounts. Use it for manual transactions and for accepted alerts. Choose an opening balance from before the first new transaction you plan to enter.
+- To add transactions to a restored account, open it and choose **Track this account**. Your archived activity stays linked to the same account. Tap **Add transaction** from the account detail to enter an expense, income or transfer.
 - Configure sources and review new drafts in [Settings › Bank alerts](bank-alerts.md).
 
 Verify separate currency totals, archive labeling, account navigation and reporting when a local account and its historical counterpart are both visible.

@@ -6,6 +6,110 @@ import 'privacy.dart';
 
 const overviewIndigo = ivyPurple;
 
+/// Swipe or tap to switch between balance and period views.
+class OverviewSlides extends StatelessWidget {
+  const OverviewSlides({
+    super.key,
+    required this.showCashFlow,
+    required this.onSelect,
+    required this.balances,
+    required this.cashFlow,
+  });
+
+  final bool showCashFlow;
+  final ValueChanged<bool> onSelect;
+  final Widget balances;
+  final Widget cashFlow;
+
+  @override
+  Widget build(BuildContext context) {
+    var dragDistance = 0.0;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('Balances')),
+            ButtonSegment(value: true, label: Text('Income & spending')),
+          ],
+          selected: {showCashFlow},
+          onSelectionChanged: (selection) => onSelect(selection.single),
+        ),
+        const SizedBox(height: 12),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (_) => dragDistance = 0,
+          onHorizontalDragUpdate: (details) => dragDistance += details.delta.dx,
+          onHorizontalDragEnd: (details) {
+            final velocity = details.primaryVelocity ?? 0;
+            final direction = dragDistance.abs() >= 36
+                ? dragDistance
+                : velocity;
+            if (direction.abs() < 36) return;
+            final forward = Directionality.of(context) == TextDirection.ltr
+                ? direction < 0
+                : direction > 0;
+            onSelect(forward);
+          },
+          child: AnimatedSize(
+            duration: duration,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: duration,
+              child: KeyedSubtree(
+                key: ValueKey(showCashFlow),
+                child: showCashFlow ? cashFlow : balances,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AccountBalanceOverview extends StatelessWidget {
+  const AccountBalanceOverview({
+    super.key,
+    required this.chequing,
+    required this.creditCards,
+    required this.onAccounts,
+  });
+
+  final String? chequing;
+  final String? creditCards;
+  final VoidCallback onAccounts;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Column(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.account_balance_outlined),
+          title: const Text('Chequing balance'),
+          subtitle: _amount(chequing),
+          onTap: onAccounts,
+        ),
+        const Divider(height: 1),
+        ListTile(
+          leading: const Icon(Icons.credit_card_outlined),
+          title: const Text('Credit card balance'),
+          subtitle: _amount(creditCards),
+          onTap: onAccounts,
+        ),
+      ],
+    ),
+  );
+
+  Widget _amount(String? amount) => amount == null
+      ? const Text('—')
+      : Hideable(Secret.balance, size: 22, child: MoneyText(amount, size: 22));
+}
+
 class CashFlowSummary extends StatelessWidget {
   const CashFlowSummary({
     super.key,
@@ -16,8 +120,6 @@ class CashFlowSummary extends StatelessWidget {
     required this.onSpending,
     this.unclassified,
     this.onUnclassified,
-    this.accountBalance,
-    this.onAccounts,
   });
 
   final String cashFlow;
@@ -27,8 +129,6 @@ class CashFlowSummary extends StatelessWidget {
   final VoidCallback onSpending;
   final String? unclassified;
   final VoidCallback? onUnclassified;
-  final String? accountBalance;
-  final VoidCallback? onAccounts;
 
   @override
   Widget build(BuildContext context) {
@@ -55,41 +155,6 @@ class CashFlowSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (accountBalance case final balance?)
-          InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onAccounts,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Latest account balance',
-                          style: TextStyle(
-                            color: context.ivy.muted,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: context.ivy.muted,
-                      ),
-                    ],
-                  ),
-                  Hideable(
-                    Secret.balance,
-                    size: 42,
-                    child: MoneyText(balance, size: 42),
-                  ),
-                ],
-              ),
-            ),
-          ),
         LayoutBuilder(
           builder: (context, constraints) {
             final effectiveWidth =

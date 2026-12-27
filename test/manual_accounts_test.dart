@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mybudget/bank_data.dart';
 import 'package:mybudget/budget_db.dart';
 import 'package:mybudget/main.dart';
 import 'package:mybudget/wallet_models.dart';
@@ -56,6 +57,72 @@ void main() {
   });
 
   testWidgets(
+    'track a restored account and add a transaction without losing history',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final db = BudgetDb.memory(prefs);
+      addTearDown(db.database.close);
+      final now = DateTime.now();
+      final record = <String, dynamic>{
+        'id': 'old-account',
+        'name': 'Restored chequing',
+        'currency': 'CAD',
+        'balance': '125.00',
+        'transactions': [
+          {
+            'id': 'old-expense',
+            'posted': now.millisecondsSinceEpoch ~/ 1000,
+            'amount': '-3.00',
+            'description': 'Old purchase',
+          },
+        ],
+      };
+      db.saveSnapshot({
+        'accounts': [record],
+      });
+      await tester.pumpWidget(MyBudget(preferences: prefs, database: db));
+      await tester.pumpAndSettle();
+      await openTab(tester, 'Accounts');
+      await tester.tap(find.text('Restored chequing'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Track this account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start tracking'));
+      await tester.pumpAndSettle();
+      expect(db.manualData.accounts.single.key, bankAccountId(record));
+      expect(db.manualData.accounts.single.balance, 12500);
+      expect(find.text('Old purchase'), findsOneWidget);
+
+      await tester.tap(find.text('Add transaction'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Amount'),
+        '12.34',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Description'),
+        'New purchase',
+      );
+      final save = find.widgetWithText(FilledButton, 'Add transaction').last;
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(db.manualData.accounts.single.balance, 11266);
+      expect(
+        db.manualData.entries.any((entry) => entry.name == 'New purchase'),
+        isTrue,
+      );
+      expect(
+        readBankData(db.snapshot, null).entries.single.name,
+        'Old purchase',
+      );
+      await openTab(tester, 'Accounts');
+      expect(find.text('Restored chequing'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'adding an account ends sample mode and deleting needs its name',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
@@ -83,6 +150,8 @@ void main() {
         find.widgetWithText(TextFormField, 'Current balance'),
         '40.25',
       );
+      await tester.ensureVisible(find.byTooltip('cash'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('cash'));
       await tester.ensureVisible(
         find.widgetWithText(FilledButton, 'Add account').last,

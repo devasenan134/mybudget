@@ -18,9 +18,13 @@ Rules use the date when an alert explicitly says the transaction posted and incl
 
 Alerts with no exact rule, a conflicting currency, or a hidden or unavailable account stay in **Needs review**. Margin also sends possible duplicates to review when it sees the same amount and direction on that account within seven days. Bank apps and SMS can report the same purchase, so use one delivery channel per account where possible.
 
+### Google Wallet
+
+Enable purchase notifications in Google Wallet and select it in Margin’s alert sources. Margin reads recognizable Wallet purchase notifications with a single amount. For auto-add, link the last four digits shown in the alert, which may be those of the virtual card. An alert that only says there is a new purchase needs the bank’s separate alert or a manual entry. Adding Google Wallet as a source does not import earlier purchases.
+
 ## History and coverage
 
-The old read-only credential is removed at startup. Previously saved accounts, transaction IDs, tags, classifications and transfer links are preserved. Archived balances stay on the individual archive cards and outside tracked balance totals. To continue tracking the same bank, add a local account and set its opening balance before the first new transaction entered or accepted.
+The old read-only credential is removed at startup. Previously saved accounts, transaction IDs, tags, classifications and transfer links are preserved. Archived balances stay on the individual archive cards and outside tracked balance totals. To continue with the same account, open it from Accounts, tap **Track this account**, and set the opening balance before the new transactions you plan to enter or accept. Its earlier transactions stay on that account.
 
 Alerts cover activity the bank chooses to publish. They supply neither historical backfill nor a balance feed. Turn off Android notification access to stop all capture, or remove a selected source to stop its new alerts. Accepted entries are included in budget backup and restore. Auto-add rules carry over in a backup. On a new phone, re-enable Android notification access and select sources again.
 

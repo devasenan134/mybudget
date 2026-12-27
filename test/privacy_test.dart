@@ -16,6 +16,7 @@ void main() {
       name: 'Cash',
       currency: 'CAD',
       isCard: false,
+      chequing: true,
       color: 0xff13b886,
       icon: 'cash',
       balance: 123456,
@@ -38,7 +39,7 @@ void main() {
     db.setSetting('hideIncome', 'true');
     await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
     await tester.pumpAndSettle();
-    expect(find.text('••••'), findsNWidgets(2));
+    expect(find.text('••••'), findsOneWidget);
     expect(find.textContaining('1,634'), findsNothing);
     expect(find.byTooltip('Hide amounts'), findsNothing);
     await tester.tap(find.text('••••').first);
@@ -47,8 +48,11 @@ void main() {
     expect(find.byTooltip('Hide amounts'), findsWidgets);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(find.text('••••'), findsNWidgets(2));
+    expect(find.text('••••'), findsOneWidget);
     expect(find.byTooltip('Hide amounts'), findsNothing);
+    await tester.tap(find.text('Income & spending'));
+    await tester.pumpAndSettle();
+    expect(find.text('••••'), findsOneWidget);
   });
 
   testWidgets('the eye button hides shown amounts again', (tester) async {

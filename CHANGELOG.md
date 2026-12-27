@@ -6,6 +6,9 @@ Android releases are published on GitHub with a signed ARM64 APK. The app checks
 
 - Opt in to auto-add rules in Settings → Bank alerts. Link a banking app or text sender and the last four digits in its alerts to a local account.
 - Auto-add uses the bank’s stated posting date by default. You can opt into using the alert date for transactions before posting. Unmatched alerts and possible duplicates stay in Needs review.
+- Overview has two slides for chequing and credit card balances, then income and spending.
+- Start tracking a restored account in place and manually add transactions alongside its imported history.
+- Choose Google Wallet as an alert source for purchase notifications that include an amount.
 
 ## 1.3.0 (build 5027)
 

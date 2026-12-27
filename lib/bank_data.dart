@@ -71,7 +71,7 @@ BankData readBankData(
     final rename = (settings['name'] as String?)?.trim();
     final isCard = switch (settings['type']) {
       'card' => true,
-      'bank' => false,
+      'bank' || 'chequing' || 'other' => false,
       _ => looksLikeCard(imported, balance),
     };
     final account = Account(
@@ -88,6 +88,7 @@ BankData readBankData(
           record['conn_name'] as String? ??
           (record['org'] as Map?)?['name'] as String?,
       isCard: isCard,
+      chequing: chequingOverride(settings['type']),
       importedName: rename == null || rename.isEmpty ? null : imported,
     );
     accounts.add(account);
