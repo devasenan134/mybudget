@@ -34,6 +34,47 @@ class BankAlertParserTest {
     }
 
     @Test
+    fun readsAnExplicitAccountSuffixAndPostingDate() {
+        val posted = parseBankAlert(
+            "Card purchase",
+            "A purchase of $12.34 on card ending in 0123 posted on 2026-12-27.",
+        )
+        assertEquals("0123", posted?.accountSuffix)
+        assertEquals("2026-12-27", posted?.postedDate)
+        val deposit = parseBankAlert(
+            "Deposit",
+            "A deposit of $30.00 to account ••5678 posted on 2026-12-27.",
+        )
+        assertEquals("5678", deposit?.accountSuffix)
+        assertEquals("2026-12-27", deposit?.postedDate)
+        val visa = parseBankAlert(
+            "Card purchase",
+            "A purchase of $12.34 on Visa ending 0123 posted on December 27, 2026.",
+        )
+        assertEquals("0123", visa?.accountSuffix)
+        assertEquals("2026-12-27", visa?.postedDate)
+    }
+
+    @Test
+    fun doesNotGuessTheAccountOrTreatAuthorizationAsPosting() {
+        assertNull(parseBankAlert(
+            "Card purchase", "Purchase of $12.34 on card ending 1234 from account ending 5678.",
+        )?.accountSuffix)
+        assertNull(parseBankAlert(
+            "Card purchase", "Purchase of $12.34 at Merchant 1234.",
+        )?.accountSuffix)
+        assertNull(parseBankAlert(
+            "Card purchase", "Purchase of $12.34 on card ending 12345678.",
+        )?.accountSuffix)
+        assertNull(parseBankAlert(
+            "Card purchase approved", "Purchase of $12.34 posted on 2026-12-27.",
+        )?.postedDate)
+        assertNull(parseBankAlert(
+            "Card purchase", "Purchase of $12.34 posted on 2026-02-30.",
+        )?.postedDate)
+    }
+
+    @Test
     fun skipsAmbiguousOrNonTransactionPreviews() {
         for (preview in listOf(
             "A purchase of $12.34 was declined.",

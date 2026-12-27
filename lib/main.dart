@@ -29,6 +29,7 @@ import 'appearance.dart';
 import 'app_updates_page.dart';
 import 'bank_data.dart';
 import 'bank_alerts.dart';
+import 'bank_alert_rules.dart';
 import 'budget_db.dart';
 import 'categories_page.dart';
 import 'csv_transfer.dart';
@@ -1481,6 +1482,103 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     }
   }
 
+  static const bankAlertRulesKey = 'bankAlert.rules';
+
+  late List<BankAlertRule> bankAlertRules = [
+    for (final row in jsonDecode(
+      widget.database.setting(bankAlertRulesKey) ?? '[]',
+    ))
+      BankAlertRule.fromJson(row as Map<String, dynamic>),
+  ];
+
+  Future<void> manageBankAlertRules() async {
+    final current = alertStatus;
+    if (current == null) return;
+    try {
+      final apps = await widget.bankAlerts!.apps();
+      if (!mounted || locked) return;
+      final rules = await editBankAlertRules(
+        context,
+        rules: bankAlertRules,
+        accounts: manual.accounts,
+        sources: {
+          for (final source in current.apps)
+            source: apps[source] ?? bankAppNames[source] ?? source,
+          if (current.smsSender.isNotEmpty)
+            'SMS · ${current.smsSender}': 'SMS · ${current.smsSender}',
+        },
+      );
+      if (rules == null || !mounted) return;
+      widget.database.setSetting(bankAlertRulesKey, jsonEncode(rules));
+      bankAlertRules = rules;
+      await refreshBankAlerts();
+    } on Exception {
+      if (mounted) showBankNotice('Couldn’t save the auto-add rules.');
+    }
+  }
+
+  DateTime alertReportingDate(DateTime time) => widget.reportingZone == null
+      ? time
+      : tz.TZDateTime.from(time, widget.reportingZone!);
+
+  bool autoAddBankAlert(
+    BankAlert alert,
+    BankAlertStatus current,
+    List<Entry> existing,
+  ) {
+    if (!current.allowed ||
+        !(current.apps.contains(alert.source) ||
+            (current.smsSender.isNotEmpty &&
+                alert.source == 'SMS · ${current.smsSender}'))) {
+      return false;
+    }
+    final matches = bankAlertRules.where((rule) => rule.recognizes(alert));
+    if (matches.length != 1) return false;
+    final rule = matches.single;
+    final account = manual.accounts
+        .where((a) => a.key == rule.account)
+        .firstOrNull;
+    if (account == null ||
+        excluded.contains(account.key) ||
+        (alert.currency != null && alert.currency != account.currency)) {
+      return false;
+    }
+    final date = alert.postedDate ?? alertReportingDate(alert.time);
+    final now = reportingNow;
+    if (DateTime(
+      date.year,
+      date.month,
+      date.day,
+    ).isAfter(DateTime(now.year, now.month, now.day))) {
+      return false;
+    }
+    final cents = minorUnits(alert.amount, account.currency);
+    if (cents <= 0 ||
+        existing.any(
+          (entry) =>
+              entry.account.key == account.key &&
+              entry.cents == cents &&
+              signedAmount(entry).isNegative == (alert.kind == Kind.expense) &&
+              dayGap(entry.date, date) <= 7,
+        )) {
+      return false;
+    }
+    final db = widget.database;
+    db.acceptBankAlert(alert.id, () {
+      final id = db.saveManual(
+        account: account.key,
+        date: date,
+        name: alert.description,
+        cents: cents,
+        kind: alert.kind,
+      );
+      existing.add(
+        Entry(id, account, date, alert.description, cents, alert.kind),
+      );
+    });
+    return true;
+  }
+
   Future<void> refreshBankAlerts() async {
     final importer = widget.bankAlerts;
     if (importer == null || refreshingAlerts) return;
@@ -1488,18 +1586,47 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     try {
       final current = await importer.status();
       if (!mounted) return;
+      final db = widget.database;
+      final entries = [...manual.entries];
+      final accepted = <String>[];
+      final remaining = <BankAlert>[];
+      var added = false;
+      var failed = false;
+      for (final alert in current.alerts.reversed) {
+        if (db.hasAcceptedAlert(alert.id)) {
+          accepted.add(alert.id);
+          continue;
+        }
+        try {
+          if (!reviewingAlert && autoAddBankAlert(alert, current, entries)) {
+            accepted.add(alert.id);
+            added = true;
+            continue;
+          }
+        } on Exception {
+          failed = true;
+        }
+        remaining.add(alert);
+      }
       setState(() {
+        if (added) manual = db.manualData;
         alertStatus = (
           allowed: current.allowed,
           apps: current.apps,
           smsSender: current.smsSender,
-          alerts: [
-            for (final alert in current.alerts)
-              if (!widget.database.hasAcceptedAlert(alert.id)) alert,
-          ],
+          alerts: remaining.reversed.toList(),
         );
-        alertError = null;
+        alertError = failed
+            ? 'Some alerts couldn’t be saved automatically.'
+            : null;
       });
+      for (final id in accepted) {
+        try {
+          await importer.dismiss(id);
+        } on Exception {
+          // The receipt prevents another write if clearing the inbox fails.
+        }
+      }
     } on Exception {
       if (mounted) {
         setState(() => alertError = 'The bank alert inbox is unavailable.');
@@ -1593,9 +1720,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         targets = alertAccounts();
         if (targets.isEmpty) return;
       }
-      final date = widget.reportingZone == null
-          ? alert.time
-          : tz.TZDateTime.from(alert.time, widget.reportingZone!);
+      final date = alert.postedDate ?? alertReportingDate(alert.time);
       final result = await showManualEntrySheet(
         context,
         accounts: targets,
@@ -3326,6 +3451,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             onRefresh: refreshBankAlerts,
             onReview: reviewBankAlert,
             onDismiss: dismissAlert,
+            onRules: alertStatus == null ? null : manageBankAlertRules,
           ),
     onToggleSample: bank.accounts.isEmpty && manual.accounts.isEmpty
         ? null

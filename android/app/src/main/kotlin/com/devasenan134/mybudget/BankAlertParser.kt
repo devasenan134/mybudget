@@ -1,10 +1,17 @@
 package com.devasenan134.mybudget
 
+import java.time.LocalDate
+import java.time.format.DateTimeFormatterBuilder
+import java.time.format.ResolverStyle
+import java.util.Locale
+
 internal data class ParsedBankAlert(
     val amount: String,
     val currency: String?,
     val description: String,
     val kind: String,
+    val accountSuffix: String? = null,
+    val postedDate: String? = null,
 )
 
 private val unrelated = Regex(
@@ -30,6 +37,29 @@ private val merchant = Regex(
 private val merchantBeforeAmount = Regex(
     """\b(?:at|from)\s+([^\r\n]+?)\s+for\s*$""", RegexOption.IGNORE_CASE,
 )
+
+private val accountSuffix = Regex(
+    """\b(?:account|card|visa|mastercard|amex|chequing|checking|savings)(?:\s+(?:number|no\.?))?\s*(?:(?:ending(?:\s+in)?|ends\s+in)\s*[:#]?\s*(?:[*•x]{2,}\s*)?|[*•x]{2,}\s*)([0-9]{4})(?![0-9])""",
+    RegexOption.IGNORE_CASE,
+)
+private val postedDate = Regex(
+    """\bposted(?:\s+on|\s+date)?\s*:?\s+(\d{4}-\d{2}-\d{2}|[A-Z]{3,9} \d{1,2}, \d{4})\b""", RegexOption.IGNORE_CASE,
+)
+private val unposted = Regex("""\b(?:pending|authori[sz](?:ed|ation)|approved|not (?:yet )?posted)\b""", RegexOption.IGNORE_CASE)
+
+private val bankDateFormats = listOf("MMM d, uuuu", "MMMM d, uuuu").map { pattern ->
+    DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(pattern)
+        .toFormatter(Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT)
+}
+
+private fun parsePostedDate(value: String): String? {
+    if (value.firstOrNull()?.isDigit() == true) {
+        return runCatching { LocalDate.parse(value).toString() }.getOrNull()
+    }
+    return bankDateFormats.firstNotNullOfOrNull { formatter ->
+        runCatching { LocalDate.parse(value, formatter).toString() }.getOrNull()
+    }
+}
 
 internal fun parseBankAlert(title: String, body: String): ParsedBankAlert? {
     val text = if (body.startsWith(title, ignoreCase = true)) body else "$title\n$body"
@@ -59,5 +89,9 @@ internal fun parseBankAlert(title: String, body: String): ParsedBankAlert? {
         (merchant.find(text.substring(value.range.last + 1))
             ?: merchantBeforeAmount.find(text.substring(0, value.range.first)))
             ?.groupValues?.get(1)?.trim()
-    return ParsedBankAlert(amount, suffix ?: prefix, name?.take(80) ?: label, kind)
+    val account = accountSuffix.findAll(text).map { it.groupValues[1] }.distinct().singleOrNull()
+    val date = if (unposted.containsMatchIn(text)) null else
+        postedDate.findAll(text).map { it.groupValues[1] }.distinct().singleOrNull()
+            ?.let(::parsePostedDate)
+    return ParsedBankAlert(amount, suffix ?: prefix, name?.take(80) ?: label, kind, account, date)
 }

@@ -2,6 +2,11 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## 1.4.0 (build 5028)
+
+- Opt in to auto-add rules in Settings → Bank alerts. Link a banking app or text sender and the last four digits in its alerts to a local account.
+- Auto-add uses the bank’s stated posting date by default. You can opt into using the alert date for transactions before posting. Unmatched alerts and possible duplicates stay in Needs review.
+
 ## 1.3.0 (build 5027)
 
 - Bank alerts replace live bank sync. Choose banking apps or a bank text sender, then review recognized transactions on the phone.

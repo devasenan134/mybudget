@@ -8,13 +8,21 @@ The same on-device parser runs for every source. It recognizes explicit card pur
 
 The queue holds the 500 newest drafts. Reposts with the same Android notification identity and event timestamp are ignored. A bank that sends the same purchase by app notification and text can produce two drafts. Enable one delivery channel per account or dismiss the second draft during review.
 
-Drafts have no effect on balances or reports. Reviewers choose a local account and verify the posted details, including the date. Deposits remain unclassified inflows until identified as income. Saving creates a ledger entry, and Margin writes the entry and its acceptance record together to prevent a retry from saving it twice. The inbox refreshes when Margin opens, resumes, or enters Settings. Check inbox also refreshes it on demand.
+Drafts awaiting review have no effect on balances or reports. Reviewers choose a local account and verify the posted details, including the date. Deposits remain unclassified inflows until identified as income. Saving creates a ledger entry, and Margin writes the entry and its acceptance record together to prevent a retry from saving it twice. The inbox refreshes when Margin opens, resumes, or enters Settings. Check inbox also refreshes it on demand.
+
+## Automatically save matching alerts
+
+Open **Settings → Bank alerts → Auto-add rules** and link a selected banking app or bank text source and the last four digits displayed in its alerts to a local account. Keep the rule disabled for that combination if the same suffix is used by more than one account. Margin checks for new alerts when it opens, resumes, enters Settings, or you tap **Check inbox**.
+
+Rules use the date when an alert explicitly says the transaction posted and includes its posting date in ISO or English month-day-year format. **Include alerts before posting** lets a rule use the alert date and count the transaction immediately. Banks can change authorization amounts and dates. An unspecified currency uses the linked account currency. Rules apply to notifications received after setup.
+
+Alerts with no exact rule, a conflicting currency, or a hidden or unavailable account stay in **Needs review**. Margin also sends possible duplicates to review when it sees the same amount and direction on that account within seven days. Bank apps and SMS can report the same purchase, so use one delivery channel per account where possible.
 
 ## History and coverage
 
 The old read-only credential is removed at startup. Previously saved accounts, transaction IDs, tags, classifications and transfer links are preserved. Archived balances stay on the individual archive cards and outside tracked balance totals. To continue tracking the same bank, add a local account and set its opening balance before the first new transaction entered or accepted.
 
-Alerts cover activity the bank chooses to publish. They supply neither historical backfill nor a balance feed. Turn off Android notification access to stop all capture, or remove a selected source to stop its new alerts. Accepted entries are included in budget backup and restore. On a new phone, re-enable Android notification access and select sources again.
+Alerts cover activity the bank chooses to publish. They supply neither historical backfill nor a balance feed. Turn off Android notification access to stop all capture, or remove a selected source to stop its new alerts. Accepted entries are included in budget backup and restore. Auto-add rules carry over in a backup. On a new phone, re-enable Android notification access and select sources again.
 
 ## Device validation
 

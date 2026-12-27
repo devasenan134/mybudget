@@ -15,6 +15,8 @@ class BankAlert {
     required this.description,
     required this.kind,
     this.currency,
+    this.accountSuffix,
+    this.postedDate,
   });
 
   factory BankAlert.fromJson(Map<String, dynamic> json) => BankAlert(
@@ -23,6 +25,8 @@ class BankAlert {
     time: DateTime.fromMillisecondsSinceEpoch(json['time'] as int),
     amount: json['amount'] as String,
     currency: json['currency'] as String?,
+    accountSuffix: json['accountSuffix'] as String?,
+    postedDate: DateTime.tryParse(json['postedDate'] as String? ?? ''),
     description: json['description'] as String,
     kind: Kind.values.byName(json['kind'] as String),
   );
@@ -32,6 +36,8 @@ class BankAlert {
   final DateTime time;
   final String amount;
   final String? currency;
+  final String? accountSuffix;
+  final DateTime? postedDate;
   final String description;
   final Kind kind;
 }
@@ -170,6 +176,7 @@ class BankAlertsCard extends StatelessWidget {
     required this.onRefresh,
     required this.onReview,
     required this.onDismiss,
+    this.onRules,
   });
 
   final BankAlertStatus? status;
@@ -179,6 +186,7 @@ class BankAlertsCard extends StatelessWidget {
   final VoidCallback onRefresh;
   final ValueChanged<BankAlert> onReview;
   final ValueChanged<BankAlert> onDismiss;
+  final VoidCallback? onRules;
 
   @override
   Widget build(BuildContext context) {
@@ -229,6 +237,11 @@ class BankAlertsCard extends StatelessWidget {
                       onPressed: onSources,
                       child: const Text('Choose sources'),
                     ),
+                    if (onRules != null)
+                      TextButton(
+                        onPressed: onRules,
+                        child: const Text('Auto-add rules'),
+                      ),
                     TextButton(
                       onPressed: onRefresh,
                       child: const Text('Check inbox'),
@@ -249,6 +262,7 @@ class BankAlertsCard extends StatelessWidget {
                     title: Text(alert.description),
                     subtitle: Text(
                       '${bankAppNames[alert.source] ?? alert.source} · '
+                      '${alert.accountSuffix == null ? '' : '••${alert.accountSuffix} · '}'
                       '${formatWhen(alert.time)}',
                     ),
                     onTap: () => onReview(alert),
