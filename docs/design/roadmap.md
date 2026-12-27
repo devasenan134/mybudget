@@ -1,12 +1,10 @@
-# Ivy-style roadmap
-
-MyBudget will match Ivy Wallet's features and the way its screens are laid out. Everything is our own Flutter code with Material icons. No code, icons or other assets come from Ivy, which is GPL-3.0. MyBudget keeps its Overview, Transactions and Accounts tabs. Every screen follows the System, Light or Dark theme chosen in Settings.
+# Margin roadmap
 
 Each phase below ships as its own Android release.
 
-## What MyBudget already has
+## What Margin already has
 
-- SimpleFin import, read-only.
+- On-device bank alert capture and review.
 - Monthly overview with income, spending and net cash flow.
 - Spending breakdown.
 - Transaction classification: income, expense, transfer, refund and unclassified inflow.
@@ -16,9 +14,9 @@ Each phase below ships as its own Android release.
 - Separate totals per currency.
 - Settings and in-app updates.
 
-## Ivy features compared
+## Feature plan
 
-| Ivy feature | MyBudget plan | Phase |
+| Feature | Margin plan | Phase |
 | --- | --- | --- |
 | Visual system: big amounts with small decimals, pill chips, rounded cards, colored income/expense cards | Restyle all screens | 1 |
 | Category color and icon, Categories screen with monthly income and expense per card, sort and reorder | Build | 1 |
@@ -29,12 +27,12 @@ Each phase below ships as its own Android release.
 | Colored account cards with income and expenses this month; account detail screen | Done: every account picks its color and icon; a card opens its transactions | 2 |
 | + button: add income, expense or transfer, with amount keypad, title suggestions, description, date and time, duplicate, delete | Done in 0.7.0 for expense, income, transfer and balance adjustment, with date and delete. Still to do: keypad, title suggestions, time of day, duplicate. Manual transactions go on manual accounts only (see decision 2) | 2 |
 | Tags on transactions | Done in 0.7.0: several per transaction, filter on Transactions, managed in Settings | 2 |
-| Planned payments, one-time and recurring, with Upcoming/Overdue on Overview and Pay, Skip, Skip all | Done. Pay on a connected account only marks the date paid; the bank brings the transaction | 3 |
+| Planned payments, one-time and recurring, with Upcoming/Overdue on Overview and Pay, Skip, Skip all | Done. Pay on an archived account marks the date paid. Use a local account for new activity | 3 |
 | Balance screen: current balance and balance after planned payments | Done as the top card of Settings › Planned payments, through the next 30 days | 3 |
 | Budgets: category, multi-category or total; spent-versus-limit bar; remaining total | Done. Monthly only, one currency each | 4 |
 | Search | Done on the Transactions tab, across all periods and currencies | 5 |
 | Reports with filters (type, period, accounts, categories, amount, keywords, tags) and CSV export | Done; one currency at a time | 5 |
-| Backup and restore: all data as one JSON file | Done; not encrypted, never holds the SimpleFin access URL | 6 |
+| Backup and restore: all data as one JSON file | Done. The unencrypted backup excludes pending alerts and alert settings | 6 |
 | App lock with fingerprint or device PIN | Done; locks again after a minute away | 6 |
 | Hide balance and hide income (tap to show for 5 seconds, eye button hides again) | Done | 6 |
 | Daily reminder notification | Done; inexact, so it may come a few minutes late | 6 |
@@ -42,10 +40,10 @@ Each phase below ships as its own Android release.
 | Loans: borrow or lend, repayment records, interest | Skip: dropped by the user on 2026-12-22 | — |
 | Home-screen widgets (balance, quick add), Quick Settings tile, launcher shortcuts | Done; the balance widget shows the Overview currency for the current month | 8 |
 | Light/Dark/System theme switch | Done in 0.6.0: every screen follows the chosen theme | 1 |
-| Category rules and learned categories (not in Ivy) | Done in 0.7.2 and 0.7.3. See [categorization](categorization.md) | 2 |
+| Category rules and learned categories | Done in 0.7.2 and 0.7.3. See [categorization](categorization.md) | 2 |
 | CSV export of transactions; import of categories and rules | Done in 0.7.1 and 0.7.2. Reports with filters and the full backup stay in phases 5 and 6 | 2 |
 | Exchange rates and one base currency | Skip: totals stay per currency (decision 3) | — |
-| Import from other budgeting apps; CSV column mapping | Skip for now (SimpleFin is the import path) | — |
+| Import from other budgeting apps; CSV column mapping | Unscheduled | — |
 | Onboarding login, polls, rate us, share, contributors, Telegram, cloud data | Skip | — |
 | Advanced feature flags (compact cards, keypad layout) | Skip unless asked | — |
 
@@ -63,5 +61,5 @@ Each phase below ships as its own Android release.
 ## Decisions (2026-12-21)
 
 1. **Storage.** Phase 2 moves storage to an on-device SQLite database. Existing SharedPreferences data migrates once and stays on the phone ([ADR 0001](../adr/0001-keep-financial-data-on-device.md)).
-2. **Manual transactions.** The + button adds transactions only to manual accounts (cash, wallets). SimpleFin transactions stay import-only. Their category, type and tags can still be edited.
+2. **Manual transactions.** The + button adds transactions only to manual accounts (cash, wallets). Archived bank transactions keep their original amounts and dates. Their category, type and tags can still be edited.
 3. **Currencies.** Totals stay separate per currency. There is no exchange-rate service and no base currency.

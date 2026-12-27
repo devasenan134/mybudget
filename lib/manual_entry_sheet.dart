@@ -64,6 +64,7 @@ Future<ManualEdit?> showManualEntrySheet(
   required Future<Tag?> Function() onCreateTag,
   required DateTime today,
   Entry? entry,
+  ({String name, String amount, DateTime date, String? currency})? alert,
   Account? initialAccount,
   Set<int> initialTags = const {},
 
@@ -72,6 +73,8 @@ Future<ManualEdit?> showManualEntrySheet(
 }) {
   final selectedTags = {...initialTags};
   final editing = entry != null;
+  final bankKinds =
+      alert != null || entry?.kind == Kind.inflow || entry?.kind == Kind.refund;
   var kind = switch (entry?.kind) {
     null => initialKind,
     Kind.cardPayment => Kind.transfer,
@@ -79,11 +82,11 @@ Future<ManualEdit?> showManualEntrySheet(
   };
   var account = entry?.account.key ?? (initialAccount ?? accounts.first).key;
   var to = entry?.counterpart;
-  var date = entry?.date ?? today;
-  var name = entry?.name ?? '';
+  var date = entry?.date ?? alert?.date ?? today;
+  var name = entry?.name ?? alert?.name ?? '';
   final digits = currencyDigits(entry?.account.currency ?? 'CAD');
   var amountText = entry == null
-      ? ''
+      ? alert?.amount ?? ''
       : '${entry.kind == Kind.adjustment && entry.outgoingTransfer ? '-' : ''}'
             '${(entry.cents / _pow10(digits)).toStringAsFixed(digits)}';
   var category = entry?.category;
@@ -115,7 +118,11 @@ Future<ManualEdit?> showManualEntrySheet(
                 children: [
                   Expanded(
                     child: Text(
-                      editing ? 'Edit transaction' : 'Add transaction',
+                      editing
+                          ? 'Edit transaction'
+                          : alert == null
+                          ? 'Add transaction'
+                          : 'Review bank alert',
                       style: Theme.of(sheet).textTheme.headlineSmall
                           ?.copyWith(fontWeight: FontWeight.w600),
                     ),
@@ -154,12 +161,36 @@ Future<ManualEdit?> showManualEntrySheet(
                 ],
               ),
               const SizedBox(height: 12),
+              if (alert != null) ...[
+                Text(
+                  'Check your bank activity before saving. Confirm the amount, '
+                  'account and posting date. Skip a transaction you already recorded.',
+                ),
+                const SizedBox(height: 12),
+              ],
               SegmentedButton<Kind>(
-                segments: const [
+                segments: [
                   ButtonSegment(value: Kind.expense, label: Text('Expense')),
                   ButtonSegment(value: Kind.income, label: Text('Income')),
-                  ButtonSegment(value: Kind.transfer, label: Text('Transfer')),
-                  ButtonSegment(value: Kind.adjustment, label: Text('Adjust')),
+                  if (!bankKinds) ...[
+                    const ButtonSegment(
+                      value: Kind.transfer,
+                      label: Text('Transfer'),
+                    ),
+                    const ButtonSegment(
+                      value: Kind.adjustment,
+                      label: Text('Adjust'),
+                    ),
+                  ] else ...[
+                    const ButtonSegment(
+                      value: Kind.inflow,
+                      label: Text('Deposit'),
+                    ),
+                    const ButtonSegment(
+                      value: Kind.refund,
+                      label: Text('Refund'),
+                    ),
+                  ],
                 ],
                 selected: {kind},
                 showSelectedIcon: false,
@@ -174,7 +205,7 @@ Future<ManualEdit?> showManualEntrySheet(
               const SizedBox(height: 16),
               TextFormField(
                 initialValue: amountText,
-                autofocus: !editing,
+                autofocus: !editing && alert == null,
                 keyboardType: TextInputType.numberWithOptions(
                   decimal: true,
                   signed: kind == Kind.adjustment,
@@ -184,7 +215,7 @@ Future<ManualEdit?> showManualEntrySheet(
                   helperText: kind == Kind.adjustment
                       ? 'Use a minus sign to lower the balance. Not counted '
                             'as income or spending.'
-                      : null,
+                      : alert?.currency,
                 ),
                 onChanged: (value) => amountText = value,
               ),
@@ -234,7 +265,7 @@ Future<ManualEdit?> showManualEntrySheet(
                   onChanged: (value) => update(() => to = value),
                 ),
               ],
-              if (kind == Kind.expense) ...[
+              if (kind == Kind.expense || kind == Kind.refund) ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: categories.contains(category) ? category : '',
@@ -318,6 +349,8 @@ Future<ManualEdit?> showManualEntrySheet(
                           ? name
                           : switch (kind) {
                               Kind.income => 'Income',
+                              Kind.inflow => 'Deposit',
+                              Kind.refund => 'Refund',
                               Kind.transfer => 'Transfer',
                               Kind.adjustment => 'Balance adjustment',
                               _ => category ?? 'Expense',
@@ -325,7 +358,9 @@ Future<ManualEdit?> showManualEntrySheet(
                       cents: cents!.abs(),
                       outgoing: kind == Kind.adjustment && cents < 0,
                       to: kind == Kind.transfer ? to : null,
-                      category: kind == Kind.expense ? category : null,
+                      category: kind == Kind.expense || kind == Kind.refund
+                          ? category
+                          : null,
                       tags: selectedTags,
                     ),
                   );

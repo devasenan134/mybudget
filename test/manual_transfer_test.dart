@@ -1,13 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:mybudget/bank_store.dart';
 import 'package:mybudget/budget_db.dart';
 import 'package:mybudget/main.dart';
-import 'package:mybudget/simplefin.dart';
 import 'package:mybudget/wallet_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -47,7 +42,6 @@ void main() {
           ],
         }),
       });
-      FlutterSecureStorage.setMockInitialValues({});
       final preferences = await SharedPreferences.getInstance();
       final db = BudgetDb.memory(preferences);
       final cash = db.addManualAccount(
@@ -59,17 +53,7 @@ void main() {
         balance: 0,
         today: DateTime.now(),
       );
-      await tester.pumpWidget(
-        MyBudget(
-          preferences: preferences,
-          database: db,
-          bankStore: BankStore(
-            preferences,
-            SimpleFin(MockClient((_) async => http.Response('{}', 500))),
-            const FlutterSecureStorage(),
-          ),
-        ),
-      );
+      await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
       await tester.pumpAndSettle();
       await openTransactions(tester);
       // A pending one can't link to a manual account yet.

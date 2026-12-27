@@ -24,7 +24,7 @@ Income plus **Unclassified inflows**, minus spending after refunds, for one mont
 A view of the month's spending grouped by category, with the transactions behind each category total.
 
 **Connected account**
-A financial account synced from SimpleFin. The bank's amounts, dates and descriptions are read-only; only how a transaction is classified can change. It can be hidden but not deleted.
+An archived bank account carried over from an earlier version. Its original transaction amounts, dates and descriptions remain read-only. Its last imported balance is shown separately from tracked balances.
 _Avoid_: bank feed account, linked account
 
 **Manual account**
@@ -64,7 +64,7 @@ The day, from the 1st to the 28th, each month period starts on. With the 15th, D
 _Avoid_: billing cycle, pay period
 
 **Backup**
-One JSON file with all of MyBudget's data, made with Back up data and read back with Restore from backup, which replaces everything. It holds no SimpleFin access URL.
+One JSON file with all of MyBudget's data, made with Back up data and read back with Restore from backup, which replaces everything. It excludes alert sources, notification access and alerts awaiting review.
 _Avoid_: sync, export (export means the transactions CSV)
 
 **App lock**
@@ -130,3 +130,11 @@ _Avoid_: limit, envelope
 
 **Needs review**
 A transaction filter for items awaiting a category assignment, confirmation of a suggested **Transfer** or **Refund** match, confirmation of a **Detected transfer**, or confirmation of a **Learned category**.
+
+## Bank alert
+
+A transaction draft from a selected Android notification. The user verifies the amount, type, account and posting date before saving it.
+
+## Tracked balance
+
+A local account’s starting balance plus saved transactions and adjustments.

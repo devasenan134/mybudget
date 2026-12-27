@@ -3,7 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mybudget/account_settings_page.dart';
 import 'package:mybudget/accounts_page.dart';
-import 'package:mybudget/settings_page.dart';
+import 'package:mybudget/bank_alerts.dart';
 import 'package:mybudget/wallet_models.dart';
 
 // Demo data only; no real institutions or credentials.
@@ -47,30 +47,6 @@ AccountsPage page({
   onOpenTransactions: onOpenTransactions,
 );
 
-BankConnectionCard connectionCard({
-  bool connected = false,
-  int importedAccounts = 0,
-  DateTime? lastImport,
-  String? warning,
-  bool syncing = false,
-  DateTime? lastSync,
-  String? message,
-  VoidCallback? onConnect,
-}) => BankConnectionCard(
-  connected: connected,
-  importedAccounts: importedAccounts,
-  lastImport: lastImport,
-  warning: warning,
-  syncing: syncing,
-  lastSync: lastSync,
-  message: message,
-  onConnect: onConnect ?? () {},
-  onRefresh: () {},
-  onReplaceToken: () {},
-  onDisconnect: () {},
-  onToggleSample: () {},
-);
-
 void main() {
   test('balances are summed per currency, never combined', () {
     expect(balancesByCurrency(demo), {'CAD': 359361, 'USD': 68000});
@@ -80,9 +56,9 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(host(page()));
-    expect(find.text(cad.format(3593.61)), findsOneWidget);
+    expect(find.text(cad.format(-642.19)), findsWidgets);
     expect(find.text(usd.format(680)), findsWidgets);
-    expect(find.text('CAD · 2 accounts'), findsOneWidget);
+    expect(find.text('CAD · 1 account'), findsOneWidget);
     expect(find.text('USD · 1 account'), findsOneWidget);
   });
 
@@ -109,7 +85,10 @@ void main() {
     await tester.pumpWidget(host(page(onOpen: (a) => opened = a)));
     await tester.tap(find.text('Demo chequing'));
     expect(opened, same(chequing));
-    expect(find.text('Demo Bank · CAD'), findsOneWidget);
+    expect(
+      find.text('Demo Bank · CAD · Last imported balance'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('settings switch reports the account and choice', (tester) async {
@@ -146,139 +125,16 @@ void main() {
     expect(change, (savings, true));
   });
 
-  testWidgets('unconnected offers Connect and hides bank-only controls', (
-    tester,
-  ) async {
-    var connects = 0;
-    await tester.pumpWidget(host(connectionCard(onConnect: () => connects++)));
-    expect(
-      find.text('Connect for read-only bank balances and transactions.'),
-      findsOneWidget,
-    );
-    expect(find.text('Refresh'), findsNothing);
-    expect(find.text('Show bank data'), findsNothing);
-    await tester.tap(find.text('Connect bank'));
-    expect(connects, 1);
-  });
-
-  testWidgets('syncing disables connection actions', (tester) async {
-    await tester.pumpWidget(
-      host(connectionCard(connected: true, syncing: true)),
-    );
-    expect(find.text('Checking SimpleFin…'), findsOneWidget);
-    final refresh = tester.widget<ButtonStyleButton>(
-      find.ancestor(
-        of: find.text('Refresh'),
-        matching: find.bySubtype<ButtonStyleButton>(),
-      ),
-    );
-    expect(refresh.onPressed, isNull);
-  });
-
-  testWidgets('partial import shows accounts imported, not a stalled sync', (
-    tester,
-  ) async {
-    // Mirrors the reported screenshot: nine accounts, no complete sync yet.
+  testWidgets('archived-only accounts still open transactions', (tester) async {
+    var opened = 0;
     await tester.pumpWidget(
       host(
-        connectionCard(
-          connected: true,
-          importedAccounts: 9,
-          lastImport: DateTime(2026, 12, 19, 9, 30),
-          warning: 'Some transactions are missing for 2 accounts.',
-        ),
+        page(accounts: const [chequing], onOpenTransactions: () => opened++),
       ),
     );
-    expect(
-      find.text('9 accounts imported · some data missing'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Data received Dec 19, 2026'), findsOneWidget);
-    expect(find.text('No complete sync yet'), findsOneWidget);
-    expect(
-      find.text('Some transactions are missing for 2 accounts.'),
-      findsOneWidget,
-    );
-    expect(find.byIcon(Icons.warning_amber), findsOneWidget);
-    expect(find.textContaining('Waiting'), findsNothing);
-    expect(find.text('Refresh'), findsOneWidget);
-  });
-
-  testWidgets('partial import keeps the earlier complete sync time', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      host(
-        connectionCard(
-          connected: true,
-          importedAccounts: 1,
-          lastSync: DateTime(2026, 12, 18, 15),
-          lastImport: DateTime(2026, 12, 19, 9, 30),
-          warning: 'Some transactions are missing for 1 account.',
-          message: 'SimpleFin has limited requests. Try again later.',
-        ),
-      ),
-    );
-    expect(find.text('1 account imported · some data missing'), findsOneWidget);
-    expect(
-      find.textContaining('Last complete sync Dec 18, 2026'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('SimpleFin has limited requests. Try again later.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('complete import shows count and time', (tester) async {
-    final time = DateTime(2026, 12, 19, 9, 30);
-    await tester.pumpWidget(
-      host(
-        connectionCard(
-          connected: true,
-          importedAccounts: 3,
-          lastSync: time,
-          lastImport: time,
-        ),
-      ),
-    );
-    expect(find.text('3 accounts imported'), findsOneWidget);
-    expect(find.textContaining('Data received Dec 19, 2026'), findsOneWidget);
-    expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
-  });
-
-  testWidgets('connected with nothing imported waits for the first import', (
-    tester,
-  ) async {
-    await tester.pumpWidget(host(connectionCard(connected: true)));
-    expect(find.text('Waiting for the first import.'), findsOneWidget);
-  });
-
-  testWidgets('disconnected keeps cached accounts and data switch', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      host(
-        connectionCard(
-          importedAccounts: 3,
-          warning: 'Some transactions are missing for 1 account.',
-          message: 'Couldn’t update bank data. Try again.',
-        ),
-      ),
-    );
-    expect(
-      find.text(
-        'Disconnected. Saved bank data stays on this phone; refreshing is off.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Couldn’t update bank data. Try again.'), findsOneWidget);
-    expect(
-      find.text('Some transactions are missing for 1 account.'),
-      findsOneWidget,
-    );
-    expect(find.text('Connect bank'), findsOneWidget);
-    expect(find.text('Show sample data'), findsOneWidget);
+    expect(find.text('Total balance'), findsNothing);
+    await tester.tap(find.text('Transactions'));
+    expect(opened, 1);
   });
 
   testWidgets('the total balance opens transactions', (tester) async {
@@ -286,8 +142,7 @@ void main() {
     await tester.pumpWidget(host(page(onOpenTransactions: () => opened++)));
     await tester.tap(find.text('Total balance'));
     expect(opened, 1);
-    // Bank sync lives in Settings, not here.
-    expect(find.text('Bank sync'), findsNothing);
+    expect(find.text('Bank alerts'), findsNothing);
   });
 
   testWidgets('large text and reduced motion lay out cleanly', (tester) async {
@@ -297,20 +152,25 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       host(
-        connectionCard(connected: true, syncing: true),
+        BankAlertsCard(
+          status: (
+            allowed: true,
+            apps: {'com.bmo.mobile'},
+            smsSender: '',
+            alerts: [],
+          ),
+          error: null,
+          onAccess: () {},
+          onSources: () {},
+          onRefresh: () {},
+          onReview: (_) {},
+          onDismiss: (_) {},
+        ),
         textScale: 2,
         still: true,
       ),
     );
-    await tester.pumpWidget(
-      host(connectionCard(connected: true), textScale: 2, still: true),
-    );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    final switchers = tester.widgetList<AnimatedSwitcher>(
-      find.byType(AnimatedSwitcher),
-    );
-    expect(switchers, isNotEmpty);
-    expect(switchers.every((s) => s.duration == Duration.zero), isTrue);
   });
 }

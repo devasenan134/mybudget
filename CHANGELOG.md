@@ -2,6 +2,11 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## 1.3.0 (build 5027)
+
+- Bank alerts replace live bank sync. Choose banking apps or a bank text sender, then review recognized transactions on the phone.
+- Existing bank history, classifications and tags carry over. Archived balances display separately from balances tracked through local activity.
+
 ## 1.2.1 (build 5026)
 
 - The Liquid Glass icon no longer shows as a small tile in a white square when the phone is in dark mode.
@@ -33,7 +38,7 @@ Android releases are published on GitHub with a signed ARM64 APK. The app checks
 
 - Overview shows Planned payments and Budgets only when they have something to show. A collapsed **Set up more** card at the bottom adds the first one.
 - **Detected subscriptions:** a merchant in a category named like Subscriptions, charged at least twice a week, month or year apart, becomes a planned payment by itself. It starts paid through the latest charge, new charges mark their dates paid, and it says "Detected subscription" until you open it. Each merchant is added once, so deleting one keeps it deleted. Single charges wait for the second one.
-- Quieter look, keeping the Ivy style: lighter type weights, smaller corner radii, flat Income and Spending tiles, sentence-case labels, spacing on a 4px grid, and purple kept for selection.
+- Quieter look with lighter type weights, smaller corner radii, flat Income and Spending tiles, sentence-case labels, spacing on a 4px grid, and purple kept for selection.
 - **The + button** turns into × and raises Expense, Income and Transfer out of itself over a dimmed screen. Each opens the new-transaction sheet with that type. Tap ×, the dimmed screen or Back to close.
 - Motion: cards shrink a little under your finger, the spending ring sweeps in, budget and savings bars fill, and totals slide in from the side you moved to when you change month. Animations are springs that can reverse midway. With reduced motion on, they are skipped.
 - Transactions are one-line rows grouped in one card per day. The category, account, tags and Pending share the line under the name.
@@ -111,7 +116,7 @@ Android releases are published on GitHub with a signed ARM64 APK. The app checks
 
 ## 0.5.0 (build 5011), phase 1
 
-- Ivy Wallet-inspired look in our own code: the Raleway font, large amounts with small decimals, pills and rounded cards.
+- Updated typography and controls with the Raleway font, large amounts with small decimals, pills and rounded cards.
 - Category colors and icons, the Categories screen, category detail and the dark spending chart.
 
 ## 0.4.0 (build 5010)

@@ -158,8 +158,7 @@ class BudgetDb {
     [key, value],
   );
 
-  /// Every table as JSON-ready rows. The SimpleFin access URL lives in
-  /// secure storage, not here, so a backup never holds it.
+  /// Every budget table as JSON-ready rows. Pending alerts stay on the phone.
   Map<String, Object?> backup(DateTime now) => {
     'app': 'mybudget',
     'schema': database.userVersion,
@@ -261,12 +260,21 @@ class BudgetDb {
   int get startDay => int.tryParse(_value('startDay') ?? '') ?? 1;
   set startDay(int day) => _setValue('startDay', '$day');
 
-  /// The last SimpleFin import, as saved by the sync.
+  /// Archived bank history retained from earlier installs and backups.
   Map<String, dynamic> get snapshot =>
       jsonDecode(_value('snapshot') ?? '{}') as Map<String, dynamic>;
 
   void saveSnapshot(Map<String, dynamic> value) =>
       _setValue('snapshot', jsonEncode(value));
+
+  bool hasAcceptedAlert(String id) => _value('acceptedAlert:$id') != null;
+
+  /// A retry after a successful ledger write must not duplicate the entry.
+  void acceptBankAlert(String id, void Function() save) => _transaction(() {
+    if (hasAcceptedAlert(id)) return;
+    save();
+    _setValue('acceptedAlert:$id', 'true');
+  });
 
   Map<String, Classification> get edits => {
     for (final row in database.select('select * from edits'))

@@ -7,7 +7,7 @@ Start here. The [page map](page-map.md) lists later screens. The [glossary](../.
 | Region | Proposed behavior |
 | --- | --- |
 | Period | Show month and currency together, with visible previous/next controls. Tap the month to choose another imported month. Disable arrows at the coverage limits. Keep the selected period visible in a compact header when scrolling. |
-| Cash flow | Give net cash flow the strongest type weight. Treat latest included account balance as a separately labeled shortcut into Accounts. A past month never implies the latest balance is historical. |
+| Cash flow | Give net cash flow the strongest type weight. Treat tracked balance of included local accounts as a separately labeled shortcut into Accounts. A past month never implies the latest balance is historical. |
 | Income and spending | Use the existing MyBudget tinted cards and directional icons. Each card opens the exact posted entries behind its amount, with period and currency carried over. Show Unclassified inflows when it affects net cash flow. |
 | Spending breakdown | Show a ring with the top three categories; the card opens the Spending chart, which ranks every category and opens its contributing entries. Place data coverage and sync warnings ahead of the breakdown where they are visible without opening settings. Keep the existing Transactions destination for browsing activity. |
 | Motion | Use a short, interruptible header transition driven by scroll state. Keep the currency and month operable throughout. Preserve scroll position after returning from a summary drill-down. Honor reduced motion and keep screen-reader focus steady. |
@@ -24,4 +24,4 @@ The deletion test points to Monthly overview reporting. Today `lib/main.dart` se
 - Every Income, Spending, Unclassified inflows and category drill-down reconciles with its displayed amount. Verify a confirmed Transfer, a Refund, a pending entry and an excluded account. Account activity continues to show its own entries, including pending ones.
 - Previous month, next month and the picker keep the selected currency and never imply history that was unavailable. Latest account balance remains independent of the displayed month.
 - The compact header is stable during slow scroll, fast reversal and large text. Reduced-motion users can operate the page without animation. Review compact and expanded states on Android.
-- Exercise sample data and locally cached SimpleFin demo data. Verify the app still upgrades over 0.2.1. Report test, screenshot and device results before starting the next page.
+- Exercise sample data, archived demo data, and a reviewed alert. The alert contributes on its confirmed posting date after it is saved. Archived balances stay out of tracked balance totals.

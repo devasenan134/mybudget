@@ -8,9 +8,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mybudget/app_updates.dart';
 import 'package:mybudget/app_updates_page.dart';
-import 'package:mybudget/bank_store.dart';
 import 'package:mybudget/main.dart';
-import 'package:mybudget/simplefin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const apkSize = 1 << 20;
@@ -141,11 +139,6 @@ void main() {
     await tester.pumpWidget(
       MyBudget(
         preferences: preferences,
-        bankStore: BankStore(
-          preferences,
-          SimpleFin(MockClient((_) async => http.Response('', 500))),
-          const FlutterSecureStorage(),
-        ),
         updates: UpdateChecker(github(), preferences, platform: platform),
       ),
     );

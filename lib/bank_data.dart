@@ -1,10 +1,10 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
 
-import 'simplefin.dart';
 import 'wallet_models.dart';
 
 class BankData {
@@ -50,10 +50,10 @@ bool looksLikeCard(String name, int balance) =>
       caseSensitive: false,
     ).hasMatch(name);
 
-/// Reads the saved SimpleFin snapshot. [overrides] holds the user's account
+/// Reads historic accounts and transactions from an older installation. [overrides] holds the user's account
 /// settings by [Account.key]: `name` (a rename), `type` (`card` or
-/// `bank`), `color` (ARGB) and `icon` (an [accountIcons] key). They are applied here, not saved into the snapshot, because each
-/// sync rewrites the snapshot's names.
+/// `bank`), `color` (ARGB) and `icon` (an [accountIcons] key). They are applied here, not saved into the snapshot, because
+/// imported names are stored with the archive.
 BankData readBankData(
   Map<String, dynamic> snapshot,
   tz.Location? zone, {
@@ -120,3 +120,10 @@ BankData readBankData(
   entries.sort((a, b) => b.date.compareTo(a.date));
   return BankData(accounts, entries);
 }
+
+// Keep the original keys so saved edits, tags and transfer links still apply.
+String bankAccountId(Map<String, dynamic> account) =>
+    jsonEncode([account['conn_id'] as String? ?? '', account['id'] as String]);
+
+String bankEntryId(String accountId, String transactionId) =>
+    jsonEncode([accountId, transactionId]);

@@ -26,8 +26,7 @@ Color accountColor(Account account) =>
         _accountColors.length];
 
 /// The Accounts tab: balances per currency, which open Transactions, and
-/// one card per shown account. Bank sync lives in Settings. Holds no state; the wallet owns
-/// storage and sync.
+/// one card per shown account. Bank alert setup lives in Settings.
 class AccountsPage extends StatelessWidget {
   const AccountsPage({
     super.key,
@@ -58,12 +57,20 @@ class AccountsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tracked = accounts
+        .where((account) => account.bankId == null)
+        .toList();
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (accounts.isNotEmpty)
-          _BalanceSummary(accounts, onTap: onOpenTransactions),
+        if (tracked.isNotEmpty)
+          _BalanceSummary(tracked, onTap: onOpenTransactions)
+        else if (accounts.isNotEmpty)
+          TextButton(
+            onPressed: onOpenTransactions,
+            child: const Text('Transactions'),
+          ),
         for (final account in accounts)
           _AccountCard(
             account: account,
@@ -299,6 +306,7 @@ class _AccountCard extends StatelessWidget {
                         [
                           account.institution,
                           account.currency,
+                          if (account.bankId != null) 'Last imported balance',
                         ].nonNulls.join(' · '),
                         style: TextStyle(color: text.withValues(alpha: 0.8)),
                       ),

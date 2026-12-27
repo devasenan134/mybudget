@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mybudget/bank_data.dart';
 import 'package:mybudget/main.dart';
-import 'package:mybudget/simplefin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/navigation.dart';

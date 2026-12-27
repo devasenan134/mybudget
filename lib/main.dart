@@ -19,7 +19,6 @@ import 'package:sqlite3/sqlite3.dart' show SqliteException;
 import 'package:http/http.dart' as http;
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
-import 'package:url_launcher/url_launcher.dart';
 
 import 'account_settings_page.dart';
 import 'app_lock.dart';
@@ -29,7 +28,7 @@ import 'app_updates.dart';
 import 'appearance.dart';
 import 'app_updates_page.dart';
 import 'bank_data.dart';
-import 'bank_store.dart';
+import 'bank_alerts.dart';
 import 'budget_db.dart';
 import 'categories_page.dart';
 import 'csv_transfer.dart';
@@ -40,7 +39,6 @@ import 'monthly_report.dart';
 import 'motion.dart';
 import 'overview_widgets.dart';
 import 'settings_page.dart';
-import 'simplefin.dart';
 import 'budgets.dart';
 import 'period.dart';
 import 'planned.dart';
@@ -200,15 +198,19 @@ Future<void> main() async {
         .delete(key: legacyUpdateTokenKey)
         .catchError((Object _) {}),
   );
+  // Earlier versions saved a read-only bank credential. History is in SQLite.
+  unawaited(
+    const FlutterSecureStorage()
+        .delete(key: 'simplefin.access')
+        .catchError((Object _) {}),
+  );
   runApp(
     MyBudget(
       preferences: preferences,
       database: database,
-      bankStore: BankStore(
-        preferences,
-        SimpleFin(client),
-        const FlutterSecureStorage(),
-      ),
+      bankAlerts: defaultTargetPlatform == TargetPlatform.android
+          ? const BankAlerts()
+          : null,
       updates: UpdateChecker(UpdateClient(client), preferences),
       reportingZone: tz.getLocation(zone),
       appLock: defaultTargetPlatform == TargetPlatform.android
@@ -226,13 +228,13 @@ class MyBudget extends StatefulWidget {
     super.key,
     required this.preferences,
     this.database,
-    this.bankStore,
+    this.bankAlerts,
     this.reportingZone,
     this.updates,
     this.appLock,
     this.reminder,
   });
-  final BankStore? bankStore;
+  final BankAlerts? bankAlerts;
 
   /// Null hides Daily reminder.
   final Reminder? reminder;
@@ -298,7 +300,7 @@ class _MyBudgetState extends State<MyBudget> {
         onRestored: () => setState(() => restores++),
         preferences: widget.preferences,
         database: database,
-        bankStore: widget.bankStore,
+        bankAlerts: widget.bankAlerts,
         reportingZone: widget.reportingZone,
         updates: widget.updates,
         appLock: widget.appLock,
@@ -315,7 +317,7 @@ class Wallet extends StatefulWidget {
     super.key,
     required this.preferences,
     required this.database,
-    this.bankStore,
+    this.bankAlerts,
     this.reportingZone,
     this.updates,
     this.themeMode = ThemeMode.system,
@@ -324,7 +326,7 @@ class Wallet extends StatefulWidget {
     this.appLock,
     this.reminder,
   });
-  final BankStore? bankStore;
+  final BankAlerts? bankAlerts;
   final tz.Location? reportingZone;
   final UpdateChecker? updates;
   final SharedPreferences preferences;
@@ -358,17 +360,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   late DateTime month = currentMonth;
   late final List<Entry> sample = sampleEntries(currentMonth);
   BankData bank = const BankData([], []);
-  Uri? access;
-  DateTime? lastSync;
-  // Last time SimpleFin returned data, complete or not.
-  DateTime? lastImport;
-  // Problems with the saved import (persisted). [bankMessage] is the latest
-  // attempt's error and clears on the next attempt.
-  String? importWarning;
-  String? bankMessage;
-  bool syncing = false;
+  BankAlertStatus? alertStatus;
+  String? alertError;
+  bool refreshingAlerts = false;
+  bool reviewingAlert = false;
   bool sampleMode = true;
-  bool loadingConnection = true;
+  String? historyError;
 
   late List<CategoryRule> rules = widget.database.rules;
   late List<PlannedPayment> planned = widget.database.planned;
@@ -932,7 +929,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   Future<void> editPlanned(PlannedPayment? payment) async {
     if (shownAccounts.isEmpty) {
-      showBankNotice('Connect SimpleFin or add an account first.');
+      showBankNotice('Add an account first.');
       return;
     }
     final result = await showPlannedEditor(
@@ -1178,7 +1175,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       }
     }
     final balance = shownAccounts
-        .where((a) => a.currency == currency)
+        .where((a) => a.bankId == null && a.currency == currency)
         .fold<int>(0, (sum, a) => sum + a.balance);
     final hidden = planned.length - shown.length;
     return [
@@ -1352,7 +1349,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (manual.accounts.isNotEmpty) setWorkspace(false);
-    unawaited(loadBank());
+    loadBankHistory();
+    unawaited(refreshBankAlerts());
     // Keeps the reminder scheduled after updates and time zone changes.
     if (reminderTime case final time?) {
       unawaited(widget.reminder!.schedule(time).catchError((Object _) {}));
@@ -1396,17 +1394,28 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       HomeWidgets.update((
         label: 'Margin',
         balance: '—',
-        detail: 'Connect a bank or add an account',
+        detail: 'Add an account to start',
       ));
       return;
     }
     final report = monthReport;
-    final balance = activeAccounts
-        .where((a) => a.currency == currency && !excluded.contains(a.key))
-        .fold<int>(0, (total, a) => total + a.balance);
+    final balanceAccounts = activeAccounts.where(
+      (a) =>
+          a.bankId == null &&
+          a.currency == currency &&
+          !excluded.contains(a.key),
+    );
+    final balance = balanceAccounts.fold<int>(
+      0,
+      (total, a) => total + a.balance,
+    );
     HomeWidgets.update((
       label: 'Total balance · $currency',
-      balance: lockOn || hideBalance ? '••••' : money(balance),
+      balance: lockOn || hideBalance
+          ? '••••'
+          : balanceAccounts.isEmpty
+          ? '—'
+          : money(balance),
       detail: lockOn
           ? 'Open Margin to see this month'
           : hideIncome
@@ -1440,7 +1449,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         setState(() => locked = true);
         unlock();
       }
-      unawaited(syncBank(automatic: true));
+      unawaited(refreshBankAlerts());
     }
   }
 
@@ -1455,38 +1464,179 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> loadBank() async {
-    final store = widget.bankStore;
-    if (store == null) return;
+  void loadBankHistory() {
     try {
-      final snapshot = widget.database.snapshot;
       final data = readBankData(
-        snapshot,
+        widget.database.snapshot,
         widget.reportingZone,
         overrides: accountOverrides,
       );
-      final credential = await store.access();
+      bank = data;
+      if (widget.database.refreshMirrors(data.entries)) {
+        manual = widget.database.manualData;
+      }
+      if (data.accounts.isNotEmpty) setWorkspace(false);
+    } on Object {
+      historyError = 'Couldn’t read the saved bank history.';
+    }
+  }
+
+  Future<void> refreshBankAlerts() async {
+    final importer = widget.bankAlerts;
+    if (importer == null || refreshingAlerts) return;
+    refreshingAlerts = true;
+    try {
+      final current = await importer.status();
       if (!mounted) return;
-      final mirrorsMoved = widget.database.refreshMirrors(data.entries);
       setState(() {
-        bank = data;
-        if (mirrorsMoved) manual = widget.database.manualData;
-        lastSync = DateTime.tryParse(snapshot['lastSync'] as String? ?? '');
-        lastImport = DateTime.tryParse(snapshot['lastImport'] as String? ?? '');
-        importWarning = snapshot['warning'] as String?;
-        access = credential;
-        if (credential != null || data.accounts.isNotEmpty) setWorkspace(false);
+        alertStatus = (
+          allowed: current.allowed,
+          apps: current.apps,
+          smsSender: current.smsSender,
+          alerts: [
+            for (final alert in current.alerts)
+              if (!widget.database.hasAcceptedAlert(alert.id)) alert,
+          ],
+        );
+        alertError = null;
       });
     } on Exception {
       if (mounted) {
-        setState(
-          () => bankMessage = 'Couldn’t open the saved SimpleFin connection.',
-        );
+        setState(() => alertError = 'The bank alert inbox is unavailable.');
       }
     } finally {
-      if (mounted) setState(() => loadingConnection = false);
+      refreshingAlerts = false;
     }
-    await syncBank(automatic: true);
+  }
+
+  Future<void> chooseAlertSources() async {
+    final current = alertStatus;
+    if (current == null) return;
+    final importer = widget.bankAlerts!;
+    try {
+      final apps = await importer.apps();
+      if (!mounted || locked) return;
+      final sources = await pickBankAlertSources(context, apps, current);
+      if (sources == null || !mounted) return;
+      await importer.setSources(sources.apps, sources.smsSender);
+      await refreshBankAlerts();
+    } on Exception {
+      if (mounted) showBankNotice('Couldn’t save the alert sources.');
+    }
+  }
+
+  Future<void> openAlertAccess() async {
+    try {
+      await widget.bankAlerts!.settings();
+    } on Exception {
+      if (mounted) showBankNotice('Couldn’t open Android notification access.');
+    }
+  }
+
+  Future<void> dismissAlert(BankAlert alert) async {
+    try {
+      await widget.bankAlerts!.dismiss(alert.id);
+      if (!mounted) return;
+      final status = alertStatus;
+      if (status != null) {
+        setState(
+          () => alertStatus = (
+            allowed: status.allowed,
+            apps: status.apps,
+            smsSender: status.smsSender,
+            alerts: status.alerts.where((item) => item.id != alert.id).toList(),
+          ),
+        );
+      }
+      await refreshBankAlerts();
+    } on Exception {
+      if (mounted) showBankNotice('Couldn’t clear the alert from the inbox.');
+    }
+  }
+
+  Future<void> reviewBankAlert(BankAlert alert) async {
+    if (reviewingAlert) return;
+    reviewingAlert = true;
+    try {
+      List<Account> alertAccounts() => manual.accounts
+          .where(
+            (account) =>
+                alert.currency == null || account.currency == alert.currency,
+          )
+          .toList();
+      var targets = alertAccounts();
+      if (targets.isEmpty) {
+        final create = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('Add an account for this alert'),
+            content: Text(
+              'Set up a local account${alert.currency == null ? '' : ' in ${alert.currency}'} '
+              'to track these transactions. Use its opening balance before the '
+              'first alert you plan to save.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Add account'),
+              ),
+            ],
+          ),
+        );
+        if (create != true || !mounted) return;
+        await addAccount(currencyHint: alert.currency);
+        if (!mounted) return;
+        targets = alertAccounts();
+        if (targets.isEmpty) return;
+      }
+      final date = widget.reportingZone == null
+          ? alert.time
+          : tz.TZDateTime.from(alert.time, widget.reportingZone!);
+      final result = await showManualEntrySheet(
+        context,
+        accounts: targets,
+        categories: categories,
+        tags: tags.values.toList(),
+        onCreateTag: createTag,
+        today: reportingNow,
+        initialKind: alert.kind,
+        alert: (
+          name: alert.description,
+          amount: alert.amount,
+          date: date,
+          currency: alert.currency,
+        ),
+      );
+      if (result == null || !mounted) return;
+      final db = widget.database;
+      db.acceptBankAlert(alert.id, () {
+        final id = db.saveManual(
+          account: result.account,
+          date: result.date!,
+          name: result.name,
+          cents: result.cents,
+          kind: result.kind,
+          category: result.category,
+        );
+        db.setEntryTags(id, result.tags);
+      });
+      setState(() {
+        manual = db.manualData;
+        entryTags = db.entryTags;
+        if (sampleMode) setWorkspace(false);
+      });
+      await dismissAlert(alert);
+    } on Exception {
+      if (mounted) {
+        showBankNotice('Couldn’t save the alert. It is still in the inbox.');
+      }
+    } finally {
+      reviewingAlert = false;
+    }
   }
 
   void setWorkspace(bool sampleData) {
@@ -1501,194 +1651,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> syncBank({bool automatic = false, String? token}) async {
-    final store = widget.bankStore;
-    if (store == null || syncing || (access == null && token == null)) return;
-    final now = DateTime.now().toUtc();
-    final lastAttempt = store.lastAttempt;
-    if (token == null && lastAttempt != null) {
-      final cooldown = automatic
-          ? const Duration(hours: 12)
-          : const Duration(minutes: 5);
-      if (now.difference(lastAttempt) < cooldown) {
-        if (!automatic && mounted) {
-          showBankNotice(
-            'SimpleFin was checked recently. Try again in a few minutes.',
-          );
-        }
-        return;
-      }
-    }
-    setState(() {
-      syncing = true;
-      bankMessage = null;
-    });
-    try {
-      if (token != null) {
-        final credential = await store.connect(token);
-        if (!mounted) return;
-        setState(() {
-          access = credential;
-          setWorkspace(false);
-        });
-      }
-      await store.recordAttempt(now);
-      final previous = widget.database.snapshot;
-      final result = await store.bridge.fetch(access!, now);
-      final snapshot = <String, dynamic>{
-        'accounts': mergeBankAccounts(
-          ((previous['accounts'] as List?) ?? const [])
-              .cast<Map<String, dynamic>>(),
-          result,
-        ),
-        'lastSync': result.warning == null
-            ? now.toIso8601String()
-            : previous['lastSync'],
-        'lastImport': now.toIso8601String(),
-        'warning': result.warning,
-      };
-      final updated = readBankData(
-        snapshot,
-        widget.reportingZone,
-        overrides: accountOverrides,
-      );
-      try {
-        widget.database.saveSnapshot(snapshot);
-      } on SqliteException {
-        throw const BridgeException(
-          'The updated bank data could not be saved on this device.',
-        );
-      }
-      if (!mounted) return;
-      final mirrorsMoved = widget.database.refreshMirrors(updated.entries);
-      setState(() {
-        bank = updated;
-        if (mirrorsMoved) manual = widget.database.manualData;
-        lastSync = DateTime.tryParse(snapshot['lastSync'] as String? ?? '');
-        lastImport = now;
-        importWarning = result.warning;
-        if (!sampleMode &&
-            currencies.isNotEmpty &&
-            !currencies.contains(currency)) {
-          currency = currencies.first;
-        }
-      });
-    } on BridgeException catch (issue) {
-      if (mounted) setState(() => bankMessage = issue.message);
-    } on Exception {
-      if (mounted) {
-        setState(() => bankMessage = 'Couldn’t update bank data. Try again.');
-      }
-    } on TypeError {
-      if (mounted) {
-        setState(
-          () => bankMessage = 'SimpleFin returned unexpected bank data.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => syncing = false);
-    }
-  }
-
   void showBankNotice(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Future<void> connectBank() async {
-    if (syncing || loadingConnection) return;
-    String token = '';
-    final selected = await showDialog<String>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Connect with SimpleFin'),
-        scrollable: true,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Link your institution in SimpleFin Bridge, then paste the setup token here.',
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.open_in_new),
-              label: const Text('Open SimpleFin Bridge'),
-              onPressed: () async {
-                if (!await launchUrl(
-                      Uri.parse(bridgeSetupUrl),
-                      mode: LaunchMode.externalApplication,
-                    ) &&
-                    mounted) {
-                  showBankNotice('Could not open SimpleFin Bridge.');
-                }
-              },
-            ),
-            TextField(
-              decoration: const InputDecoration(labelText: 'Setup token'),
-              obscureText: true,
-              enableSuggestions: false,
-              enableIMEPersonalizedLearning: false,
-              autocorrect: false,
-              onChanged: (value) => token = value,
-              onSubmitted: (value) {
-                if (value.trim().isNotEmpty) Navigator.pop(dialog, value);
-              },
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (token.trim().isNotEmpty) Navigator.pop(dialog, token);
-            },
-            child: const Text('Connect'),
-          ),
-        ],
-      ),
-    );
-    if (selected != null && mounted) await syncBank(token: selected);
-  }
-
-  Future<void> disconnectBank() async {
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Disconnect SimpleFin?'),
-        content: const Text(
-          'Imported history and edits will stay on this phone. Refreshing will stop.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Disconnect'),
-          ),
-        ],
-      ),
-    );
-    if (approved != true || syncing || !mounted) return;
-    setState(() => syncing = true);
-    try {
-      await widget.bankStore!.disconnect();
-      if (mounted) {
-        setState(() {
-          access = null;
-          bankMessage = null;
-        });
-      }
-    } on Exception {
-      if (mounted) showBankNotice('Could not disconnect SimpleFin. Try again.');
-    } finally {
-      if (mounted) setState(() => syncing = false);
-    }
   }
 
   late final List<String> categories = widget.database.categories;
@@ -1832,6 +1797,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   int pageMove = 0;
 
   void navigate(Screen target, {ReportLine? line, Account? account}) {
+    if (target == Screen.settings) unawaited(refreshBankAlerts());
     setState(() {
       pageMove = 0;
       // Leaving a pushed screen (or opening one) keeps a way back; tabs reset.
@@ -2424,7 +2390,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final balanceAccounts = activeAccounts
         .where(
           (account) =>
-              account.currency == currency && !excluded.contains(account.key),
+              account.bankId == null &&
+              account.currency == currency &&
+              !excluded.contains(account.key),
         )
         .toList();
     final balance = balanceAccounts.fold<int>(
@@ -2493,10 +2461,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             'Travel savings history starts on ${DateFormat.MMMd().format(DateTime(month.year, month.month, 7))}. Totals reflect the available history.',
           ),
         ),
-      if (!sampleMode && (bankMessage ?? importWarning) != null)
+      if (!sampleMode && historyError != null)
         Padding(
           padding: const EdgeInsets.only(top: 16),
-          child: Text((bankMessage ?? importWarning)!),
+          child: Text(historyError!),
         ),
       if (!sampleMode) ...coverageNotes(),
       ...plannedSection(),
@@ -2960,7 +2928,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             ),
           ] else if (accountFilter case final account?) ...[
             Text(
-              'Latest balance',
+              account.bankId == null
+                  ? 'Tracked balance'
+                  : 'Last imported balance',
               style: TextStyle(
                 color: text.withValues(alpha: 0.75),
                 fontWeight: FontWeight.w600,
@@ -3276,15 +3246,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// Adds a manual account. Sample data is switched off first: sample and
   /// real data never mix.
-  Future<void> addAccount() async {
+  Future<void> addAccount({String? currencyHint}) async {
     if (sampleMode) {
       final sure = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
           title: const Text('Start using your own data?'),
           content: const Text(
-            'Sample data will be hidden. Your manual accounts and any bank '
-            'you connect are kept separately from it.',
+            'Sample data will be hidden. Your accounts and bank history '
+            'are kept separately from it.',
           ),
           actions: [
             TextButton(
@@ -3303,7 +3273,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final result = await showAccountEditor(
       context,
       null,
-      defaultCurrency: sampleMode || currencies.isEmpty ? 'CAD' : currency,
+      defaultCurrency:
+          currencyHint ?? (sampleMode || currencies.isEmpty ? 'CAD' : currency),
     );
     if (result == null || !mounted) return;
     widget.database.addManualAccount(
@@ -3345,24 +3316,20 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   }
 
   Widget settings() => SettingsPage(
-    connection: widget.bankStore == null
+    bankAlerts: widget.bankAlerts == null
         ? null
-        : BankConnectionCard(
-            sampleMode: sampleMode,
-            connected: access != null,
-            importedAccounts: bank.accounts.length,
-            syncing: syncing,
-            loadingConnection: loadingConnection,
-            lastSync: lastSync,
-            lastImport: lastImport,
-            warning: importWarning,
-            message: bankMessage,
-            onConnect: connectBank,
-            onRefresh: () => syncBank(),
-            onReplaceToken: connectBank,
-            onDisconnect: disconnectBank,
-            onToggleSample: () => setState(() => setWorkspace(!sampleMode)),
+        : BankAlertsCard(
+            status: alertStatus,
+            error: alertError,
+            onAccess: openAlertAccess,
+            onSources: alertStatus == null ? null : chooseAlertSources,
+            onRefresh: refreshBankAlerts,
+            onReview: reviewBankAlert,
+            onDismiss: dismissAlert,
           ),
+    onToggleSample: bank.accounts.isEmpty && manual.accounts.isEmpty
+        ? null
+        : () => setState(() => setWorkspace(!sampleMode)),
     onManageCategories: () => navigate(Screen.categories),
     onManageTags: () => navigate(Screen.tags),
     onManageRules: () => navigate(Screen.rules),
@@ -3401,7 +3368,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onThemeMode: widget.onThemeMode,
     onAccounts: () => navigate(Screen.accountSettings),
     onAppUpdates:
-        widget.bankStore != null &&
+        widget.updates != null &&
             defaultTargetPlatform == TargetPlatform.android
         ? () => Navigator.of(context).push(
             MaterialPageRoute<void>(
@@ -3562,8 +3529,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         builder: (dialog) => AlertDialog(
           title: const Text('Add a manual account first'),
           content: const Text(
-            'Bank transactions come from SimpleFin. To enter transactions '
-            'yourself, add a manual account such as Cash.',
+            'Add a local account, such as Cash, to enter transactions.',
           ),
           actions: [
             TextButton(
@@ -3754,8 +3720,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         content: Text(
           'The backup has $count manual transactions and $accountCount '
           'saved accounts, plus your categories, rules, edits, budgets and '
-          'the last SimpleFin import. Everything in Margin now is replaced. '
-          'On a new phone, connect SimpleFin again afterwards.',
+          'archived bank history. Everything in Margin’s budget is replaced. '
+          'Set up alert sources again on a new phone.',
         ),
         actions: [
           TextButton(

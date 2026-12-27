@@ -25,6 +25,8 @@ class MainActivity : FlutterFragmentActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         MethodChannel(messenger, "mybudget/app_updates")
             .setMethodCallHandler(AppUpdates(this))
+        MethodChannel(messenger, "mybudget/bank_alerts")
+            .setMethodCallHandler(BankAlertsChannel(this))
         MethodChannel(messenger, "mybudget/app_icon")
             .setMethodCallHandler(AppIcon(applicationContext))
         MethodChannel(messenger, "mybudget/widgets").setMethodCallHandler { call, result ->

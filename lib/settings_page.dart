@@ -1,187 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'accounts_page.dart';
 import 'period.dart' show dayLabel;
 import 'appearance.dart';
 import 'ivy_style.dart';
 
-/// SimpleFin status and controls. Holds no state; the wallet owns storage
-/// and sync, so this must be rebuilt by the wallet to stay current.
-class BankConnectionCard extends StatelessWidget {
-  const BankConnectionCard({
-    super.key,
-    this.sampleMode = false,
-    this.connected = false,
-    this.importedAccounts = 0,
-    this.syncing = false,
-    this.loadingConnection = false,
-    this.lastSync,
-    this.lastImport,
-    this.warning,
-    this.message,
-    this.onConnect,
-    this.onRefresh,
-    this.onReplaceToken,
-    this.onDisconnect,
-    this.onToggleSample,
-  });
-
-  final bool sampleMode;
-  final bool connected;
-
-  /// Bank accounts cached on this phone, whether or not they are shown.
-  final int importedAccounts;
-  final bool syncing;
-  final bool loadingConnection;
-
-  /// Last import with no reported problems.
-  final DateTime? lastSync;
-
-  /// Last time SimpleFin returned data, complete or not.
-  final DateTime? lastImport;
-
-  /// App-written description of problems in the saved import.
-  final String? warning;
-
-  /// The latest attempt's error, e.g. a failed refresh.
-  final String? message;
-  final VoidCallback? onConnect;
-  final VoidCallback? onRefresh;
-  final VoidCallback? onReplaceToken;
-  final VoidCallback? onDisconnect;
-  final VoidCallback? onToggleSample;
-
-  @override
-  Widget build(BuildContext context) {
-    final motion = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 220);
-
-    final theme = Theme.of(context);
-    final saved = importedAccounts > 0;
-    final count = importedAccounts == 1
-        ? '1 account imported'
-        : '$importedAccounts accounts imported';
-    final (icon, status) = switch ((syncing, connected)) {
-      (true, _) => (Icons.sync, 'Checking SimpleFin…'),
-      (false, false) when saved => (
-        Icons.link_off,
-        'Disconnected. Saved bank data stays on this phone; refreshing is off.',
-      ),
-      (false, false) => (
-        Icons.add_link,
-        'Connect for read-only bank balances and transactions.',
-      ),
-      (false, true) when warning != null => (
-        Icons.warning_amber,
-        '$count · some data missing',
-      ),
-      (false, true) when saved || lastImport != null => (
-        Icons.check_circle_outline,
-        count,
-      ),
-      (false, true) => (Icons.hourglass_empty, 'Waiting for the first import.'),
-    };
-    final details = [
-      if (lastImport case final time?) 'Data received ${formatWhen(time)}',
-      if (warning != null || (lastSync == null && lastImport != null))
-        lastSync == null
-            ? 'No complete sync yet'
-            : 'Last complete sync ${formatWhen(lastSync!)}',
-      if (lastImport == null && lastSync != null)
-        'Last synced ${formatWhen(lastSync!)}',
-    ];
-    final busy = syncing || loadingConnection;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 20),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('SimpleFin Bridge', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            Semantics(
-              liveRegion: true,
-              child: AnimatedSwitcher(
-                duration: motion,
-                child: Row(
-                  key: ValueKey(status),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      icon,
-                      size: 20,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        status,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            for (final line in details)
-              Padding(
-                padding: const EdgeInsets.only(top: 4, left: 28),
-                child: Text(line, style: TextStyle(color: context.ivy.muted)),
-              ),
-            if (warning != null) ...[const SizedBox(height: 8), Text(warning!)],
-            if (message != null) ...[
-              const SizedBox(height: 8),
-              Text(message!, style: TextStyle(color: theme.colorScheme.error)),
-            ],
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                if (!connected)
-                  FilledButton.icon(
-                    icon: const Icon(Icons.add_link),
-                    onPressed: busy ? null : onConnect,
-                    label: const Text('Connect bank'),
-                  )
-                else ...[
-                  FilledButton.tonalIcon(
-                    icon: const Icon(Icons.refresh),
-                    onPressed: syncing ? null : onRefresh,
-                    label: const Text('Refresh'),
-                  ),
-                  TextButton(
-                    onPressed: syncing ? null : onReplaceToken,
-                    child: const Text('Replace token'),
-                  ),
-                  TextButton(
-                    onPressed: syncing ? null : onDisconnect,
-                    child: const Text('Disconnect'),
-                  ),
-                ],
-                if (connected || saved)
-                  TextButton(
-                    onPressed: onToggleSample,
-                    child: Text(
-                      sampleMode ? 'Show bank data' : 'Show sample data',
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Settings: bank sync, data and app maintenance, grouped in plain sections.
+/// Settings groups for bank alerts, accounts, data and app maintenance.
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
     super.key,
-    this.connection,
+    this.bankAlerts,
+    this.onToggleSample,
     required this.onManageCategories,
     this.onManageTags,
     this.onManageRules,
@@ -216,11 +44,12 @@ class SettingsPage extends StatelessWidget {
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeMode;
 
-  /// Opens the account list; null hides it (no bank store).
+  /// Opens the account list; null hides it.
   final VoidCallback? onAccounts;
 
-  /// Null hides the bank section (no bank store, e.g. tests and demos).
-  final Widget? connection;
+  /// Null hides bank alerts on platforms without a listener.
+  final Widget? bankAlerts;
+  final VoidCallback? onToggleSample;
   final VoidCallback onManageCategories;
   final VoidCallback? onManageTags;
   final VoidCallback? onManageRules;
@@ -306,7 +135,7 @@ class SettingsPage extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (connection != null) ...[const _Heading('Bank sync'), connection!],
+        if (bankAlerts != null) ...[const _Heading('Bank alerts'), bankAlerts!],
         ...group('Accounts and categories', [
           if (onAccounts != null)
             link(
@@ -423,6 +252,8 @@ class SettingsPage extends StatelessWidget {
           const AppearanceRows(),
         ]),
         ...group('General', [
+          if (onToggleSample != null)
+            link(Icons.science_outlined, 'Switch sample data', onToggleSample),
           link(
             Icons.waving_hand_outlined,
             'Your name',
