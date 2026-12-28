@@ -5,6 +5,7 @@ import 'account_settings_page.dart' show isCurrencyCode;
 import 'bank_data.dart';
 import 'ivy_style.dart';
 import 'privacy.dart';
+import 'transfers.dart' show dayGap, signedAmount;
 import 'wallet_models.dart';
 
 /// How often a planned payment repeats; null on [PlannedPayment.unit] means
@@ -21,6 +22,7 @@ class PlannedPayment {
     required this.cents,
     required this.start,
     this.category,
+    this.card,
     this.every = 1,
     this.unit,
     this.done = 0,
@@ -35,6 +37,10 @@ class PlannedPayment {
   final Kind kind;
   final String name;
   final String? category;
+
+  /// The credit card this expense pays, by [Account.key]; paying it moves
+  /// money to the card instead of spending it.
+  final String? card;
 
   /// Always positive.
   final int cents;
@@ -77,6 +83,7 @@ class PlannedPayment {
     cents: cents,
     start: start,
     category: category,
+    card: card,
     every: every,
     unit: unit,
     done: done,
@@ -167,13 +174,87 @@ int overdueCount(PlannedPayment payment, DateTime today) {
   return n - payment.done;
 }
 
+/// The saved transaction that is probably [payment]'s next occurrence: on the
+/// same account and in the same direction, within five days of the date (less
+/// for a schedule that repeats sooner) and 20% of the amount, or 50% when
+/// they share a name or a card. A shared name wins, then the closest date,
+/// then the closest amount. [skip] leaves out transactions already matched or
+/// turned down for it.
+Entry? likelyPayment(
+  PlannedPayment payment,
+  Iterable<Entry> entries,
+  Classification Function(Entry) classify, {
+  bool Function(Entry)? skip,
+}) {
+  final due = payment.next;
+  // Under half the time between dates, so one charge can't fit two of them.
+  final window = payment.once
+      ? 5
+      : ((dayGap(payment.occurrence(payment.done + 1), due) - 1) ~/ 2).clamp(
+          0,
+          5,
+        );
+  int off(Entry entry) => (entry.cents - payment.cents).abs();
+  final words = _nameWords(payment.name);
+  Entry? best;
+  var bestNamed = false;
+  for (final entry in entries) {
+    if (entry.pending ||
+        entry.account.key != payment.account ||
+        dayGap(entry.date, due) > window ||
+        off(entry) * 2 > payment.cents) {
+      continue;
+    }
+    final value = classify(entry);
+    final paysCard =
+        payment.card != null &&
+        value.kind == Kind.cardPayment &&
+        value.counterpart == payment.card &&
+        signedAmount(entry) < 0;
+    final fits = payment.kind == Kind.expense
+        ? value.kind == Kind.expense || paysCard
+        : value.kind == Kind.income || value.kind == Kind.inflow;
+    final named =
+        paysCard || _nameWords(entry.name).intersection(words).isNotEmpty;
+    if (!fits ||
+        (!named && off(entry) * 5 > payment.cents) ||
+        (skip?.call(entry) ?? false)) {
+      continue;
+    }
+    if (best != null && named != bestNamed) {
+      if (bestNamed) continue;
+    } else if (best != null) {
+      final closer = dayGap(entry.date, due).compareTo(dayGap(best.date, due));
+      if (closer > 0 || (closer == 0 && off(entry) >= off(best))) continue;
+    }
+    best = entry;
+    bestNamed = named;
+  }
+  return best;
+}
+
+/// The words of [name] that can tell one payee from another.
+Set<String> _nameWords(String name) => {
+  for (final word in name.toLowerCase().split(
+    RegExp(r'[^\p{L}]+', unicode: true),
+  ))
+    if (word.length > 2 &&
+        !const {
+          'and', 'the', 'for', 'bill', 'bills', 'payment', 'monthly', //
+          'card', 'purchase', 'deposit', 'transfer', 'bank',
+        }.contains(word))
+      word,
+};
+
 /// What the planned payment editor returns; null [payment] deletes.
 typedef PlannedEdit = ({PlannedPayment? payment});
 
-/// Adds or edits a planned payment. [accounts] are the accounts it may use.
+/// Adds or edits a planned payment. [accounts] are the accounts it may use,
+/// and [cards] the credit cards it may pay.
 Future<PlannedEdit?> showPlannedEditor(
   BuildContext context, {
   required List<Account> accounts,
+  required List<Account> cards,
   required List<String> categories,
   required DateTime today,
   PlannedPayment? payment,
@@ -184,6 +265,19 @@ Future<PlannedEdit?> showPlannedEditor(
       : accounts.first.key;
   var name = payment?.name ?? '';
   var category = payment?.category;
+  var card = payment?.card;
+  // A card can be paid from another kind of account in its currency.
+  List<Account> payable() {
+    final from = accounts.firstWhere((a) => a.key == account);
+    return kind != Kind.expense || from.isCard
+        ? const []
+        : [
+            for (final option in cards)
+              if (option.currency == from.currency) option,
+          ];
+  }
+
+  String? chosenCard() => payable().any((a) => a.key == card) ? card : null;
   // Editing keeps the next date as the new first date, so paid and skipped
   // occurrences stay behind.
   var start = payment?.next ?? today;
@@ -273,7 +367,27 @@ Future<PlannedEdit?> showPlannedEditor(
                 ],
                 onChanged: (value) => update(() => account = value!),
               ),
-              if (kind == Kind.expense) ...[
+              if (payable() case final options when options.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  key: ValueKey('pays-$account'),
+                  initialValue: chosenCard() ?? '',
+                  decoration: const InputDecoration(
+                    labelText: 'Pays a credit card',
+                  ),
+                  items: [
+                    const DropdownMenuItem(value: '', child: Text('No')),
+                    for (final option in options)
+                      DropdownMenuItem(
+                        value: option.key,
+                        child: Text(option.name),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      update(() => card = value == '' ? null : value),
+                ),
+              ],
+              if (kind == Kind.expense && chosenCard() == null) ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: categories.contains(category) ? category : '',
@@ -406,7 +520,10 @@ Future<PlannedEdit?> showPlannedEditor(
                       start: keep
                           ? payment.start
                           : DateTime(start.year, start.month, start.day),
-                      category: kind == Kind.expense ? category : null,
+                      category: kind == Kind.expense && chosenCard() == null
+                          ? category
+                          : null,
+                      card: chosenCard(),
                       every: unit == null ? 1 : every!,
                       unit: unit,
                     ),
@@ -434,8 +551,15 @@ class PlannedTile extends StatelessWidget {
     required this.onTap,
     this.onPay,
     this.onSkip,
+    this.match,
+    this.onMatch,
     this.detected = false,
   });
+
+  /// A saved transaction that may be this payment, described. [onMatch] takes
+  /// the answer, which replaces Pay and Skip so it can't be recorded twice.
+  final String? match;
+  final ValueChanged<bool>? onMatch;
 
   /// Added from the Subscriptions category and not yet opened.
   final bool detected;
@@ -523,7 +647,29 @@ class PlannedTile extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (onPay != null) ...[
+                if (match case final match? when onMatch != null) ...[
+                  const SizedBox(height: 12),
+                  Text('Is this your ${payment.name} payment? $match'),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => onMatch!(false),
+                        child: const Text('No'),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: c.inverse,
+                          foregroundColor: c.onInverse,
+                        ),
+                        onPressed: () => onMatch!(true),
+                        child: const Text('Yes, mark paid'),
+                      ),
+                    ],
+                  ),
+                ] else if (onPay != null) ...[
                   const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,

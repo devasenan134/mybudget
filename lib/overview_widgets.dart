@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'accounts_page.dart' show importedNote;
 import 'ivy_style.dart';
 import 'motion.dart';
 import 'privacy.dart';
@@ -98,6 +99,9 @@ class BalanceSummary extends StatelessWidget {
     required this.savings,
     required this.credit,
     required this.imported,
+    this.importedOn,
+    this.safeToSpend,
+    this.onSafeToSpend,
     required this.onAccounts,
     required this.onSetUp,
   });
@@ -109,6 +113,13 @@ class BalanceSummary extends StatelessWidget {
 
   /// Some of the totals hold a last imported balance.
   final bool imported;
+
+  /// The day they were imported, when known.
+  final DateTime? importedOn;
+
+  /// What it covers and the amount; null without a chequing account.
+  final ({String label, String amount})? safeToSpend;
+  final VoidCallback? onSafeToSpend;
   final VoidCallback onAccounts;
 
   /// Opens account settings, to give an account the missing type.
@@ -137,6 +148,15 @@ class BalanceSummary extends StatelessWidget {
           secret: credit == null ? null : Secret.balance,
         ),
       ),
+      if (safeToSpend case (:final label, :final amount)?) ...[
+        const SizedBox(height: 12),
+        _TotalRow(
+          label: label,
+          amount: amount,
+          secret: Secret.balance,
+          onTap: onSafeToSpend,
+        ),
+      ],
       if (savings case final savings?) ...[
         const SizedBox(height: 12),
         _TotalRow(
@@ -150,7 +170,7 @@ class BalanceSummary extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
-            'Includes last imported balances. Track an account to keep its '
+            '${importedNote(importedOn)} Track an account to keep its '
             'balance current.',
             style: TextStyle(color: context.ivy.muted, fontSize: 12.5),
           ),

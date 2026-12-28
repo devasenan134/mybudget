@@ -156,8 +156,22 @@ class CategoryRule {
   final String? category;
 }
 
+/// Part of a transaction that belongs to another category; null is
+/// Uncategorized.
+typedef CategorySplit = ({String? category, int cents});
+
 class Classification {
-  const Classification(this.kind, this.category, {this.counterpart, this.pair});
+  const Classification(
+    this.kind,
+    this.category, {
+    this.counterpart,
+    this.pair,
+    this.splits = const [],
+  });
+
+  /// Parts of an expense or refund in other categories. What they leave
+  /// belongs to [category].
+  final List<CategorySplit> splits;
   final Kind kind;
   final String? category;
 

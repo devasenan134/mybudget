@@ -34,7 +34,10 @@ bool matchesQuery(
   final text = [
     entry.name,
     // Only spending is "Uncategorized"; tiles show other types by name.
-    if (spending(value)) reportCategory(value) else ?value.category,
+    if (spending(value))
+      for (final part in MonthlyReport.parts(entry, value)) part.category
+    else
+      ?value.category,
     entry.account.name,
     ...tagNames,
   ].join('\n').toLowerCase();
@@ -90,7 +93,10 @@ class ReportFilter {
       (kinds.isEmpty || kinds.contains(value.kind)) &&
       (accounts.isEmpty || accounts.contains(entry.account.key)) &&
       (categories.isEmpty ||
-          (spending(value) && categories.contains(reportCategory(value)))) &&
+          MonthlyReport.parts(
+            entry,
+            value,
+          ).any((part) => categories.contains(part.category))) &&
       (tags.isEmpty || entryTags.any((tag) => tags.contains(tag.id))) &&
       (minCents == null || entry.cents >= minCents!) &&
       (maxCents == null || entry.cents <= maxCents!) &&

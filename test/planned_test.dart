@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Scrollable;
+import 'package:material_ui/material_ui.dart' show Icons, Scrollable;
 import 'package:mybudget/budget_db.dart';
 import 'package:mybudget/main.dart';
 import 'package:mybudget/planned.dart';
@@ -67,6 +67,46 @@ void main() {
     expect(occurrencesThrough([once.withDone(1)], DateTime(2027)), isEmpty);
   });
 
+  test('a likely payment is close in amount and date', () {
+    const account = Account('A', 'CAD', 0, Icons.abc, manualId: 'a');
+    Entry charge(int day, int cents, [Kind kind = Kind.expense]) =>
+        Entry('$day-$cents', account, DateTime(2027, 1, day), 'X', cents, kind);
+    String? match(PlannedPayment payment, List<Entry> entries) => likelyPayment(
+      payment,
+      entries,
+      (entry) => Classification(entry.kind, null),
+    )?.id;
+    final rent = plan(DateTime(2027, 1, 10));
+    expect(match(rent, [charge(15, 120000)]), '15-120000');
+    expect(match(rent, [charge(16, 100000)]), isNull);
+    expect(match(rent, [charge(10, 120001)]), isNull);
+    expect(match(rent, [charge(10, 100000, Kind.income)]), isNull);
+    expect(match(rent, [charge(12, 100000), charge(9, 90000)]), '9-90000');
+    expect(match(rent, [charge(9, 90000), charge(11, 100000)]), '11-100000');
+    expect(
+      match(plan(DateTime(2027, 1, 10), account: 'b'), [charge(10, 100000)]),
+      isNull,
+    );
+    // A shared name allows a bigger change, and wins over a closer date.
+    Entry named(int day, int cents) => Entry(
+      'named',
+      account,
+      DateTime(2027, 1, day),
+      'RENT CO 12',
+      cents,
+      Kind.expense,
+    );
+    expect(match(rent, [named(12, 150000)]), 'named');
+    expect(match(rent, [named(12, 150001)]), isNull);
+    expect(match(rent, [charge(10, 100000), named(12, 140000)]), 'named');
+    expect(match(rent, [named(12, 140000), charge(10, 100000)]), 'named');
+    final weekly = plan(DateTime(2027, 1, 10), unit: RepeatUnit.week);
+    expect(match(weekly, [charge(13, 100000)]), isNotNull);
+    expect(match(weekly, [charge(14, 100000)]), isNull);
+    final daily = plan(DateTime(2027, 1, 10), unit: RepeatUnit.day);
+    expect(match(daily, [charge(11, 100000)]), isNull);
+  });
+
   group('database', () {
     late BudgetDb db;
     late String cash;
@@ -112,7 +152,7 @@ void main() {
     final db = BudgetDb(raw, preferences);
     db.savePlanned(plan(DateTime(2027, 1, 1)));
     expect(db.planned, hasLength(1));
-    expect(raw.userVersion, 3);
+    expect(raw.userVersion, 4);
   });
 
   testWidgets('paying an overdue payment adds it to the manual account', (

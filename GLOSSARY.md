@@ -67,7 +67,7 @@ Money moved between accounts owned by the same person. It is neither **Income** 
 _Avoid_: e-transfer (an e-transfer to or from someone else is an expense or a deposit)
 
 **Credit card payment**:
-A **Transfer** from a non-card account to a credit card in Margin. It isn't **Spending**, because the card's purchases already are; paying a card outside Margin, or a **Hidden account** card, stays an expense.
+A **Transfer** from a non-card account to a credit card in Margin. It isn't **Spending**, because the card's purchases already are. Paying a card outside Margin, or one since deleted, is an expense. Paying a **Hidden account** card counts as **Spending** for as long as the card is hidden.
 
 **Detected transfer**:
 Two **Imported transactions** on different accounts that Margin matched as one **Transfer** or **Credit card payment**. It counts right away and stays in **Needs review** until confirmed.
@@ -75,8 +75,12 @@ Two **Imported transactions** on different accounts that Margin matched as one *
 **Pending transaction**:
 An **Imported transaction** the bank had yet to post. It is left out of monthly totals.
 
+**Transaction date**:
+The day a transaction counts on, in the **Reporting time zone**. It decides the month. It is the date the user picked, the **Posting date** when the bank gave one, or the day the **Bank alert** arrived.
+_Avoid_: entry date
+
 **Posting date**:
-The date the bank posted a transaction, in the **Reporting time zone**. It decides which month the transaction counts in.
+The date the bank posted a transaction, when an import or a **Bank alert** includes it. It is one source of the **Transaction date**.
 
 **Tag**:
 A named, colored label on a transaction. A transaction can have several, and they never change totals.
@@ -89,6 +93,10 @@ _Avoid_: card balance, budget
 **Payment due day**:
 The day of the month a credit card payment is due, entered by the user. In a shorter month it is the last day.
 _Avoid_: statement date, due date (one month's date)
+
+**Split**:
+A part of one expense or refund that belongs to another **Category**. What the splits leave stays in the transaction's own category. The transaction keeps one amount, date and account.
+_Avoid_: sub-transaction, itemization
 
 ## Bank alerts
 
@@ -142,6 +150,10 @@ Expenses minus **Refunds**, for one period and currency.
 **Spending breakdown**:
 A period's spending grouped by category.
 
+**Usual spending**:
+The average spending of up to three full months before a month, in total and per **Category**. While a month is under way, the earlier months count only as many days.
+_Avoid_: trend, budget, forecast
+
 **Period**:
 The days a view covers: a month, the last 30 or 90 days, all time, or a custom range with both ends included.
 _Avoid_: date range, timeframe
@@ -156,15 +168,27 @@ The time zone used for day and month boundaries. It is taken from the phone duri
 ## Planning
 
 **Planned payment**:
-An expense or income the user expects on a date, once or repeating. It counts in **Income** or **Spending** only once it becomes a transaction.
-_Avoid_: bill, recurring transaction
+An expense or income the user expects on a date, once or repeating. It counts in **Income** or **Spending** only once it becomes a transaction: the user pays it in Margin, or a saved transaction settles it. One that names the credit card it pays becomes a **Credit card payment** instead.
+_Avoid_: recurring transaction, bill (a **Bill** is never income)
+
+**Bill**:
+A planned expense or a credit card payment that is due.
+_Avoid_: planned payment (which can also be income)
+
+**Likely payment**:
+A saved transaction that may already be a **Planned payment**, because its account matches and its amount and date are close. It settles the planned payment only when the user says so.
+_Avoid_: possible duplicate (about a **Bank alert**), detected payment
 
 **Detected subscription**:
 A **Planned payment** Margin adds by itself for a merchant charged at regular intervals in a subscriptions category. Deleting one keeps that merchant from being added again.
 _Avoid_: recurring charge
 
+**Safe to spend**:
+What is left of the shown chequing balances in one currency after the debt on shown credit cards and the **Bills** planned on those accounts before the next planned income, or for 30 days when none is planned within 31. The income isn't counted, and a bill with a **Likely payment** is left out. Below zero, the user is short by that amount.
+_Avoid_: available balance, disposable income, left to spend (about a **Budget**)
+
 **Bill reminder**:
-A phone notification the day before a planned expense or credit card payment is due.
+A phone notification the day before a **Bill** is due.
 _Avoid_: daily reminder (the nudge to check transactions), alert
 
 **Budget**:
@@ -184,6 +208,9 @@ _Avoid_: savings account, budget
 **Backup**:
 One file holding all of Margin's budget data, which replaces everything when restored. It leaves out **Alert sources** and alerts awaiting review.
 _Avoid_: sync, export (export means the transactions CSV)
+
+**Undo restore**:
+Going back to the data that restoring a **Backup** replaced. Changes made since the restore are lost.
 
 **Automatic backup**:
 A **Backup** Margin keeps up to date by itself in one file the user chose, encrypted when they set a password.

@@ -124,6 +124,7 @@ void main() {
     expect(find.text('Spending by category'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
 
+    await tester.scrollUntilVisible(find.text('Housing'), 200);
     await tester.tap(find.text('Housing'));
     await tester.pumpAndSettle();
     expect(find.text('Monthly rent'), findsOneWidget);

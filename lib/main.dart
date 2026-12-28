@@ -48,10 +48,13 @@ import 'reminder.dart';
 import 'privacy.dart';
 import 'reports.dart';
 import 'rules.dart';
+import 'safe_to_spend.dart';
 import 'spending_chart.dart';
+import 'splits.dart';
 import 'subscriptions.dart';
 import 'tags.dart';
 import 'transfers.dart';
+import 'trends.dart';
 import 'wallet_models.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -75,6 +78,7 @@ enum Screen {
   planned,
   budgets,
   reports,
+  safeToSpend,
 }
 
 const accounts = [
@@ -379,6 +383,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   bool sampleMode = true;
   String? historyError;
 
+  /// The day archived balances were imported, when known.
+  DateTime? importedOn;
+
   late List<CategoryRule> rules = widget.database.rules;
   late List<PlannedPayment> planned = widget.database.planned;
 
@@ -526,7 +533,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         period: Period.month(month, startDay: startDay),
         currency: budget.currency,
         excluded: excluded,
-        classify: classification,
+        classify: counted,
       );
       final level = budgetLevel(budget.spent(report), budget.cents);
       levels['${budget.id}'] = level;
@@ -868,7 +875,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         if (!excluded.contains(entry.account.key) &&
             entry.account.currency == currency &&
             period.contains(entry.date) &&
-            filter.matches(entry, classification(entry), tagsOf(entry)))
+            filter.matches(entry, counted(entry), tagsOf(entry)))
           entry,
     ];
     final report = MonthlyReport(
@@ -876,7 +883,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       period: period,
       currency: currency,
       excluded: excluded,
-      classify: classification,
+      classify: counted,
+      only: filter.categories,
     );
     Widget total(String label, int cents, {Color? color, Secret? secret}) =>
         Expanded(
@@ -985,7 +993,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         style: TextStyle(color: c.muted),
       ),
       const SizedBox(height: 8),
-      ...groupedByDay(rows),
+      ...groupedByDay(rows, only: filter.categories),
     ];
   }
 
@@ -1047,7 +1055,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       period: budgetPeriod,
       currency: currency,
       excluded: excluded,
-      classify: classification,
+      classify: counted,
     );
     final shown = shownBudgets;
     final left = leftToSpend(shown, report);
@@ -1126,6 +1134,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final result = await showPlannedEditor(
       context,
       accounts: shownAccounts,
+      cards: [
+        for (final account in activeAccounts)
+          if (account.isCard &&
+              (!excluded.contains(account.key) || account.key == payment?.card))
+            account,
+      ],
       categories: categories,
       today: today,
       payment: payment,
@@ -1147,7 +1161,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   static const paidEntriesKey = 'planned.paid';
 
-  /// Transactions the Pay button added, by [Entry.id].
+  /// Transactions the Pay button added or the user matched, by [Entry.id].
   Iterable<String> get paidEntries =>
       (jsonDecode(widget.database.setting(paidEntriesKey) ?? '[]') as List)
           .cast<String>();
@@ -1250,15 +1264,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   void payPlanned(PlannedPayment payment) {
     final account = plannedAccount(payment)!;
     final db = widget.database;
-    ensureTracked([account.key]);
-    final id = db.addTransaction(
+    ensureTracked([account.key, payment.card]);
+    final id = db.saveManual(
       account: account.key,
       date: today,
       name: payment.name,
       cents: payment.cents,
-      outgoing: payment.kind == Kind.expense,
-      kind: payment.kind,
+      kind: payment.card == null ? payment.kind : Kind.cardPayment,
       category: payment.category,
+      to: payment.card,
     );
     db.setSetting(paidEntriesKey, jsonEncode([...paidEntries, id]));
     advancePlanned(payment, 1);
@@ -1267,6 +1281,75 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       planned = db.planned;
     });
     showBankNotice('Added ${payment.name} to ${account.name}.');
+  }
+
+  static const notPaymentsKey = 'planned.notMatch';
+
+  static String _matchKey(PlannedPayment payment, Entry entry) =>
+      '${payment.id}|${entry.id}';
+
+  /// The saved transaction to ask about for [payment]; see [likelyPayment].
+  Entry? matchFor(PlannedPayment payment) {
+    final paid = {...paidEntries};
+    final refused = {
+      ...jsonDecode(widget.database.setting(notPaymentsKey) ?? '[]') as List,
+    };
+    return likelyPayment(
+      payment,
+      entries,
+      counted,
+      skip: (entry) =>
+          paid.contains(entry.id) ||
+          refused.contains(_matchKey(payment, entry)),
+    );
+  }
+
+  SafeToSpend? get safe {
+    final planned = shownPlanned;
+    return safeToSpend(
+      shownAccounts.where((account) => account.currency == currency),
+      planned,
+      today,
+      waiting: {
+        for (final payment in planned)
+          if (matchFor(payment) != null) payment.id!,
+      },
+    );
+  }
+
+  List<Widget> safeToSpendPage() => [
+    if (safe case final safe?)
+      SafeToSpendDetails(
+        safe: safe,
+        money: money,
+        today: today,
+        note:
+            shownAccounts.any(
+              (a) =>
+                  a.bankId != null &&
+                  a.currency == currency &&
+                  (a.isCard || a.type == AccountType.chequing),
+            )
+            ? importedNote(importedOn)
+            : null,
+      ),
+  ];
+
+  /// Marks [payment] paid by [entry], or remembers that it isn't.
+  void answerMatch(PlannedPayment payment, Entry entry, bool same) {
+    final db = widget.database;
+    if (same) {
+      db.setSetting(paidEntriesKey, jsonEncode([...paidEntries, entry.id]));
+      advancePlanned(payment, 1);
+    } else {
+      final refused =
+          jsonDecode(db.setting(notPaymentsKey) ?? '[]') as List<dynamic>;
+      db.setSetting(
+        notPaymentsKey,
+        jsonEncode([...refused, _matchKey(payment, entry)]),
+      );
+    }
+    setState(() => planned = db.planned);
   }
 
   void skipPlanned(PlannedPayment payment, [int count = 1]) {
@@ -1284,17 +1367,27 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   Widget plannedTile(PlannedPayment payment, {bool actions = true}) {
     final account = plannedAccount(payment)!;
+    final match = actions ? matchFor(payment) : null;
     return PlannedTile(
       key: Key('planned-${payment.id}'),
       payment: payment,
       amount: money(payment.cents, account.currency),
-      accountName: account.name,
+      accountName: payment.card == null
+          ? account.name
+          : '${account.name} to ${accountName(payment.card)}',
       style: styles.of(payment.category),
       today: today,
       onTap: () => editPlanned(payment),
       detected: newSubscriptions.contains(payment.id),
       onPay: actions ? () => payPlanned(payment) : null,
       onSkip: actions ? () => skipPlanned(payment) : null,
+      match: match == null
+          ? null
+          : '${match.name}, ${money(match.cents, account.currency)} on '
+                '${DateFormat.MMMd().format(match.date)}.',
+      onMatch: match == null
+          ? null
+          : (same) => answerMatch(payment, match, same),
     );
   }
 
@@ -1357,12 +1450,17 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   List<Widget> plannedList() {
     final horizon = DateTime(today.year, today.month, today.day + 30);
     final shown = shownPlanned;
+    // Paying a shown card moves money inside the total.
+    final cards = {
+      for (final account in shownAccounts)
+        if (account.isCard) account.key,
+    };
     var income = 0;
     var spending = 0;
     for (final (:payment, date: _) in occurrencesThrough(shown, horizon)) {
       if (payment.kind == Kind.income) {
         income += payment.cents;
-      } else {
+      } else if (!cards.contains(payment.card)) {
         spending += payment.cents;
       }
     }
@@ -1453,6 +1551,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   Iterable<Tag> tagsOf(Entry entry) => [
     for (final id in entryTags[entry.id] ?? const <int>{}) ?tags[id],
   ];
+
+  /// Parts of transactions in other categories, by [Entry.id].
+  late Map<String, List<CategorySplit>> splits = widget.database.splits;
+
+  void saveSplits(String entryId, List<CategorySplit> parts) {
+    widget.database.setSplits(entryId, parts);
+    splits = widget.database.splits;
+  }
 
   void saveTags(String entryId, Set<int> selected) {
     widget.database.setEntryTags(entryId, selected);
@@ -1709,8 +1815,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   void loadBankHistory() {
     try {
+      final snapshot = widget.database.snapshot;
+      importedOn = DateTime.tryParse(snapshot['lastImport'] as String? ?? '')
+          ?.toLocal();
       final data = readBankData(
-        widget.database.snapshot,
+        snapshot,
         widget.reportingZone,
         overrides: accountOverrides,
       );
@@ -2261,7 +2370,21 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   /// transactions use the user's edit, then detection, then the import.
   /// The row itself decides on a tracked account, unless it is still
   /// [Entry.open].
-  Classification classification(Entry entry) =>
+  Classification classification(Entry entry) {
+    final value = _classify(entry);
+    final parts = splits[entry.id];
+    return parts == null || !spending(value)
+        ? value
+        : Classification(
+            value.kind,
+            value.category,
+            counterpart: value.counterpart,
+            pair: value.pair,
+            splits: parts,
+          );
+  }
+
+  Classification _classify(Entry entry) =>
       edits[entry.id] ??
       detected[entry.id] ??
       ruleClassification(entry) ??
@@ -2272,6 +2395,24 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         counterpart: entry.counterpart,
         pair: entry.pair,
       );
+
+  /// What totals count [entry] as: its [classification], except that paying a
+  /// hidden or deleted card is spending, because the card's purchases aren't
+  /// counted.
+  Classification counted(Entry entry) {
+    final value = classification(entry);
+    return value.kind == Kind.cardPayment &&
+            (value.counterpart == null ||
+                excluded.contains(value.counterpart)) &&
+            signedAmount(entry) < 0
+        ? Classification(
+            Kind.expense,
+            null,
+            counterpart: value.counterpart,
+            pair: value.pair,
+          )
+        : value;
+  }
 
   /// The type and category rules or past choices give a transaction that
   /// isn't saved yet.
@@ -2292,6 +2433,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final value = classification(entry);
     return value.kind == Kind.inflow ||
         (value.kind == Kind.expense && value.category == null) ||
+        value.splits.any((split) => split.category == null) ||
         (entry.suggestion != null && !edits.containsKey(entry.id)) ||
         (detected.containsKey(entry.id) && !edits.containsKey(entry.id)) ||
         (learned.containsKey(entry.id) && !edits.containsKey(entry.id));
@@ -2316,7 +2458,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     period: period,
     currency: currency,
     excluded: excluded,
-    classify: classification,
+    classify: counted,
   );
 
   /// 1 when the last move pushed a page, -1 when it went back, 0 for tabs.
@@ -2544,6 +2686,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                   Screen.planned => 'Planned payments',
                   Screen.budgets => 'Budgets',
                   Screen.reports => 'Reports',
+                  Screen.safeToSpend => 'Safe to spend',
                   _ => 'Margin',
                 },
                 style: TextStyle(
@@ -2590,6 +2733,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     Screen.planned => plannedList(),
                     Screen.budgets => budgetList(),
                     Screen.reports => reportList(),
+                    Screen.safeToSpend => safeToSpendPage(),
                     _ => accountList(),
                   },
                 ),
@@ -2922,6 +3066,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   Widget overview() {
     final report = monthReport;
+    final safe = this.safe;
     final categories = report.categories;
     final balanceAccounts = activeAccounts
         .where(
@@ -2953,6 +3098,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           imported: balanceAccounts.any(
             (a) => a.bankId != null && a.type != AccountType.other,
           ),
+          importedOn: importedOn,
+          safeToSpend: safe == null
+              ? null
+              : (label: safeLabel(safe), amount: safeAmount(safe, money)),
+          onSafeToSpend: () => navigate(Screen.safeToSpend),
           onSetUp: () => navigate(Screen.accountSettings),
           onAccounts: () => navigate(Screen.accounts),
         ),
@@ -3275,9 +3425,51 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     );
   }
 
+  /// The first day with a transaction in this currency on a shown account.
+  DateTime? get firstDay => entries
+      .where(
+        (e) =>
+            !e.pending &&
+            e.account.currency == currency &&
+            !excluded.contains(e.account.key),
+      )
+      .lastOrNull
+      ?.date;
+
   Widget chart() {
     final report = monthReport;
+    final first = customPeriod == null ? firstDay : null;
+    MonthlyReport reportFor(Period period) => MonthlyReport(
+      entries,
+      period: period,
+      currency: currency,
+      excluded: excluded,
+      classify: counted,
+    );
+    final months = [
+      if (first != null)
+        for (var back = 5; back >= 0; back--)
+          if (DateTime(month.year, month.month - back) case final earlier
+              when !earlier.isBefore(monthOf(first, startDay)))
+            (
+              month: earlier,
+              cents: reportFor(Period.month(earlier, startDay: startDay))
+                  .spending,
+            ),
+    ];
     return SpendingChartPage(
+      spent: report.spending,
+      usual: first == null
+          ? null
+          : usualSpending(month, today, first, startDay, reportFor),
+      months: months.length < 2
+          ? null
+          : MonthBars(
+              months: months,
+              selected: month,
+              money: money,
+              onMonth: (picked) => setState(() => month = picked),
+            ),
       slices: slices(report),
       total: money(report.spending),
       money: money,
@@ -3410,7 +3602,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           padding: EdgeInsets.symmetric(vertical: 24),
           child: Text('No matching transactions.'),
         ),
-      ...groupedByDay(rows, showTotals: !searching),
+      ...groupedByDay(rows, showTotals: !searching, only: {?line?.category}),
     ];
   }
 
@@ -3533,6 +3725,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   Iterable<Widget> groupedByDay(
     List<Entry> rows, {
     bool showTotals = true,
+    Set<String> only = const {},
   }) sync* {
     final today = DateUtils.dateOnly(reportingNow);
     for (var start = 0; start < rows.length;) {
@@ -3544,7 +3737,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       final group = rows.sublist(start, end);
       final total = group
           .where((entry) => !entry.pending)
-          .fold<int>(0, (sum, entry) => sum + signedCents(entry));
+          .fold<int>(0, (sum, entry) => sum + shownCents(entry, only));
       final yesterday = DateTime(today.year, today.month, today.day - 1);
       final label = DateUtils.isSameDay(day, today)
           ? 'Today'
@@ -3587,7 +3780,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: Column(
-          children: [for (final entry in group) transactionTile(entry)],
+          children: [
+            for (final entry in group) transactionTile(entry, only: only),
+          ],
         ),
       );
       start = end;
@@ -3597,6 +3792,19 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   /// Money in is positive, money out negative, as the bank recorded it.
   int signedCents(Entry entry) => signedAmount(entry);
 
+  /// [signedCents], or only the part in the [only] categories when a list is
+  /// limited to them, so its rows add up to its total.
+  int shownCents(Entry entry, Set<String> only) {
+    if (only.isEmpty) return signedCents(entry);
+    final part = MonthlyReport.contribution(
+      entry,
+      counted(entry),
+      ReportLine.spending,
+      only: only,
+    );
+    return part == null ? signedCents(entry) : -part;
+  }
+
   String accountName(String? key) =>
       activeAccounts.where((a) => a.key == key).firstOrNull?.name ??
       'an account not in Margin';
@@ -3604,9 +3812,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   /// Label, icon and color for an entry's classification.
   (String, IconData, Color) entryLook(Entry entry) {
     final value = classification(entry);
+    final names = {
+      for (final part in MonthlyReport.parts(entry, value)) part.category,
+    }.join(' + ');
     final label = switch (value.kind) {
-      Kind.expense => value.category ?? 'Uncategorized',
-      Kind.refund => 'Refund · ${value.category ?? 'Uncategorized'}',
+      Kind.expense => names,
+      Kind.refund => 'Refund · $names',
       Kind.income => 'Income',
       Kind.transfer when value.counterpart != null =>
         signedCents(entry) < 0
@@ -3642,9 +3853,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   /// A transaction row: category badge, name, then what it is, the
   /// account, tags and whether it's pending; the amount on the right.
   /// [showDate] adds the date where no day heading gives it.
-  Widget transactionTile(Entry entry, {bool showDate = false}) {
+  /// [only] shows just the part in those categories.
+  Widget transactionTile(
+    Entry entry, {
+    bool showDate = false,
+    Set<String> only = const {},
+  }) {
     final (label, icon, color) = entryLook(entry);
-    final cents = signedCents(entry);
+    final cents = shownCents(entry, only);
     final kind = classification(entry).kind;
     final incoming =
         cents > 0 &&
@@ -3674,6 +3890,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           0,
         ),
       if (showDate) (part(DateFormat.MMMd().format(entry.date)), 0),
+      if (cents != signedCents(entry))
+        (part('of ${money(entry.cents, entry.account.currency)}'), 0),
       (part(label), 3),
       (part(entry.account.name), 2),
       for (final tag in tagsOf(entry))
@@ -3749,6 +3967,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       onOpenTransactions: () => navigate(Screen.transactions),
       thisMonth: accountMonthTotals(),
       cardDetails: widget.database.cardDetails,
+      importedOn: importedOn,
       today: today,
       onOpenAccount: (account) =>
           navigate(Screen.transactions, account: account),
@@ -4020,7 +4239,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final now = Period.month(currentMonth, startDay: startDay);
     final totals = <String, ({int income, int expenses})>{};
     for (final entry in entries) {
-      final kind = classification(entry).kind;
+      final kind = counted(entry).kind;
       if (entry.pending ||
           !now.contains(entry.date) ||
           kind == Kind.transfer ||
@@ -4064,6 +4283,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onImport: sampleMode ? null : importCategories,
     onBackup: sampleMode ? null : backupData,
     onRestore: restoreData,
+    undoRestore: switch (replacedAt) {
+      final at? => formatWhen(at),
+      null => null,
+    },
+    onUndoRestore: replacedAt == null ? null : undoRestore,
     reportingZone: widget.reportingZone?.name,
     startDay: startDay,
     onStartDay: pickStartDay,
@@ -4160,11 +4384,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       var spent = 0, refunds = 0;
       final rows = report.contributors(ReportLine.category(name));
       for (final entry in rows) {
-        if (classification(entry).kind == Kind.refund) {
-          refunds += entry.cents;
-        } else {
-          spent += entry.cents;
-        }
+        final amount = MonthlyReport.contribution(
+          entry,
+          counted(entry),
+          ReportLine.category(name),
+        )!;
+        amount < 0 ? refunds -= amount : spent += amount;
       }
       stats[name] = CategoryStats(
         spent: spent,
@@ -4207,6 +4432,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         planned = widget.database.planned;
         budgets = widget.database.budgets;
         manual = widget.database.manualData;
+        splits = widget.database.splits;
         if (reportLine?.category == old) reportLine = null;
       });
       await persistEdits();
@@ -4243,6 +4469,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         planned = widget.database.planned;
         budgets = widget.database.budgets;
         manual = widget.database.manualData;
+        splits = widget.database.splits;
         if (reportLine?.category == old) {
           reportLine = ReportLine.category(name);
         }
@@ -4336,6 +4563,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       to: result.to,
     );
     saveTags(saved, result.tags);
+    saveSplits(saved, result.splits);
     return saved;
   }
 
@@ -4405,6 +4633,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           entry: entry,
           template: template,
           initialTags: {...?entryTags[target.id]},
+          initialSplits: splits[target.id] ?? const [],
         );
     final result = await show(entry: target);
     if (result == null || !mounted) return;
@@ -4525,7 +4754,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         content: Text(
           'The backup has $count tracked transactions and $accountCount '
           'saved accounts, plus your categories, rules, edits, budgets and '
-          'archived bank history. Everything in Margin’s budget is replaced. '
+          'archived bank history. Everything in Margin’s budget is replaced, '
+          'and Undo restore in Settings brings it back. '
           'Set up alert sources again on a new phone.',
         ),
         actions: [
@@ -4542,12 +4772,47 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     );
     if (sure != true || !mounted) return;
     try {
-      widget.database.restore(data);
+      widget.database.restore(data, DateTime.now());
     } on Object {
       showBankNotice('The backup couldn’t be restored. Nothing changed.');
       return;
     }
     // Rebuilds the wallet from the restored data, caches included.
+    widget.onRestored?.call();
+  }
+
+  /// When the data Undo restore brings back was replaced. A restore rebuilds
+  /// the wallet, so this never goes stale.
+  late final DateTime? replacedAt = widget.database.replacedAt(DateTime.now());
+
+  Future<void> undoRestore() async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Undo restore?'),
+        content: Text(
+          'Margin goes back to your data from ${formatWhen(replacedAt!)}. '
+          'Anything you added or changed since then is lost.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Undo restore'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
+    try {
+      widget.database.undoRestore();
+    } on Object {
+      showBankNotice('The restore couldn’t be undone. Nothing changed.');
+      return;
+    }
     widget.onRestored?.call();
   }
 
@@ -4640,6 +4905,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             if (BudgetDb.rowId(pair) != null) db.deleteManual(pair);
           }
           edits[change.entry.id] = Classification(change.kind, change.category);
+          if (!spending(edits[change.entry.id]!)) {
+            saveSplits(change.entry.id, const []);
+          }
         }
       }
       manual = db.manualData;
@@ -4728,6 +4996,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final wasDetected =
         detected.containsKey(entry.id) && !edits.containsKey(entry.id);
     final selectedTags = {...?entryTags[entry.id]};
+    final drafts = splitDrafts(
+      splits[entry.id] ?? const [],
+      entry.account.currency,
+    );
+    var parts = const <CategorySplit>[];
+    String? problem;
     final choice = await showModalBottomSheet<Classification>(
       context: context,
       showDragHandle: true,
@@ -4872,6 +5146,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     onChanged: (value) =>
                         update(() => category = value == '' ? null : value),
                   ),
+                  SplitEditor(
+                    drafts: drafts,
+                    categories: categories,
+                    mainCategory: category,
+                    total: entry.cents,
+                    currency: entry.account.currency,
+                    onChanged: () => update(() {}),
+                  ),
                 ],
                 const SizedBox(height: 16),
                 TagPicker(
@@ -4880,6 +5162,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                   onCreate: createTag,
                 ),
                 const SizedBox(height: 20),
+                if (problem != null)
+                  Text(problem!, style: const TextStyle(color: ivyRed)),
                 FilledButton(
                   onPressed:
                       (kind == Kind.refund && category == null) ||
@@ -4887,20 +5171,34 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                               !incoming &&
                               counterpart == null)
                       ? null
-                      : () => Navigator.pop(
-                          context,
-                          Classification(
-                            kind,
-                            kind == Kind.expense || kind == Kind.refund
-                                ? category
-                                : null,
-                            counterpart:
-                                kind == Kind.transfer ||
-                                    kind == Kind.cardPayment
-                                ? counterpart
-                                : null,
-                          ),
-                        ),
+                      : () {
+                          if (kind == Kind.expense || kind == Kind.refund) {
+                            final read = readSplits(
+                              drafts,
+                              entry.cents,
+                              entry.account.currency,
+                            );
+                            if (read.problem != null) {
+                              update(() => problem = read.problem);
+                              return;
+                            }
+                            parts = read.splits;
+                          }
+                          Navigator.pop(
+                            context,
+                            Classification(
+                              kind,
+                              kind == Kind.expense || kind == Kind.refund
+                                  ? category
+                                  : null,
+                              counterpart:
+                                  kind == Kind.transfer ||
+                                      kind == Kind.cardPayment
+                                  ? counterpart
+                                  : null,
+                            ),
+                          );
+                        },
                   child: const Text('Save transaction'),
                 ),
               ],
@@ -4911,6 +5209,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     );
     if (choice != null && mounted) {
       saveTags(entry.id, selectedTags);
+      saveSplits(entry.id, parts);
       await saveEdit(entry, choice);
     }
   }

@@ -322,4 +322,115 @@ void main() {
     await set('-10');
     expect(balance(card), 1000);
   });
+
+  testWidgets('a saved charge can mark its planned payment paid', (
+    tester,
+  ) async {
+    final bank = add('Chequing', AccountType.chequing, 50000);
+    PlannedPayment bill(String name, int cents) => PlannedPayment(
+      account: bank,
+      kind: Kind.expense,
+      name: name,
+      cents: cents,
+      start: today,
+      unit: RepeatUnit.month,
+    );
+    db.savePlanned(bill('Hydro', 9000));
+    db.savePlanned(bill('Phone', 4000));
+    spend(bank, 'HYDRO ONE 123', cents: 8820);
+    spend(bank, 'Bookshop', cents: 4100);
+    await open(tester);
+    final before = db.manualData.entries.length;
+
+    Future<void> answer(String name, String button) async {
+      final tile = find.ancestor(
+        of: find.textContaining('Is this your $name payment?'),
+        matching: find.byType(PlannedTile),
+      );
+      await tester.scrollUntilVisible(tile, 200);
+      expect(
+        find.descendant(of: tile, matching: find.text('Pay')),
+        findsNothing,
+      );
+      final target = find.descendant(of: tile, matching: find.text(button));
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await answer('Hydro', 'Yes, mark paid');
+    await answer('Phone', 'No');
+    expect(find.textContaining('Is this your'), findsNothing);
+    final done = {for (final p in db.planned) p.name: p.done};
+    expect(done, {'Hydro': 1, 'Phone': 0});
+    expect(db.manualData.entries, hasLength(before));
+  });
+
+  testWidgets('paying a card counts as spending while the card is hidden', (
+    tester,
+  ) async {
+    final bank = add('Chequing', AccountType.chequing, 50000);
+    final card = add('Visa', AccountType.card, -10000);
+    db.saveManual(
+      account: bank,
+      to: card,
+      date: today,
+      name: 'Visa payment',
+      cents: 3000,
+      kind: Kind.cardPayment,
+    );
+    spend(card, 'Dinner', category: 'Dining', cents: 2500);
+    final state = await open(tester);
+    expect(state.monthReport.spending, 2500);
+    state.excluded.add(card);
+    expect(state.monthReport.spending, 3000);
+    expect(state.accountMonthTotals()[bank].expenses, 3000);
+    state.excluded.remove(card);
+    expect(state.monthReport.spending, 2500);
+    db.deleteManualAccount(card);
+    state.manual = db.manualData;
+    expect(state.monthReport.spending, 3000);
+  });
+
+  testWidgets('totals say when archived balances were imported', (
+    tester,
+  ) async {
+    db.saveSnapshot({
+      'lastImport': '2026-11-02T12:00:00',
+      'accounts': [
+        {
+          'id': '1',
+          'conn_id': 'demo',
+          'name': 'Everyday chequing',
+          'currency': 'CAD',
+          'balance': '12.00',
+          'transactions': <Object>[],
+        },
+      ],
+    });
+    await open(tester);
+    expect(find.textContaining('imported on Nov 2, 2026'), findsOneWidget);
+  });
+
+  testWidgets('Settings can undo a restore', (tester) async {
+    add('Newest', AccountType.chequing);
+    db.restore({
+      'app': 'mybudget',
+      'schema': 3,
+      'tables': <String, Object?>{},
+    }, now);
+    expect(db.manualData.accounts, isEmpty);
+    await open(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Undo restore'), 200);
+    await tester.ensureVisible(find.text('Undo restore'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Undo restore'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Undo restore'));
+    await tester.pumpAndSettle();
+    expect(db.manualData.accounts.single.name, 'Newest');
+  });
 }

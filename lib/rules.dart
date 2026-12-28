@@ -42,7 +42,7 @@ class RulesPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Rules categorize bank transactions by their description. Your own '
+          'Rules categorize transactions by their description. Your own '
           'edits and found transfers always win. The first matching rule '
           'applies.',
           style: TextStyle(color: c.muted),

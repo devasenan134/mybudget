@@ -14,6 +14,8 @@ Drafts awaiting review have no effect on balances or reports. Reviewers choose a
 
 **Notify me about waiting alerts** shows one silent notification with the number of alerts in the inbox, and no amounts or merchants. It counts alerts an auto-add rule will save, because rules run only when Margin opens. Tapping it opens the inbox. It is off by default and needs Android's notification permission.
 
+A saved alert can be a planned payment. When it is on the same account and within five days of the due date and 20% of the amount, or 50% when the names or the card match, the planned payment on Overview asks **Is this your … payment?** in place of Pay and Skip. **Yes, mark paid** moves the schedule on without adding a transaction. **No** isn't asked again for that pair. The same check covers typed and imported transactions, and a schedule that repeats weekly or more often allows fewer days. Charges in a Subscriptions category with the planned payment's name still settle it without asking.
+
 ## Automatically save matching alerts
 
 Open **Settings → Bank alerts → Auto-add rules** and link a selected app or bank text sender and the last four digits displayed in its alerts to a tracked account. Keep the rule disabled for that combination if the same suffix is used by more than one account. Margin checks for new alerts when it opens, resumes, enters Settings, or you tap **Check inbox**.

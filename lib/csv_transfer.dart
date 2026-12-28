@@ -16,6 +16,7 @@ const csvHeader = [
   'type',
   'category',
   'tags',
+  'splits',
 ];
 
 /// Types an import may set. Transfers and card payments need the other
@@ -42,6 +43,11 @@ String exportCsv(
         value.kind.name,
         value.category ?? '',
         tagNames(entry).join(';'),
+        [
+          for (final split in value.splits)
+            '${split.category ?? 'Uncategorized'} '
+                '${(split.cents / math.pow(10, digits)).toStringAsFixed(digits)}',
+        ].join(';'),
       ].map(_quote).join(','),
     );
   }
@@ -193,7 +199,7 @@ planImport(
     }
     if (entry.account.manual &&
         (kind != current.kind || kind != Kind.expense)) {
-      skipped.add('$id: change a manual transaction\'s type in the app');
+      skipped.add('$id: change a tracked transaction\'s type in the app');
       continue;
     }
     if (kind == Kind.refund && newCategory == null) {

@@ -1,27 +1,38 @@
-# Monthly overview implementation brief
+# Monthly overview
 
-Start here. The [page map](page-map.md) lists later screens. The [glossary](../../GLOSSARY.md) and [on-device storage decision](../adr/0001-keep-financial-data-on-device.md) govern behavior and ownership.
+The first tab. It explains one period's money in one currency. The [page map](page-map.md) lists the other pages, and the [glossary](../../GLOSSARY.md) defines the terms.
 
-## MyBudget page direction
+## What it shows
 
-| Region | Proposed behavior |
+From top to bottom:
+
+| Region | Behavior |
 | --- | --- |
-| Period | Show month and currency together, with visible previous/next controls. Tap the month to choose another imported month. Disable arrows at the coverage limits. Keep the selected period visible in a compact header when scrolling. |
-| Overview slides | The first slide totals shown accounts in the selected currency by the type chosen in Settings › Accounts: Chequing and Credit in the same tiles as Income and Spending, and Savings below when there is a savings account. Untracked accounts count at their last imported balance, with a note. Totals open Accounts; a tile with no matching account says Set up and opens Settings › Accounts. Swipe or tap Income & spending for the second slide, which shows the period panels and net cash flow. |
-| Income and spending | Use the existing MyBudget tinted cards and directional icons. Each card opens the exact posted entries behind its amount, with period and currency carried over. Show Unclassified inflows when it affects net cash flow. |
-| Spending breakdown | Show a ring with the top three categories; the card opens the Spending chart, which ranks every category and opens its contributing entries. Place data coverage warnings ahead of the breakdown where they are visible without opening settings. Keep the existing Transactions destination for browsing activity. |
-| Motion | Use a short, interruptible header transition driven by scroll state. Keep the currency and month operable throughout. Preserve scroll position after returning from a summary drill-down. Honor reduced motion and keep screen-reader focus steady. |
+| Period and currency | Stay pinned while scrolling. Arrows move one month and stop at the first transaction's month and the current month. Tap the period for a list of months, the last 30 or 90 days, all time or a custom range. Once the slides scroll away, the header adds Net cash flow. |
+| Balances slide | Chequing and Credit tiles, a Safe to spend row, and a Savings row when there is a savings account. Each tile and Savings adds up shown accounts of that type in the selected currency. They open Accounts. A tile with no matching account says Set up and opens Settings › Accounts. A note gives the import date when an archived account is included. |
+| Safe to spend | Needs a shown chequing account. Shows the amount and the day it covers to, or “Short by” when it is below zero. Opens the calculation. |
+| Income & spending slide | Swipe or tap to reach it. Net cash flow, then Income and Spending tiles, and Unclassified inflows when there are any. Income, Spending and Unclassified inflows open the transactions behind them. |
+| Savings goal | Appears when a goal is set for the currency. |
+| Coverage notes | Say when an archived account's imported history starts partway through the period. |
+| Planned payments | Current month only: overdue payments, then those due in the next 30 days, with Pay and Skip. A payment with a likely match among saved transactions asks about it instead. |
+| Budgets | One bar per budget in the selected currency. |
+| Spending breakdown | A ring and the top three categories. It opens the Spending chart, which lists them all. |
+| Recent activity | Collapsed. Opens to the five latest transactions of the period and See all. |
+| Set up more | Collapsed. Offers planned payments and budgets while Overview has none to show. |
 
-Maintain MyBudget’s lavender summary and green and clay flow cards, with its own spacing, typography and navigation. Pair every color with a visible label or icon. Use side-by-side cards at ordinary phone widths and stack them when text scaling requires it.
+Tiles sit side by side and stack when large text needs the room. Every color comes with a label or icon. With Android animations removed, slides and totals change without motion.
 
-## Architecture to review before implementation
+## Where the numbers come from
 
-The deletion test points to Monthly overview reporting. Today `lib/main.dart` selects eligible transactions independently in `overview()` and the scoped `transactions()` view. Selection, classification, totals and contributors can drift during redesign. A deeper reporting module would own the arithmetic and the definition of contributing transactions. The visual module would retain layout, motion and navigation. Scope selection and the interface are for the architecture discussion.
+`MonthlyReport` in `lib/monthly_report.dart` works out each total and the transactions behind it with one rule, so an amount always equals the list it opens. Balances don't depend on the period: they are the latest tracked or last imported ones.
 
-## Acceptance checks for Claude
+`safeToSpend` in `lib/safe_to_spend.dart` works out Safe to spend: chequing, minus card debt, minus bills on chequing and cards. It leaves out bills that pay a shown card and the next date of any planned payment waiting for a match answer.
 
-- Same selected month, currency, Overview accounts and classifications yield the same posted totals before and after the redesign.
-- Every Income, Spending, Unclassified inflows and category drill-down reconciles with its displayed amount. Verify a confirmed Transfer, a Refund, a pending entry and an excluded account. Account activity continues to show its own entries, including pending ones.
-- Previous month, next month and the picker keep the selected currency and never imply history that was unavailable. Latest account balance remains independent of the displayed month.
-- The compact header is stable during slow scroll, fast reversal and large text. Reduced-motion users can operate the page without animation. Review compact and expanded states on Android.
-- Exercise sample data, archived demo data, and a reviewed alert. The alert contributes on its confirmed posting date after it is saved. Archived accounts count at their last imported balance, with a note.
+## Checks when changing this page
+
+- Safe to spend equals the lines on its page, and Hide balances covers it on both.
+- Income, Spending, Unclassified inflows and every category equal the sum of the transactions they open. Include a transfer, a refund, a pending transaction, a hidden account and a payment to a hidden card.
+- Changing the period keeps the currency and leaves balances alone.
+- The header stays steady during slow scrolling, quick reversals and large text.
+- The page works with animations removed and with a screen reader.
+- An alert counts on its transaction date, and only after it is saved.

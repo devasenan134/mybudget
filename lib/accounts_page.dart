@@ -39,6 +39,7 @@ class AccountsPage extends StatelessWidget {
     this.onOpenTransactions,
     this.thisMonth = const {},
     this.cardDetails = const {},
+    this.importedOn,
     this.today,
   });
 
@@ -51,6 +52,9 @@ class AccountsPage extends StatelessWidget {
 
   /// Limits and due days of credit cards per [Account.key].
   final Map<String, CardDetails> cardDetails;
+
+  /// The day archived balances were imported, when known.
+  final DateTime? importedOn;
 
   /// Null uses the phone's date.
   final DateTime? today;
@@ -71,7 +75,11 @@ class AccountsPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (accounts.isNotEmpty)
-          _BalanceSummary(accounts, onTap: onOpenTransactions),
+          _BalanceSummary(
+            accounts,
+            importedOn: importedOn,
+            onTap: onOpenTransactions,
+          ),
         for (final account in accounts)
           _AccountCard(
             account: account,
@@ -113,6 +121,11 @@ class AccountsPage extends StatelessWidget {
 String formatWhen(DateTime time) =>
     DateFormat.yMMMd().add_jm().format(time.toLocal());
 
+/// Says a total holds archived accounts' balances, and from when.
+String importedNote(DateTime? on) => on == null
+    ? 'Includes last imported balances.'
+    : 'Includes balances imported on ${DateFormat.yMMMd().format(on)}.';
+
 String formatMoney(int minor, String currency) =>
     NumberFormat.simpleCurrency(name: currency)
         .format(minor / math.pow(10, currencyDigits(currency)));
@@ -133,9 +146,10 @@ Map<String, int> balancesByCurrency(Iterable<Account> accounts) {
 }
 
 class _BalanceSummary extends StatelessWidget {
-  const _BalanceSummary(this.accounts, {this.onTap});
+  const _BalanceSummary(this.accounts, {this.importedOn, this.onTap});
 
   final List<Account> accounts;
+  final DateTime? importedOn;
   final VoidCallback? onTap;
 
   @override
@@ -212,7 +226,7 @@ class _BalanceSummary extends StatelessWidget {
             ),
           if (accounts.any((account) => account.bankId != null))
             Text(
-              'Includes last imported balances.',
+              importedNote(importedOn),
               style: TextStyle(color: context.ivy.muted, fontSize: 12.5),
             ),
         ],

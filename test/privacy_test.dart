@@ -38,7 +38,8 @@ void main() {
     db.setSetting('hideIncome', 'true');
     await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
     await tester.pumpAndSettle();
-    expect(find.text('••••'), findsOneWidget);
+    // The Chequing tile and Safe to spend.
+    expect(find.text('••••'), findsNWidgets(2));
     expect(find.textContaining('1,634'), findsNothing);
     expect(find.byTooltip('Hide amounts'), findsNothing);
     await tester.tap(find.text('••••').first);
@@ -47,7 +48,7 @@ void main() {
     expect(find.byTooltip('Hide amounts'), findsWidgets);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(find.text('••••'), findsOneWidget);
+    expect(find.text('••••'), findsNWidgets(2));
     expect(find.byTooltip('Hide amounts'), findsNothing);
     await tester.tap(find.text('Income & spending'));
     await tester.pumpAndSettle();
@@ -58,12 +59,12 @@ void main() {
     db.setSetting('hideBalance', 'true');
     await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('••••'));
+    await tester.tap(find.text('••••').first);
     await tester.pumpAndSettle();
     expect(find.text('••••'), findsNothing);
-    await tester.tap(find.byTooltip('Hide amounts'));
+    await tester.tap(find.byTooltip('Hide amounts').first);
     await tester.pumpAndSettle();
-    expect(find.text('••••'), findsOneWidget);
+    expect(find.text('••••'), findsNWidgets(2));
     expect(find.byTooltip('Hide amounts'), findsNothing);
   });
 

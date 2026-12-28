@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'ivy_style.dart';
+import 'trends.dart';
 
 class ChartSlice {
   const ChartSlice(this.name, this.amount, this.style);
@@ -121,7 +122,19 @@ class SpendingChartPage extends StatelessWidget {
     required this.money,
     required this.period,
     required this.onCategory,
+    this.spent = 0,
+    this.usual,
+    this.months,
   });
+
+  /// Total spending in minor units, to compare with [usual].
+  final int spent;
+
+  /// Null hides the comparison: a custom period, or no earlier month.
+  final UsualSpending? usual;
+
+  /// Bars for recent months; null hides them.
+  final Widget? months;
 
   final List<ChartSlice> slices;
   final String total;
@@ -146,6 +159,17 @@ class SpendingChartPage extends StatelessWidget {
           ),
         ),
         MoneyText(total, size: 40, color: context.ivy.ink),
+        if (usual case final usual?) ...[
+          Text(
+            UsualSpending.compare(spent, usual.total, money),
+            style: TextStyle(
+              color: context.ivy.ink,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          Text(usual.note, style: TextStyle(color: context.ivy.muted)),
+        ],
+        if (months case final months?) ...[const SizedBox(height: 20), months],
         const SizedBox(height: 24),
         Center(
           child: SpendingDonut(
@@ -202,6 +226,18 @@ class SpendingChartPage extends StatelessWidget {
                               size: 18,
                               color: context.ivy.ink,
                             ),
+                            if (usual case final usual?)
+                              Text(
+                                UsualSpending.compare(
+                                  slice.amount,
+                                  usual.categories[slice.name] ?? 0,
+                                  money,
+                                ),
+                                style: TextStyle(
+                                  color: context.ivy.muted,
+                                  fontSize: 13,
+                                ),
+                              ),
                           ],
                         ),
                       ),

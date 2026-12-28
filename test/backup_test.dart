@@ -57,7 +57,7 @@ void main() {
     final source = filled();
     final file = jsonEncode(source.backup(DateTime(2026, 12, 21)));
     final target = BudgetDb.memory(preferences);
-    target.restore(jsonDecode(file));
+    target.restore(jsonDecode(file), DateTime(2026, 12, 21));
     Object? tables(BudgetDb db) => db.backup(DateTime(2026))['tables'];
     expect(jsonEncode(tables(target)), jsonEncode(tables(source)));
     expect(target.startDay, 15);
@@ -84,7 +84,7 @@ void main() {
         },
       },
     ]) {
-      expect(() => db.restore(bad), throwsFormatException);
+      expect(() => db.restore(bad, DateTime(2026)), throwsFormatException);
     }
     // A row breaking a foreign key rolls the whole restore back.
     expect(
@@ -103,10 +103,42 @@ void main() {
             },
           ],
         },
-      }),
+      }, DateTime(2026)),
       throwsA(isNot(isA<FormatException>())),
     );
     expect(jsonEncode(db.backup(DateTime(2026))['tables']), before);
+    expect(db.replacedAt(DateTime(2026)), isNull);
+  });
+
+  test('undoing restores brings back each replaced version', () {
+    Object? tables(BudgetDb db) =>
+        jsonEncode(db.backup(DateTime(2026))['tables']);
+    final db = filled();
+    final old = jsonDecode(jsonEncode(db.backup(DateTime(2026))));
+    db.saveBudget(const Budget(name: 'New', cents: 1, currency: 'CAD'));
+    final newest = tables(db);
+    db.restore(old, DateTime(2026, 12, 21));
+    db.restore(old, DateTime(2026, 12, 22));
+    expect(db.budgets, hasLength(1));
+    expect(db.replacedAt(DateTime(2026, 12, 23)), DateTime(2026, 12, 22));
+    db.undoRestore();
+    expect(db.budgets, hasLength(1));
+    db.undoRestore();
+    expect(tables(db), newest);
+    expect(db.replacedAt(DateTime(2026)), isNull);
+  });
+
+  test('a restore can be undone for 30 days', () {
+    final db = filled();
+    db.restore(filled().backup(DateTime(2026)), DateTime(2026, 12, 1, 9));
+    expect(db.replacedAt(DateTime(2026, 12, 31)), isNotNull);
+    expect(db.replacedAt(DateTime(2027, 1, 1)), isNull);
+  });
+
+  test('restoring into an empty app leaves nothing to undo', () {
+    final db = BudgetDb.memory(preferences);
+    db.restore(filled().backup(DateTime(2026)), DateTime(2026));
+    expect(db.replacedAt(DateTime(2026)), isNull);
   });
 
   test('a version 2 backup restores with no planned payments or budgets', () {
@@ -117,7 +149,7 @@ void main() {
       ..remove('budgets');
     data['schema'] = 2;
     final target = filled();
-    target.restore(jsonDecode(jsonEncode(data)));
+    target.restore(jsonDecode(jsonEncode(data)), DateTime(2026));
     expect(target.planned, isEmpty);
     expect(target.budgets, isEmpty);
     expect(target.rules.single.pattern, 'COSTCO');

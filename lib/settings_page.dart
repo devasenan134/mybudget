@@ -19,6 +19,8 @@ class SettingsPage extends StatelessWidget {
     this.onImport,
     this.onBackup,
     this.onRestore,
+    this.undoRestore,
+    this.onUndoRestore,
     this.onAppUpdates,
     this.reportingZone,
     this.startDay = 1,
@@ -72,6 +74,11 @@ class SettingsPage extends StatelessWidget {
   /// Share all data as one JSON file, and replace all data from one.
   final VoidCallback? onBackup;
   final VoidCallback? onRestore;
+
+  /// When the replaced data was saved; [onUndoRestore] brings it back, and
+  /// null hides it.
+  final String? undoRestore;
+  final VoidCallback? onUndoRestore;
 
   /// Null hides App updates (only Android builds update in-app).
   final VoidCallback? onAppUpdates;
@@ -353,6 +360,13 @@ class SettingsPage extends StatelessWidget {
               'Restore from backup',
               onRestore,
               subtitle: 'Replace all data with a backup file',
+            ),
+          if (onUndoRestore != null)
+            link(
+              Icons.undo_rounded,
+              'Undo restore',
+              onUndoRestore,
+              subtitle: 'Go back to your data from $undoRestore',
             ),
         ]),
         ...group('App', [

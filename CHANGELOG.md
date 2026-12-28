@@ -2,6 +2,17 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## 2.2.0 (build 5035)
+
+- **Safe to spend** on Overview shows what is left in chequing after card debt and the bills due before your next planned income. Tap it for the calculation.
+- The Spending chart shows recent months as bars and says how this month compares with usual, in total and per category. Tap a bar to open its month.
+- **Split across categories** in the transaction editor divides one expense or refund between several categories.
+- A planned payment can name the credit card it pays. **Pay** then records a card payment instead of an expense.
+- A planned payment on Overview asks when a saved transaction looks like it, such as “Is this your Hydro payment?”. Answer Yes to mark it paid without adding it twice.
+- **Undo restore** in Settings → Data brings back the data a restore replaced, for 30 days.
+- Paying a hidden or deleted credit card now counts as spending, because the card's purchases aren't counted.
+- Balance totals say when archived balances were imported.
+
 ## 2.1.0 (build 5034)
 
 - **Budget warnings** in Settings → Planning send a notification when a budget reaches 80% and when it is used up. Budget cards turn amber from 80%.

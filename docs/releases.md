@@ -1,14 +1,14 @@
 # Android releases
 
-MyBudget publishes installable Android builds in its public [GitHub repository](https://github.com/devasenan134/mybudget/releases). The phone build targets ARM64.
+Margin publishes installable Android builds in its public [GitHub repository](https://github.com/devasenan134/mybudget/releases). The phone build targets ARM64.
 
 ## Version and naming
 
 `pubspec.yaml` holds `version: X.Y.Z+BUILD`.
 
-- `X.Y.Z` is the release name. Raise the patch number for fixes and the minor number for new features. The Git tag is `vX.Y.Z` and the release title is `MyBudget X.Y.Z for Android`.
+- `X.Y.Z` is the release name. Raise the patch number for fixes and the minor number for new features. The Git tag is `vX.Y.Z` and the release title is `Margin X.Y.Z for Android`.
 - `BUILD` is the Android `versionCode`. Increase it for every published build and never reuse it. Android refuses to install a lower one over a higher one.
-- The release asset is `MyBudget-android-arm64-build-BUILD.apk`, with a `SHA256SUMS.txt` beside it. App updates reads `BUILD` from this name.
+- The release asset is `MyBudget-android-arm64-build-BUILD.apk`, with a `SHA256SUMS.txt` beside it. App updates reads `BUILD` from this name, so it keeps the old app name ([ADR 0005](adr/0005-keep-the-mybudget-identity.md)).
 
 Builds up to 0.3.0 used the ABI split, which added 2000 to the Flutter build number. From 0.3.1, the release script keeps the split but turns off that offset, so `BUILD` is the `versionCode` itself.
 
@@ -36,7 +36,7 @@ Android installs an update only when it is signed by the installed app's key or 
 
 ## Update from the app
 
-MyBudget checks the latest release when it opens, at most every 6 hours. When a newer build is available, it shows the release notes with **Update** and **Later**. **Later** hides the prompt until a newer build appears. **Update** downloads the APK, checks its size, checksum, package, build number and signer, and opens Android's installer. The first time, Android asks you to allow installs from MyBudget.
+Margin checks the latest release when it opens, at most every 6 hours. When a newer build is available, it shows the release notes with **Update** and **Later**. **Later** hides the prompt until a newer build appears. **Update** downloads the APK, checks its size, checksum, package, build number and signer, and opens Android's installer. The first time, Android asks you to allow installs from Margin.
 
 You can also check from **Settings → App updates**, or open **Releases** in the browser to download the APK yourself.
 

@@ -54,6 +54,17 @@ class BudgetDb {
         database.userVersion = 3;
       });
     }
+    // 2.2.0: planned payments that pay a credit card, and split transactions.
+    if (database.userVersion == 3) {
+      _transaction(() {
+        database.execute('alter table planned add column card text');
+        database.execute(
+          'create table if not exists splits(id integer primary key, '
+          'entry_id text not null, category text, cents integer not null)',
+        );
+        database.userVersion = 4;
+      });
+    }
   }
 
   BudgetDb.open(String path, SharedPreferences preferences)
@@ -175,7 +186,8 @@ class BudgetDb {
   List<String> get _tables => [
     for (final row in database.select(
       "select name from sqlite_master where type = 'table' "
-      "and name not like 'sqlite_%' order by name",
+      "and name not like 'sqlite_%' and name <> 'before_restore' "
+      'order by name',
     ))
       row['name'] as String,
   ];
@@ -214,9 +226,63 @@ class BudgetDb {
   }
 
   /// Replaces all data with [data] (see [readBackup]) in one transaction,
-  /// so a failure leaves the current data as it was.
-  void restore(Object? data) {
+  /// so a failure leaves the current data as it was. The current data is
+  /// kept, as of [now], for [undoRestore]. An empty app keeps nothing.
+  void restore(Object? data, DateTime now) {
     final tables = readBackup(data);
+    _transaction(() {
+      if ((_value('snapshot') ?? '{}') != '{}' ||
+          database.select('select 1 from accounts limit 1').isNotEmpty) {
+        _createBeforeRestore();
+        database.execute(
+          'insert into before_restore(saved, data) values (?, ?)',
+          [now.toIso8601String(), jsonEncode(backup(now))],
+        );
+        // Several, so trying one old backup after another keeps the newest
+        // data within reach.
+        database.execute(
+          'delete from before_restore where id not in '
+          '(select id from before_restore order by id desc limit 5)',
+        );
+      }
+      _replace(tables);
+    });
+  }
+
+  /// Kept out of [_tables]: a backup never holds these copies, and restoring
+  /// one never clears them.
+  void _createBeforeRestore() => database.execute(
+    'create table if not exists before_restore('
+    'id integer primary key autoincrement, saved text not null, '
+    'data text not null)',
+  );
+
+  /// When the data [undoRestore] brings back was replaced; null when there
+  /// is none. Copies go after 30 days: undoing a restore that old would lose
+  /// more than it brings back.
+  DateTime? replacedAt(DateTime now) {
+    _createBeforeRestore();
+    database.execute('delete from before_restore where saved < ?', [
+      DateTime(now.year, now.month, now.day - 30).toIso8601String(),
+    ]);
+    final saved = database.select(
+      'select saved from before_restore order by id desc limit 1',
+    );
+    return saved.isEmpty
+        ? null
+        : DateTime.parse(saved.single['saved'] as String);
+  }
+
+  /// Brings back the data the latest restore replaced.
+  void undoRestore() => _transaction(() {
+    final row = database
+        .select('select id, data from before_restore order by id desc limit 1')
+        .single;
+    _replace(readBackup(jsonDecode(row['data'] as String)));
+    database.execute('delete from before_restore where id = ?', [row['id']]);
+  });
+
+  void _replace(Map<String, List<Map<String, Object?>>> tables) {
     _transaction(() {
       database.execute('pragma defer_foreign_keys = on');
       final current = _tables;
@@ -512,6 +578,7 @@ class BudgetDb {
     _transaction(() {
       for (final id in ids) {
         database.execute('delete from entry_tags where entry_id = ?', [id]);
+        database.execute('delete from splits where entry_id = ?', [id]);
       }
       database.execute('delete from transactions where account = ?', [key]);
       database.execute(
@@ -521,6 +588,7 @@ class BudgetDb {
       );
       database.execute('delete from accounts where key = ?', [key]);
       database.execute('delete from planned where account = ?', [key]);
+      database.execute('update planned set card = null where card = ?', [key]);
       saveCardDetails(key, null);
     });
     return ids;
@@ -599,6 +667,7 @@ class BudgetDb {
   void deleteTransaction(String id) {
     database.execute('delete from transactions where id = ?', [rowId(id)]);
     database.execute('delete from entry_tags where entry_id = ?', [id]);
+    database.execute('delete from splits where entry_id = ?', [id]);
   }
 
   /// Saves a manual transaction, inserting when [id] is null, and returns
@@ -784,6 +853,7 @@ class BudgetDb {
         kind: Kind.values.byName(row['kind'] as String),
         name: row['name'] as String,
         category: row['category'] as String?,
+        card: row['card'] as String?,
         cents: row['cents'] as int,
         start: DateTime.parse(row['start'] as String),
         every: row['every'] as int,
@@ -808,18 +878,20 @@ class BudgetDb {
       payment.every,
       payment.unit?.name,
       payment.done,
+      payment.card,
     ];
     if (payment.id == null) {
       database.execute(
         'insert into planned(account, kind, name, category, cents, start, '
-        'every, unit, done) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'every, unit, done, card) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         values,
       );
       return database.lastInsertRowId;
     } else {
       database.execute(
         'update planned set account = ?, kind = ?, name = ?, category = ?, '
-        'cents = ?, start = ?, every = ?, unit = ?, done = ? where id = ?',
+        'cents = ?, start = ?, every = ?, unit = ?, done = ?, card = ? '
+        'where id = ?',
         [...values, payment.id],
       );
       return payment.id!;
@@ -877,6 +949,10 @@ class BudgetDb {
   /// rules are removed.
   void renameCategoryEverywhere(String old, String? name) => _transaction(() {
     renameManualCategory(old, name);
+    database.execute('update splits set category = ? where category = ?', [
+      name,
+      old,
+    ]);
     database.execute('update planned set category = ? where category = ?', [
       name,
       old,
@@ -1049,6 +1125,29 @@ class BudgetDb {
       );
     }
   });
+
+  /// Parts of transactions in other categories, per [Entry.id].
+  Map<String, List<CategorySplit>> get splits {
+    final result = <String, List<CategorySplit>>{};
+    for (final row in database.select('select * from splits order by id')) {
+      result.putIfAbsent(row['entry_id'] as String, () => []).add((
+        category: row['category'] as String?,
+        cents: row['cents'] as int,
+      ));
+    }
+    return result;
+  }
+
+  void setSplits(String entryId, List<CategorySplit> splits) =>
+      _transaction(() {
+        database.execute('delete from splits where entry_id = ?', [entryId]);
+        for (final split in splits) {
+          database.execute(
+            'insert into splits(entry_id, category, cents) values (?, ?, ?)',
+            [entryId, split.category, split.cents],
+          );
+        }
+      });
 
   /// Accounts switched off in Settings › Accounts.
   Set<String> get hidden => {

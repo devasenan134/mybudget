@@ -5,6 +5,7 @@ import 'account_settings_page.dart' show isCurrencyCode;
 import 'bank_data.dart';
 import 'ivy_style.dart';
 import 'learning.dart';
+import 'splits.dart';
 import 'tags.dart';
 import 'wallet_models.dart';
 
@@ -20,6 +21,7 @@ class ManualEdit {
     this.to,
     this.category,
     this.tags = const {},
+    this.splits = const [],
   }) : delete = false,
        duplicate = false;
 
@@ -37,7 +39,8 @@ class ManualEdit {
       outgoing = false,
       to = null,
       category = null,
-      tags = const {};
+      tags = const {},
+      splits = const [];
 
   /// [Kind.expense], [Kind.income], [Kind.transfer] or [Kind.adjustment].
   /// A transfer to a credit card is saved as a card payment by the caller.
@@ -56,6 +59,9 @@ class ManualEdit {
   final String? to;
   final String? category;
   final Set<int> tags;
+
+  /// Parts in other categories, for an expense or refund.
+  final List<CategorySplit> splits;
   final bool delete;
   final bool duplicate;
 }
@@ -85,6 +91,7 @@ Future<ManualEdit?> showManualEntrySheet(
   Account? initialTo,
   String? initialCategory,
   Set<int> initialTags = const {},
+  List<CategorySplit> initialSplits = const [],
 
   /// The type a new transaction starts as.
   Kind initialKind = Kind.expense,
@@ -111,6 +118,7 @@ Future<ManualEdit?> showManualEntrySheet(
       : '${source.kind == Kind.adjustment && source.outgoingTransfer ? '-' : ''}'
             '${(source.cents / _pow10(digits)).toStringAsFixed(digits)}';
   var category = source?.category ?? initialCategory;
+  final drafts = splitDrafts(initialSplits, source?.account.currency ?? 'CAD');
   String? problem;
   // A picked merchant rebuilds the fields it fills in.
   var picks = 0;
@@ -263,7 +271,7 @@ Future<ManualEdit?> showManualEntrySheet(
                             'as income or spending.'
                       : alert?.currency,
                 ),
-                onChanged: (value) => amountText = value,
+                onChanged: (value) => update(() => amountText = value),
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -354,6 +362,14 @@ Future<ManualEdit?> showManualEntrySheet(
                   onChanged: (value) =>
                       update(() => category = value == '' ? null : value),
                 ),
+                SplitEditor(
+                  drafts: drafts,
+                  categories: categories,
+                  mainCategory: category,
+                  total: typedAmount(amountText, byKey(account).currency),
+                  currency: byKey(account).currency,
+                  onChanged: () => update(() {}),
+                ),
               ],
               const SizedBox(height: 16),
               TagPicker(
@@ -400,6 +416,9 @@ Future<ManualEdit?> showManualEntrySheet(
                       cents = null;
                     }
                   }
+                  final parts = kind == Kind.expense || kind == Kind.refund
+                      ? readSplits(drafts, cents ?? 0, currency)
+                      : (splits: const <CategorySplit>[], problem: null);
                   final error = switch (cents) {
                     null || 0 => 'Enter an amount.',
                     < 0 when kind != Kind.adjustment =>
@@ -408,7 +427,7 @@ Future<ManualEdit?> showManualEntrySheet(
                         when kind == Kind.transfer &&
                             !targets().any((a) => a.key == to) =>
                       'Choose the account the money went to.',
-                    _ => null,
+                    _ => parts.problem,
                   };
                   if (error != null) {
                     update(() => problem = error);
@@ -437,6 +456,7 @@ Future<ManualEdit?> showManualEntrySheet(
                           ? category
                           : null,
                       tags: selectedTags,
+                      splits: parts.splits,
                     ),
                   );
                 },

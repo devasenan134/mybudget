@@ -8,7 +8,7 @@ Margin is a phone-first money manager for Android. Add transactions by hand, rev
 - Categories with colors and unique icons, a spending chart, and category detail.
 - Tracked and archived accounts, each with a color and icon. You can show or hide each one, and set its type. Credit cards can show their limit and due date.
 - Transfers and credit card payments between accounts, detected automatically and kept out of income and spending.
-- A + button for manual expenses, income, transfers and balance adjustments.
+- A + button for expenses, income, transfers and balance adjustments.
 - Tags, category rules, and categories learned from your own edits. See [categorization](docs/design/categorization.md).
 - CSV export, and import of categories or rules.
 - System, light or dark theme.

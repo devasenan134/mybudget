@@ -37,6 +37,7 @@ class MonthlyReport {
     required String currency,
     required Set<String> excluded,
     required Classification Function(Entry) classify,
+    this.only = const {},
   }) : _rows = [
          for (final entry in entries)
            if (!entry.pending &&
@@ -48,27 +49,66 @@ class MonthlyReport {
 
   final List<({Entry entry, Classification value})> _rows;
 
-  /// Signed amount [value] adds to [line], or null when it does not contribute.
-  static int? contribution(Entry entry, Classification value, ReportLine line) {
-    final isSpending = value.kind == Kind.expense || value.kind == Kind.refund;
-    final matches = switch (line) {
-      ReportLine(category: final category?) =>
-        isSpending && reportCategory(value) == category,
-      ReportLine(kind: Kind.expense) => isSpending,
-      ReportLine(:final kind) => value.kind == kind,
-    };
-    if (!matches) return null;
-    return value.kind == Kind.refund ? -entry.cents : entry.cents;
+  /// Counts spending in these categories only; empty counts all.
+  final Set<String> only;
+
+  /// What an expense or refund adds to each category: its splits, then the
+  /// rest in its own category. Refunds are negative.
+  static List<({String category, int cents})> parts(
+    Entry entry,
+    Classification value,
+  ) {
+    if (value.kind != Kind.expense && value.kind != Kind.refund) {
+      return const [];
+    }
+    final sign = value.kind == Kind.refund ? -1 : 1;
+    final rest = value.splits.fold(entry.cents, (left, s) => left - s.cents);
+    return [
+      (
+        category: reportCategory(value),
+        // An archived amount can't change, but never trust splits over it.
+        cents: sign * (rest > 0 ? rest : entry.cents),
+      ),
+      if (rest > 0)
+        for (final split in value.splits)
+          (
+            category: split.category ?? 'Uncategorized',
+            cents: sign * split.cents,
+          ),
+    ];
+  }
+
+  /// Signed amount [value] adds to [line], or null when it does not
+  /// contribute. [only] limits spending to some categories.
+  static int? contribution(
+    Entry entry,
+    Classification value,
+    ReportLine line, {
+    Set<String> only = const {},
+  }) {
+    if (line.category == null && line.kind != Kind.expense) {
+      return value.kind == line.kind ? entry.cents : null;
+    }
+    int? sum;
+    for (final (:category, :cents) in parts(entry, value)) {
+      if ((line.category == null || category == line.category) &&
+          (only.isEmpty || only.contains(category))) {
+        sum = (sum ?? 0) + cents;
+      }
+    }
+    return sum;
   }
 
   int total(ReportLine line) => _rows.fold(
     0,
-    (sum, row) => sum + (contribution(row.entry, row.value, line) ?? 0),
+    (sum, row) =>
+        sum + (contribution(row.entry, row.value, line, only: only) ?? 0),
   );
 
   List<Entry> contributors(ReportLine line) => [
     for (final row in _rows)
-      if (contribution(row.entry, row.value, line) != null) row.entry,
+      if (contribution(row.entry, row.value, line, only: only) != null)
+        row.entry,
   ];
 
   int get income => total(ReportLine.income);
@@ -80,13 +120,10 @@ class MonthlyReport {
   List<MapEntry<String, int>> get categories {
     final totals = <String, int>{};
     for (final row in _rows) {
-      final amount = contribution(row.entry, row.value, ReportLine.spending);
-      if (amount == null) continue;
-      totals.update(
-        reportCategory(row.value),
-        (sum) => sum + amount,
-        ifAbsent: () => amount,
-      );
+      for (final (:category, :cents) in parts(row.entry, row.value)) {
+        if (only.isNotEmpty && !only.contains(category)) continue;
+        totals.update(category, (sum) => sum + cents, ifAbsent: () => cents);
+      }
     }
     return totals.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
   }

@@ -175,7 +175,8 @@ void main() {
     expect(backup.password, 'long enough');
     expect(backup.written, hasLength(1));
     // What it writes is a backup Margin can restore.
-    BudgetDb.memory(preferences).restore(jsonDecode(backup.written.single));
+    BudgetDb.memory(preferences)
+        .restore(jsonDecode(backup.written.single), now);
 
     leave(tester);
     await tester.pump();

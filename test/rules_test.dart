@@ -58,7 +58,7 @@ void main() {
     final db = BudgetDb(raw, preferences);
     db.saveRule(null, 'COSTCO', Kind.expense, 'Groceries');
     expect(db.rules.single.pattern, 'COSTCO');
-    expect(raw.userVersion, 3);
+    expect(raw.userVersion, 4);
   });
 
   testWidgets('a rule categorizes matching bank transactions', (tester) async {
