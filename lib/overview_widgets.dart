@@ -5,8 +5,6 @@ import 'ivy_style.dart';
 import 'motion.dart';
 import 'privacy.dart';
 
-const overviewIndigo = ivyPurple;
-
 /// Swipe or tap to switch between balance and period views.
 class OverviewSlides extends StatelessWidget {
   const OverviewSlides({
@@ -57,7 +55,10 @@ class OverviewSlides extends StatelessWidget {
           showSelectedIcon: false,
           segments: const [
             ButtonSegment(value: false, label: Text('Balances')),
-            ButtonSegment(value: true, label: Text('Income & spending')),
+            ButtonSegment(
+              value: true,
+              label: Text('Income & spending', textAlign: TextAlign.center),
+            ),
           ],
           selected: {showCashFlow},
           onSelectionChanged: (selection) => onSelect(selection.single),
@@ -92,6 +93,89 @@ class OverviewSlides extends StatelessWidget {
   }
 }
 
+/// The main number on Overview, marked with the app icon's three columns.
+class SafeToSpendCard extends StatelessWidget {
+  const SafeToSpendCard({
+    super.key,
+    required this.label,
+    required this.amount,
+    required this.onTap,
+  });
+
+  final String label;
+  final String amount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    child: Material(
+      color: context.ivy.card,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: context.ivy.muted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Hideable(
+                      Secret.balance,
+                      size: 40,
+                      child: MoneyText(amount, size: 40),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              const ExcludeSemantics(child: _Columns()),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The M from the app icon: income, budget and spending.
+class _Columns extends StatelessWidget {
+  const _Columns();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      for (final (i, (height, color)) in const [
+        (36.0, ivyGreen),
+        (24.0, ivyPurple),
+        (36.0, ivyRed),
+      ].indexed)
+        Container(
+          width: 8,
+          height: height,
+          margin: EdgeInsets.only(left: i == 0 ? 0 : 4),
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+    ],
+  );
+}
+
 class BalanceSummary extends StatelessWidget {
   const BalanceSummary({
     super.key,
@@ -100,8 +184,6 @@ class BalanceSummary extends StatelessWidget {
     required this.credit,
     required this.imported,
     this.importedOn,
-    this.safeToSpend,
-    this.onSafeToSpend,
     required this.onAccounts,
     required this.onSetUp,
   });
@@ -117,9 +199,6 @@ class BalanceSummary extends StatelessWidget {
   /// The day they were imported, when known.
   final DateTime? importedOn;
 
-  /// What it covers and the amount; null without a chequing account.
-  final ({String label, String amount})? safeToSpend;
-  final VoidCallback? onSafeToSpend;
   final VoidCallback onAccounts;
 
   /// Opens account settings, to give an account the missing type.
@@ -148,15 +227,6 @@ class BalanceSummary extends StatelessWidget {
           secret: credit == null ? null : Secret.balance,
         ),
       ),
-      if (safeToSpend case (:final label, :final amount)?) ...[
-        const SizedBox(height: 12),
-        _TotalRow(
-          label: label,
-          amount: amount,
-          secret: Secret.balance,
-          onTap: onSafeToSpend,
-        ),
-      ],
       if (savings case final savings?) ...[
         const SizedBox(height: 12),
         _TotalRow(

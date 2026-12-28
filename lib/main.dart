@@ -2870,7 +2870,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 if (onTab)
                   IconButton(
                     tooltip: 'Reports',
-                    icon: const Icon(Icons.insights_outlined),
+                    icon: const Icon(Icons.bar_chart_rounded),
                     onPressed: () => navigate(Screen.reports),
                   ),
                 if (onTab)
@@ -2889,7 +2889,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 Screen.chart => chart(),
                 _ => ListView(
                   key: ValueKey(screen),
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
+                  padding: EdgeInsets.fromLTRB(20, 12, 20, listEnd),
                   children: switch (screen) {
                     Screen.transactions => transactions(),
                     Screen.settings => [settings()],
@@ -2907,6 +2907,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 ),
               }),
             ),
+            floatingActionButtonLocation: const TabBarButtonLocation(),
             floatingActionButton: !onTab || backStack.isNotEmpty
                 ? null
                 : AddButton(
@@ -2933,30 +2934,49 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                   ),
             bottomNavigationBar: !onTab || backStack.isNotEmpty
                 ? null
-                : NavigationBar(
-                    selectedIndex: screen.index,
-                    onDestinationSelected: (index) {
-                      backStack.clear();
-                      navigate(Screen.values[index]);
-                    },
-                    destinations: const [
-                      NavigationDestination(
-                        icon: Icon(Icons.home_outlined),
-                        selectedIcon: Icon(Icons.home_rounded),
-                        label: 'Overview',
-                      ),
-                      NavigationDestination(
-                        icon: Icon(Icons.account_balance_wallet_outlined),
-                        selectedIcon: Icon(Icons.account_balance_wallet),
-                        label: 'Accounts',
-                      ),
-                    ],
-                  ).frosted(c.glass),
+                : tabBar(
+                    NavigationBar(
+                      selectedIndex: screen.index,
+                      onDestinationSelected: (index) {
+                        backStack.clear();
+                        navigate(Screen.values[index]);
+                      },
+                      destinations: const [
+                        NavigationDestination(
+                          icon: Icon(Icons.home_outlined),
+                          selectedIcon: Icon(Icons.home_rounded),
+                          label: 'Overview',
+                        ),
+                        NavigationDestination(
+                          icon: Icon(Icons.account_balance_wallet_outlined),
+                          selectedIcon: Icon(Icons.account_balance_wallet),
+                          label: 'Accounts',
+                        ),
+                      ],
+                    ),
+                  ),
           ),
         ),
       ),
     );
   }
+
+  /// The tab bar as it is, or as a floating glass pane.
+  Widget tabBar(Widget bar) => c.glass
+      ? SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Glass(radius: tabBarHeight / 2, child: bar),
+        )
+      : bar;
+
+  /// Space after the last row. Glass pages run on under the floating tab bar
+  /// and the system bar, so it clears those too.
+  double get listEnd => !c.glass
+      ? 32
+      : 32 +
+            math.max(MediaQuery.paddingOf(context).bottom, 12) +
+            (onTab && backStack.isEmpty ? tabBarHeight : 0);
 
   Widget glassBackdrop(Widget page) =>
       c.glass ? GlassBackdrop(child: page) : page;
@@ -3020,7 +3040,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       ),
                     ),
                     if (customPeriod == null && option == month)
-                      const Icon(Icons.check, color: overviewIndigo, size: 20),
+                      Icon(
+                        Icons.check,
+                        color: Theme.of(context).colorScheme.primary,
+                        size: 20,
+                      ),
                   ],
                 ),
               ),
@@ -3066,7 +3090,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 children: [
                   Expanded(child: Text(dayLabel(day))),
                   if (day == startDay)
-                    const Icon(Icons.check, color: overviewIndigo, size: 20),
+                    Icon(
+                      Icons.check,
+                      color: Theme.of(context).colorScheme.primary,
+                      size: 20,
+                    ),
                 ],
               ),
             ),
@@ -3108,7 +3136,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               AnimatedSlide(
                 // Centers the month while the compact line is hidden.
                 offset: compactLine != null && !compactHeader
-                    ? const Offset(0, 0.22)
+                    ? const Offset(0, 0.25)
                     : Offset.zero,
                 duration: motion,
                 child: Semantics(
@@ -3149,8 +3177,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     child: MergeSemantics(
                       child: DefaultTextStyle.merge(
                         maxLines: 1,
-                        style: const TextStyle(
-                          color: overviewIndigo,
+                        style: TextStyle(
+                          color: foreground,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
@@ -3225,7 +3253,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (metrics == null) return false;
     // Compact once Net cash flow has scrolled under the pinned header.
     final compact =
-        metrics.pixels > MediaQuery.textScalerOf(context).scale(120);
+        metrics.pixels >
+        MediaQuery.textScalerOf(context).scale(safe == null ? 120 : 230);
     if (compact != compactHeader) setState(() => compactHeader = compact);
     return false;
   }
@@ -3256,6 +3285,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         .take(5)
         .toList();
     final body = [
+      if (safe != null) ...[
+        SafeToSpendCard(
+          label: safeLabel(safe),
+          amount: safeAmount(safe, money),
+          onTap: () => navigate(Screen.safeToSpend),
+        ),
+        const SizedBox(height: 12),
+      ],
       OverviewSlides(
         showCashFlow: showOverviewCashFlow,
         onSelect: (show) => setState(() => showOverviewCashFlow = show),
@@ -3268,10 +3305,6 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             (a) => a.bankId != null && a.type != AccountType.other,
           ),
           importedOn: importedOn,
-          safeToSpend: safe == null
-              ? null
-              : (label: safeLabel(safe), amount: safeAmount(safe, money)),
-          onSafeToSpend: () => navigate(Screen.safeToSpend),
           onSetUp: () => navigate(Screen.accountSettings),
           onAccounts: () => navigate(Screen.accounts),
         ),
@@ -3353,6 +3386,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       if (setUpMore() case final card?) ...[const SizedBox(height: 12), card],
     ];
 
+    final edge = GlassBackdrop.top(context);
+    final monthBar = Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: dateControls(compactLine: money(report.netCashFlow)),
+    );
     return NotificationListener<Notification>(
       onNotification: updateCompactHeader,
       child: CustomScrollView(
@@ -3372,28 +3410,43 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             ),
           ),
           PinnedHeaderSliver(
-            child: ColoredBox(
-              color: c.glass ? Colors.transparent : c.canvas,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.glass ? null : c.canvas,
+                // Content fades out behind the glass instead of showing
+                // around its corners.
+                gradient: c.glass
+                    ? LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          edge,
+                          edge.withValues(alpha: 0.9),
+                          edge.withValues(alpha: 0),
+                        ],
+                        stops: const [0, 0.5, 1],
+                      )
+                    : null,
+              ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: Material(
-                  color: c.card,
-                  borderRadius: BorderRadius.circular(16),
-                  elevation: compactHeader && !c.glass ? 2 : 0,
-                  animationDuration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: dateControls(compactLine: money(report.netCashFlow)),
-                  ),
-                ).frosted(c.glass, radius: 16),
+                child: c.glass
+                    ? Glass(radius: 16, child: monthBar)
+                    : Material(
+                        color: c.card,
+                        borderRadius: BorderRadius.circular(16),
+                        elevation: compactHeader ? 2 : 0,
+                        animationDuration:
+                            MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        child: monthBar,
+                      ),
               ),
             ),
           ),
           SliverPadding(
-            // Clears the add button so the last card stays reachable.
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+            padding: EdgeInsets.fromLTRB(20, 0, 20, listEnd),
             sliver: SliverList.list(children: body),
           ),
         ],
@@ -3602,12 +3655,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                           ),
                         ],
                       ),
-                      Text(
+                      MoneyText(
                         '${money(slice.amount)} · ${slicePercent(slice, all)}%',
-                        style: TextStyle(
-                          color: c.muted,
-                          fontFeatures: moneyFigures,
-                        ),
+                        size: 14,
+                        color: c.muted,
+                        weight: FontWeight.w500,
                       ),
                     ],
                   ),
@@ -3969,9 +4021,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               ),
             ),
             if (showTotals && group.any((entry) => !entry.pending))
-              Text(
+              MoneyText(
                 money(total, group.first.account.currency),
-                style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
+                size: 14,
+                color: c.muted,
               ),
           ],
         ),
@@ -4168,6 +4221,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       onOpenTransactions: () => navigate(Screen.transactions),
       thisMonth: accountMonthTotals(),
       cardDetails: widget.database.cardDetails,
+      colors: accountColors(activeAccounts),
       importedOn: importedOn,
       today: today,
       onOpenAccount: (account) =>
@@ -4323,6 +4377,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final result = await showAccountEditor(
       context,
       account,
+      shownColor: accountColors(activeAccounts)[account.key],
       card: db.cardDetails[account.key] ?? noCardDetails,
     );
     if (result == null || !mounted) return;

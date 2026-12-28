@@ -133,6 +133,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Add planned payment'), findsOneWidget);
     await tester.ensureVisible(find.text('Add budget'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Add budget'));
     await tester.pumpAndSettle();
     expect(find.text('New budget'), findsOneWidget);

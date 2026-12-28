@@ -52,7 +52,8 @@ void main() {
     expect(find.byTooltip('Hide amounts'), findsNothing);
     await tester.tap(find.text('Income & spending'));
     await tester.pumpAndSettle();
-    expect(find.text('••••'), findsOneWidget);
+    // Safe to spend stays above the slides; Income replaces Chequing.
+    expect(find.text('••••'), findsNWidgets(2));
   });
 
   testWidgets('the eye button hides shown amounts again', (tester) async {

@@ -70,57 +70,144 @@ class AppearanceScope extends InheritedWidget {
   bool updateShouldNotify(AppearanceScope old) => old.value != value;
 }
 
-/// The Liquid Glass backdrop: soft pools of the accent and two neighbours
-/// behind translucent cards. It stays still; moving backgrounds tire eyes.
+/// The Liquid Glass page: [IvyColors.canvas] with a hint of the accent at the
+/// top. It stays still; moving backgrounds tire eyes.
 class GlassBackdrop extends StatelessWidget {
   const GlassBackdrop({super.key, required this.child});
 
   final Widget child;
 
+  /// The colour behind the app bar and the pinned month bar, one flat tone so
+  /// a scroll edge can fade into it.
+  static Color top(BuildContext context) {
+    final theme = Theme.of(context);
+    return Color.alphaBlend(
+      theme.colorScheme.primary.withValues(
+        alpha: theme.brightness == Brightness.dark ? 0.14 : 0.10,
+      ),
+      context.ivy.canvas,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final accent = Theme.of(context).colorScheme.primary;
-    final base = dark ? const Color(0xff0d0d12) : const Color(0xfff2f2f7);
-    final strength = dark ? 0.32 : 0.22;
-    Widget pool(Alignment at, Color color, double radius) => Positioned.fill(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: at,
-            radius: radius,
-            colors: [
-              color.withValues(alpha: strength),
-              color.withValues(alpha: 0),
-            ],
-          ),
+    final tint = top(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [tint, tint, context.ivy.canvas],
+          stops: const [0, 0.25, 0.75],
         ),
       ),
-    );
-    return Stack(
-      children: [
-        Positioned.fill(child: ColoredBox(color: base)),
-        pool(const Alignment(-1.1, -0.9), accent, 1.1),
-        pool(const Alignment(1.2, -0.1), ivyGreen, 0.9),
-        pool(const Alignment(-0.4, 1.1), const Color(0xff2f80ed), 1.0),
-        Positioned.fill(child: child),
-      ],
+      child: child,
     );
   }
 }
 
-extension Frosted on Widget {
-  /// With [on], blurs whatever scrolls underneath, like a glass bar.
-  /// [radius] rounds the blurred area to match a card.
-  Widget frosted(bool on, {double radius = 0}) => on
-      ? ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: this,
+/// A pane of glass for controls that float over content: it blurs and
+/// enriches what is underneath, with a bright edge and a soft shadow. Content
+/// cards stay solid, so amounts are never read through glass.
+class Glass extends StatelessWidget {
+  const Glass({super.key, required this.radius, required this.child});
+
+  final double radius;
+  final Widget child;
+
+  /// Raises colour saturation, which blurring washes out.
+  static const _vivid = ColorFilter.matrix([
+    1.47, -0.43, -0.04, 0, 0, //
+    -0.13, 1.17, -0.04, 0, 0,
+    -0.13, -0.43, 1.56, 0, 0,
+    0, 0, 0, 1, 0,
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final shape = BorderRadius.circular(radius);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: shape,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.4 : 0.12),
+            blurRadius: 20,
+            // Only around the pane: under it, the shadow would grey the glass.
+            // An offset would leave a bare band along one edge.
+            blurStyle: BlurStyle.outer,
           ),
-        )
-      : this;
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: shape,
+        child: BackdropFilter(
+          filter: ImageFilter.compose(
+            outer: _vivid,
+            inner: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          ),
+          child: CustomPaint(
+            foregroundPainter: _GlassEdge(radius, dark),
+            child: Material(
+              color: context.ivy.card.withValues(
+                alpha: MediaQuery.highContrastOf(context) ? 1 : 0.72,
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Light catching the rim: bright at the top, gone at the sides and faint at
+/// the bottom.
+class _GlassEdge extends CustomPainter {
+  const _GlassEdge(this.radius, this.dark);
+
+  final double radius;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(radius - 0.5)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: dark ? 0.34 : 1),
+            Colors.white.withValues(alpha: dark ? 0.08 : 0.4),
+            Colors.white.withValues(alpha: dark ? 0.16 : 0.8),
+          ],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlassEdge old) =>
+      old.radius != radius || old.dark != dark;
+}
+
+/// Centres the + button in the tab bar, between the two tabs, where it never
+/// covers an amount.
+class TabBarButtonLocation extends FloatingActionButtonLocation {
+  const TabBarButtonLocation();
+
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry geometry) {
+    final button = geometry.floatingActionButtonSize;
+    return Offset(
+      (geometry.scaffoldSize.width - button.width) / 2,
+      geometry.contentBottom + (tabBarHeight - button.height) / 2,
+    );
+  }
 }
 
 /// Talks to Android about which launcher icon is showing.
@@ -213,7 +300,7 @@ class _AppearanceRowsState extends State<AppearanceRows> {
         SwitchListTile(
           secondary: Icon(Icons.blur_on, color: accent),
           title: const Text('Liquid Glass'),
-          subtitle: const Text('Frosted cards and bars over soft colour'),
+          subtitle: const Text('Floating glass bars over your accounts'),
           value: value.glass,
           onChanged: (on) => scope.onChanged(value.copyWith(glass: on)),
         ),

@@ -35,6 +35,7 @@ class AccountSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ivy;
+    final colors = accountColors(accounts);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -69,10 +70,10 @@ class AccountSettingsPage extends StatelessWidget {
               children: [
                 ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: accountColor(account),
+                    backgroundColor: colors[account.key],
                     child: Icon(
                       account.icon,
-                      color: onColor(accountColor(account)),
+                      color: onColor(colors[account.key]!),
                     ),
                   ),
                   title: Text(
@@ -162,11 +163,14 @@ Future<AccountEdit?> showAccountEditor(
   Account? account, {
   String defaultCurrency = 'CAD',
   CardDetails card = noCardDetails,
+  Color? shownColor,
 }) {
   final adding = account == null;
   var name = account?.name ?? '';
   var type = account?.type; // null follows the name and icon
-  var color = account == null ? categoryColors.first : accountColor(account);
+  var color =
+      shownColor ??
+      (account == null ? categoryColors.first : accountColor(account));
   var iconKey =
       accountIcons.entries
           .where((icon) => icon.value == account?.icon)

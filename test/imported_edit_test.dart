@@ -46,7 +46,8 @@ void main() {
   }
 
   Future<dynamic> open(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(393, 1100);
+    // Wider than a phone: the test font's letters are about twice as wide.
+    tester.view.physicalSize = const Size(480, 1100);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'budget_db.dart';
@@ -46,8 +48,8 @@ class IvyColors extends ThemeExtension<IvyColors> {
   final Color inverse;
   final Color onInverse;
 
-  /// Liquid Glass: [card] is translucent and pages sit on a coloured
-  /// backdrop instead of [canvas].
+  /// Liquid Glass: the bars and the + button float as glass over solid
+  /// content, on a backdrop with a hint of the accent instead of [canvas].
   final bool glass;
 
   static const light = IvyColors(
@@ -118,25 +120,16 @@ extension IvyContext on BuildContext {
   }
 }
 
+/// Height of the tab bar, which also holds the + button.
+const tabBarHeight = 72.0;
+
 /// The app theme for [brightness], with matching [IvyColors]. [accent]
-/// colours selection and links; [glass] makes cards and bars translucent.
+/// colours selection and links; [glass] turns on the Liquid Glass style.
 ThemeData ivyTheme(Brightness brightness, {Color? accent, bool glass = false}) {
   final dark = brightness == Brightness.dark;
   final solid = dark ? IvyColors.dark : IvyColors.light;
-  final colors = glass
-      ? solid.copyWith(
-          card: dark ? const Color(0x8c23232d) : const Color(0xa8ffffff),
-          surface: dark ? const Color(0x2effffff) : const Color(0x14000000),
-          glass: true,
-        )
-      : solid;
+  final colors = solid.copyWith(glass: glass);
   final primary = accent ?? (dark ? const Color(0xff9d88ff) : ivyPurple);
-  // A thin bright rim, like light catching the edge of glass.
-  final rim = glass
-      ? BorderSide(
-          color: dark ? const Color(0x1fffffff) : const Color(0x99ffffff),
-        )
-      : BorderSide.none;
   final base = ThemeData(brightness: brightness, useMaterial3: true);
   return ThemeData(
     brightness: brightness,
@@ -153,14 +146,22 @@ ThemeData ivyTheme(Brightness brightness, {Color? accent, bool glass = false}) {
     cardTheme: CardThemeData(
       color: colors.card,
       elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: rim,
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: colors.card,
+      height: tabBarHeight,
+      backgroundColor: glass ? Colors.transparent : colors.card,
       indicatorColor: colors.surface,
+      // Full ink on both tabs: a muted one fades over a dark card behind glass.
+      iconTheme: WidgetStatePropertyAll(IconThemeData(color: colors.ink)),
+      labelTextStyle: WidgetStatePropertyAll(
+        TextStyle(
+          fontFamily: 'Raleway',
+          color: colors.ink,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
       elevation: 0,
     ),
     appBarTheme: AppBarTheme(
@@ -168,9 +169,29 @@ ThemeData ivyTheme(Brightness brightness, {Color? accent, bool glass = false}) {
       foregroundColor: colors.ink,
       surfaceTintColor: Colors.transparent,
     ),
-    // Sheets and dialogs stay solid so their text never sits on two layers.
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: solid.card),
     dialogTheme: DialogThemeData(backgroundColor: solid.card),
+    // Filled like the other controls instead of Material's outlined pill.
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        side: const WidgetStatePropertyAll(BorderSide.none),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? Color.alphaBlend(
+                  primary.withValues(alpha: dark ? 0.32 : 0.24),
+                  colors.card,
+                )
+              : colors.surface,
+        ),
+        foregroundColor: WidgetStatePropertyAll(colors.ink),
+        textStyle: const WidgetStatePropertyAll(
+          TextStyle(fontFamily: 'Raleway', fontWeight: FontWeight.w600),
+        ),
+      ),
+    ),
     chipTheme: ChipThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     ),
@@ -234,6 +255,8 @@ class MoneyText extends StatelessWidget {
       fontWeight: weight,
       fontFeatures: moneyFigures,
     );
+    // Never below 11, or the cents in a list get too small to read.
+    double small(double scale) => math.max(size * scale, math.min(size, 11));
     final text = parts == null
         ? Text(formatted, maxLines: 1, style: style)
         : Text.rich(
@@ -243,7 +266,7 @@ class MoneyText extends StatelessWidget {
                 TextSpan(
                   text: parts[1],
                   style: TextStyle(
-                    fontSize: size * 0.72,
+                    fontSize: small(0.72),
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -251,7 +274,7 @@ class MoneyText extends StatelessWidget {
                 if (parts[3] != null)
                   TextSpan(
                     text: parts[3],
-                    style: TextStyle(fontSize: size * 0.55),
+                    style: TextStyle(fontSize: small(0.55)),
                   ),
                 if (parts[4]!.isNotEmpty) TextSpan(text: parts[4]),
               ],

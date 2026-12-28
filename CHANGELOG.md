@@ -4,6 +4,11 @@ Android releases are published on GitHub with a signed ARM64 APK. The app checks
 
 ## Unreleased
 
+- **Liquid Glass** is redesigned. The tab bar, month bar and + button float over the page, and cards behind them are solid, so amounts stay easy to read. The background is one light tint of your accent colour instead of three colours.
+- **Safe to spend** is now the first card on Overview, with a large amount.
+- The + button sits between Overview and Accounts in the tab bar, so it no longer covers amounts.
+- Accounts without a chosen colour no longer share one. This can change the colour of an account you haven't set yourself.
+- Choices such as Balances and Income & spending look like the other controls, and small cents are the same everywhere and easier to read.
 - An imported transaction that is still pending has **Mark as posted** in the editor, so it counts in spending and budgets. The account balance stays the same. **Use original** makes it pending again.
 
 ## 2.4.0 (build 5037)

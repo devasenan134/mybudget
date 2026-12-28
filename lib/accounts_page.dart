@@ -26,6 +26,29 @@ Color accountColor(Account account) =>
     _accountColors[account.key.codeUnits.fold(0, (a, b) => a + b) %
         _accountColors.length];
 
+/// A colour per [Account.key]. Chosen colours stay; an account whose default
+/// is taken gets the next free one, so two cards don't look alike. Pass every
+/// account, hidden ones too, so a colour is the same on each page.
+Map<String, Color> accountColors(List<Account> accounts) {
+  final taken = {for (final account in accounts) ?account.color};
+  return {
+    for (final account in accounts)
+      account.key:
+          account.color ??
+          () {
+            final own = accountColor(account);
+            final color = taken.contains(own)
+                ? _accountColors.firstWhere(
+                    (c) => !taken.contains(c),
+                    orElse: () => own,
+                  )
+                : own;
+            taken.add(color);
+            return color;
+          }(),
+  };
+}
+
 /// The Accounts tab: balances per currency, which open Transactions, and
 /// one card per shown account. Bank alert setup lives in Settings.
 class AccountsPage extends StatelessWidget {
@@ -39,6 +62,7 @@ class AccountsPage extends StatelessWidget {
     this.onOpenTransactions,
     this.thisMonth = const {},
     this.cardDetails = const {},
+    this.colors = const {},
     this.importedOn,
     this.today,
   });
@@ -52,6 +76,9 @@ class AccountsPage extends StatelessWidget {
 
   /// Limits and due days of credit cards per [Account.key].
   final Map<String, CardDetails> cardDetails;
+
+  /// From [accountColors]; an account left out keeps its own default.
+  final Map<String, Color> colors;
 
   /// The day archived balances were imported, when known.
   final DateTime? importedOn;
@@ -83,7 +110,7 @@ class AccountsPage extends StatelessWidget {
         for (final account in accounts)
           _AccountCard(
             account: account,
-            color: accountColor(account),
+            color: colors[account.key] ?? accountColor(account),
             month: thisMonth[account.key],
             details: account.isCard ? cardDetails[account.key] : null,
             today: today ?? DateTime.now(),
@@ -371,7 +398,12 @@ class _AccountCard extends StatelessWidget {
               ),
             ),
           if (details case final details?)
-            _CreditDetails(account: account, details: details, today: today),
+            _CreditDetails(
+              account: account,
+              color: color,
+              details: details,
+              today: today,
+            ),
           const SizedBox(height: 12),
         ],
       ),
@@ -383,11 +415,13 @@ class _AccountCard extends StatelessWidget {
 class _CreditDetails extends StatelessWidget {
   const _CreditDetails({
     required this.account,
+    required this.color,
     required this.details,
     required this.today,
   });
 
   final Account account;
+  final Color color;
   final CardDetails details;
   final DateTime today;
 
@@ -417,7 +451,7 @@ class _CreditDetails extends StatelessWidget {
                   value: (used / limit).clamp(0, 1).toDouble(),
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(3),
-                  color: used > limit ? ivyRed : accountColor(account),
+                  color: used > limit ? ivyRed : color,
                   backgroundColor: c.muted.withValues(alpha: 0.2),
                 ),
               ),

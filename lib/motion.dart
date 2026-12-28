@@ -217,10 +217,11 @@ class _AddButtonState extends State<AddButton> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  /// [i]'s direction out of the button, from straight up round to the left.
+  /// [i]'s direction out of the button, in an arc above it from left to right.
   Offset direction(int i) {
     final n = widget.actions.length;
-    final angle = math.pi / 2 + (n == 1 ? 0 : math.pi / 2 * i / (n - 1));
+    final angle =
+        math.pi / 2 + (n == 1 ? 0 : math.pi * 2 / 3 * (0.5 - i / (n - 1)));
     return Offset(math.cos(angle), -math.sin(angle));
   }
 
@@ -291,12 +292,17 @@ class _AddButtonState extends State<AddButton> with TickerProviderStateMixin {
 
   Widget button(BuildContext context, {Object? heroTag}) {
     final c = context.ivy;
+    final accent = Theme.of(context).colorScheme.primary;
     return Pressable(
       child: FloatingActionButton(
         heroTag: heroTag,
         tooltip: open ? 'Close' : 'Add transaction',
-        backgroundColor: c.inverse,
-        foregroundColor: c.onInverse,
+        backgroundColor: c.glass ? accent : c.inverse,
+        foregroundColor: c.glass ? onColor(accent) : c.onInverse,
+        shape: c.glass ? const CircleBorder() : null,
+        // It sits in the tab bar, so it doesn't float above anything.
+        elevation: 0,
+        highlightElevation: 0,
         onPressed: toggle,
         child: AnimatedBuilder(
           animation: controller,
