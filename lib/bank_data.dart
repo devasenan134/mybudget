@@ -16,12 +16,14 @@ class BankData {
 
 /// What the user changed on an imported transaction, or that they deleted it.
 /// The import itself is never touched, so the original can always come back.
-/// Null fields keep the bank's value; [cents] is positive.
+/// Null fields keep the bank's value; [cents] is positive. [posted] counts a
+/// transaction the bank last reported as pending.
 typedef ImportedChange = ({
   bool deleted,
   String? name,
   int? cents,
   DateTime? date,
+  bool posted,
 });
 
 int currencyDigits(String currency) =>
@@ -128,7 +130,7 @@ BankData readBankData(
               (description.isEmpty ? 'Bank transaction' : description),
           change?.cents ?? amount.abs(),
           amount < 0 ? Kind.expense : Kind.inflow,
-          pending: pending,
+          pending: pending && !(change?.posted ?? false),
         ),
       );
     }

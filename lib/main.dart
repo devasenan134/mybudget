@@ -5179,25 +5179,32 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     var counterpart = original.counterpart;
     final suggestion = suggestedCategory(entry);
     final incoming = signedCents(entry) > 0;
-    // A pending transaction often posts with a new id, which would strand
-    // the manual side, so manual accounts wait until it posts.
-    final others = [
+    var pending = entry.pending;
+    // A pending amount can still change or never post, so tracked accounts
+    // wait until it posts.
+    List<Account> others() => [
       for (final account in activeAccounts)
         if (account.key != entry.account.key &&
             account.currency == entry.account.currency &&
-            !(entry.pending && account.manual))
+            !(pending && account.manual))
           account,
     ];
-    final cards = [
-      for (final account in others)
+    List<Account> cards() => [
+      for (final account in others())
         if (account.isCard && !excluded.contains(account.key)) account,
     ];
     // Accounts the picker offers for [kind]; null means not in MyBudget.
     List<Account?> options(Kind kind) => switch (kind) {
-      Kind.cardPayment when !incoming => cards,
-      Kind.cardPayment => [...others.where((a) => !a.isCard), null],
-      _ => [...others, null],
+      Kind.cardPayment when !incoming => cards(),
+      Kind.cardPayment => [...others().where((a) => !a.isCard), null],
+      _ => [...others(), null],
     };
+    void setPending(bool value) {
+      pending = value;
+      // Pending again: drop a tracked account that is no longer offered.
+      if (!options(kind).any((a) => a?.key == counterpart)) counterpart = null;
+    }
+
     final wasDetected =
         detected.containsKey(entry.id) && !edits.containsKey(entry.id);
     final selectedTags = {...?entryTags[entry.id]};
@@ -5318,7 +5325,19 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       if (picked != null) update(() => date = picked);
                     },
                   ),
-                  if (name != bankEntry.name ||
+                  if (bankEntry.pending)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Mark as posted'),
+                      subtitle: const Text(
+                        'Pending transactions aren’t counted in spending or '
+                        'budgets.',
+                      ),
+                      value: !pending,
+                      onChanged: (posted) => update(() => setPending(!posted)),
+                    ),
+                  if (pending != bankEntry.pending ||
+                      name != bankEntry.name ||
                       typedAmount(amountText, currency) != bankEntry.cents ||
                       date != bankEntry.date)
                     Row(
@@ -5327,7 +5346,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                           child: Text(
                             'From the bank: ${bankEntry.name}, '
                             '${money(bankEntry.cents, currency)}, '
-                            '${DateFormat.yMMMd().format(bankEntry.date)}',
+                            '${DateFormat.yMMMd().format(bankEntry.date)}'
+                            '${bankEntry.pending ? ', pending' : ''}',
                             style: TextStyle(color: c.muted),
                           ),
                         ),
@@ -5336,6 +5356,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                             name = bankEntry.name;
                             amountText = amountOf(bankEntry);
                             date = bankEntry.date;
+                            setPending(bankEntry.pending);
                             resets++;
                           }),
                           child: const Text('Use original'),
@@ -5374,7 +5395,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     ),
                     if (incoming
                         ? entry.account.isCard
-                        : cards.isNotEmpty || kind == Kind.cardPayment)
+                        : cards().isNotEmpty || kind == Kind.cardPayment)
                       const DropdownMenuItem(
                         value: Kind.cardPayment,
                         child: Text('Credit card payment'),
@@ -5405,7 +5426,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                         kind == Kind.cardPayment
                             ? 'Not counted as spending: the card’s purchases are.'
                             : 'Left out of income and spending.',
-                        if (entry.pending && manual.accounts.isNotEmpty)
+                        if (pending && manual.accounts.isNotEmpty)
                           'Tracked accounts are available once it posts.',
                       ].join(' '),
                       helperMaxLines: 3,
@@ -5518,10 +5539,18 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           name: name == bankEntry.name ? null : name,
           cents: cents == bankEntry.cents ? null : cents,
           date: date == bankEntry.date ? null : date,
+          posted: bankEntry.pending && !pending,
         );
         changeImported(
           entry.id,
-          change == (deleted: false, name: null, cents: null, date: null)
+          change ==
+                  (
+                    deleted: false,
+                    name: null,
+                    cents: null,
+                    date: null,
+                    posted: false,
+                  )
               ? null
               : change,
         );
@@ -5607,6 +5636,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       name: before?.name,
       cents: before?.cents,
       date: before?.date,
+      posted: before?.posted ?? false,
     ));
     reloadTracked();
     await persistEdits();

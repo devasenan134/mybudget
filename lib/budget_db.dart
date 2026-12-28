@@ -346,6 +346,7 @@ class BudgetDb {
           final String day => _localDay(day),
           _ => null,
         },
+        posted: value['posted'] == true,
       ),
   };
 
@@ -368,6 +369,7 @@ class BudgetDb {
                   'name': ?value.name,
                   'cents': ?value.cents,
                   if (value.date case final day?) 'date': _date(day),
+                  if (value.posted) 'posted': true,
                 },
             }),
     );

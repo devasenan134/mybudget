@@ -88,6 +88,56 @@ void main() {
     expect(db.importedChanges, isEmpty);
   });
 
+  testWidgets('a pending one can be marked as posted', (tester) async {
+    final account = bank('1', '-80.00', 'Costco');
+    ((account['transactions']! as List).single as Map)['pending'] = true;
+    db.saveSnapshot({
+      'accounts': [account],
+    });
+    db.addManualAccount(
+      name: 'Savings',
+      currency: 'CAD',
+      type: AccountType.savings,
+      color: 0xff13b886,
+      icon: 'bank',
+      balance: 0,
+      today: now,
+    );
+    dynamic state = await open(tester);
+    expect(state.monthReport.spending, 0);
+    await tap(tester, find.text('Costco'));
+    await tap(tester, find.text('Mark as posted'));
+    await tap(tester, find.text('Save transaction'));
+    expect(state.monthReport.spending, 8000);
+
+    // Kept after a restart, and through a delete and Undo.
+    state = await open(tester);
+    expect(state.monthReport.spending, 8000);
+    expect(state.bank.accounts.single.balance, 120000);
+    await delete(tester, 'Costco');
+    await tap(tester, find.text('Undo'));
+    expect(state.monthReport.spending, 8000);
+
+    // A posted one can link to a tracked account; pending again drops that.
+    await state.saveEdit(
+      state.bank.entries.single,
+      Classification(
+        Kind.transfer,
+        null,
+        counterpart: db.manualData.accounts.single.key,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(db.manualData.accounts.single.balance, 8000);
+    await tap(tester, find.text('Costco').first);
+    expect(find.textContaining(', pending'), findsOneWidget);
+    await tap(tester, find.text('Use original'));
+    await tap(tester, find.text('Save transaction'));
+    expect(state.bank.entries.single.pending, isTrue);
+    expect(db.manualData.accounts.single.balance, 0);
+    expect(db.importedChanges, isEmpty);
+  });
+
   testWidgets('delete keeps the balance and can be undone', (tester) async {
     dynamic state = await open(tester);
     await delete(tester, 'Costco');
