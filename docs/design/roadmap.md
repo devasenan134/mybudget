@@ -4,7 +4,9 @@ What may come next, what was dropped, and the decisions behind the app. The [cha
 
 ## Next
 
-Nothing is chosen yet. Ideas with no order: an amount keypad and a time of day in the transaction editor, reordering accounts, importing from other budgeting apps, and CSV column mapping.
+**Chosen (2026-12-28): check CIBC and RBC alert wording.** The user is sending screenshots of real app-notification alerts from both banks: a purchase, e-transfers sent and received, an own-account transfer, a card payment, a bill payment and one alert to ignore. Each becomes a case in `BankAlertParserTest.kt`, and the parser is fixed until they pass. No new features.
+
+Later ideas, with no order: an amount keypad and a time of day in the transaction editor, reordering accounts, importing from other budgeting apps, and CSV column mapping.
 
 ## Open questions
 
