@@ -11,7 +11,7 @@ The suggestion is worked out each time and isn't written to the row, so changing
 For an **imported transaction**, the first of these that applies wins. They use its description, amount and date as the user edited them:
 
 1. **The user's edit**, saved in the `edits` table.
-2. **A detected transfer or card payment**: the same amount leaving one archived account and arriving in another within 5 days, imported transactions only. Pending transactions are never matched. A payment to a hidden card is not matched.
+2. **A detected transfer or card payment**: the same amount leaving one archived account and arriving in another within 5 days, imported transactions only. Pending transactions are never matched until they are marked as posted. A payment to a hidden card is not matched.
 3. **A category rule**: the first rule whose text is in the description, and whose type fits the direction. Expense rules match money out; income and refund rules match money in.
 4. **A learned category**: at least 2 transactions the user decided (edited imports, or tracked rows with a category) from the same merchant with the same direction, all with the same type and category. Merchants split across categories teach nothing. Neither do generic names such as Card purchase or E-transfer.
 5. **The import**: money out is an Uncategorized expense, and money in is an Unclassified inflow.

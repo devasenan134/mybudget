@@ -73,7 +73,7 @@ A **Transfer** from a non-card account to a credit card in Margin. It isn't **Sp
 Two **Imported transactions** on different accounts that Margin matched as one **Transfer** or **Credit card payment**. It counts right away and stays in **Needs review** until confirmed.
 
 **Pending transaction**:
-An **Imported transaction** the bank had yet to post. It is left out of monthly totals.
+An **Imported transaction** the bank had yet to post when it was imported. It is left out of monthly totals and budgets until the user marks it as posted.
 
 **Transaction date**:
 The day a transaction counts on, in the **Reporting time zone**. It decides the month. It is the date the user picked, the **Posting date** when the bank gave one, or the day the **Bank alert** arrived.

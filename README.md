@@ -16,7 +16,9 @@ Margin is a phone-first money manager for Android. Add transactions by hand, rev
 - Tags, category rules, and categories learned from your own edits. See [categorization](docs/design/categorization.md).
 - Reports with filters, CSV export, and import of categories or rules.
 - Backup and restore, with an optional automatic backup to one file.
-- App lock, hidden balances, and a system, light or dark theme.
+- App lock and hidden balances.
+- A system, light or dark theme, six accent colors, an optional Liquid Glass style and a choice of two app icons. See [appearance](docs/design/appearance.md).
+- Home-screen widgets for your balance and quick adding, launcher shortcuts, and a Quick Settings tile.
 
 What changed in each version is in the [changelog](CHANGELOG.md). Planned work is in the [roadmap](docs/design/roadmap.md).
 
@@ -40,7 +42,7 @@ Build an installable APK with `flutter build apk --debug`. Run the widget checks
 
 Capture depends on what the bank puts in the notification. It can miss activity, including transactions below a threshold and alerts that require signing in to see their details. A tracked balance is calculated from its starting balance and saved activity. Use **Set balance** on the account page to match it to the bank.
 
-Existing imported history, account settings, category edits and tags carry over on upgrade. You can edit or delete an imported transaction, which leaves its account's balance as the bank reported it. Archived accounts show their last imported balance separately from tracked balance totals. To keep using the same account, choose it when you add a transaction. Margin starts tracking it from its last imported balance. To set a different opening balance, open the account under **Accounts** and tap **Track this account** first.
+Existing imported history, account settings, category edits and tags carry over on upgrade. You can edit or delete an imported transaction, which leaves its account's balance as the bank reported it. One that was still pending stays out of spending until you open it and turn on **Mark as posted**. Archived accounts show their last imported balance separately from tracked balance totals. To keep using the same account, choose it when you add a transaction. Margin starts tracking it from its last imported balance. To set a different opening balance, open the account under **Accounts** and tap **Track this account** first.
 
 For Google Wallet setup, account rules and missing payments, see [Google Wallet troubleshooting](docs/design/bank-alerts.md#google-wallet).
 
