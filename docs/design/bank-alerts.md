@@ -6,11 +6,13 @@ Margin captures new notifications through an Android notification listener. It p
 
 The on-device parser recognizes explicit card purchases, withdrawals, deposits and refunds in English when the text contains one unambiguous monetary amount. It also recognizes some purchase wording specific to Google Wallet. The inbox keeps the source, amount, timestamp, transaction type and short description, with the card or account suffix and posting date when available. Generic notices, declines, security alerts, and alerts with multiple amounts are skipped. Dollar amounts without an explicit currency use the currency of the account selected during review.
 
-Transfers, e-transfers, bill payments and card payments are recognized when the text says the money moved. Requests, reminders, and scheduled, pending or cancelled payments are skipped. These alerts always wait for review because banks word them in many ways. A card payment or a transfer between accounts opens as a Transfer with the likely accounts chosen. An e-transfer or bill opens as a Deposit or Expense. Saving a transfer records both accounts, so dismiss the second bank's alert. Margin asks before saving any reviewed alert that matches the amount and direction of a transaction on that account within a week.
+Transfers, e-transfers, bill payments and card payments are recognized when the text says the money moved. Requests, reminders, and scheduled, pending or cancelled payments are skipped. These alerts always wait for review because banks word them in many ways. A card payment or a transfer between accounts opens as a Transfer with the likely accounts chosen. An e-transfer or bill opens as a Deposit or Expense. Saving a transfer records both accounts, so dismiss the second bank's alert. Margin asks before saving a reviewed alert that is a possible duplicate (see below).
 
 The queue holds the 500 newest drafts. Reposts with the same Android notification identity and event timestamp are ignored. A bank that sends the same purchase by app notification and text can produce two drafts. Enable one delivery channel per account or dismiss the second draft during review.
 
-Drafts awaiting review have no effect on balances or reports. Reviewers choose a local account and verify the posted details, including the date. Deposits remain unclassified inflows until identified as income. Saving creates a ledger entry, and Margin writes the entry and its acceptance record together to prevent a retry from saving it twice. The inbox refreshes when Margin opens, resumes, or enters Settings. Check inbox also refreshes it on demand.
+Drafts awaiting review have no effect on balances or reports. Reviewers choose an account and verify the posted details, including the date. Deposits remain unclassified inflows until identified as income. Saving creates a ledger entry, and Margin writes the entry and its acceptance record together to prevent a retry from saving it twice. The inbox refreshes when Margin opens, resumes, or enters Settings. Check inbox also refreshes it on demand.
+
+**Notify me about waiting alerts** shows one silent notification with the number of alerts in the inbox, and no amounts or merchants. It counts alerts an auto-add rule will save, because rules run only when Margin opens. Tapping it opens the inbox. It is off by default and needs Android's notification permission.
 
 ## Automatically save matching alerts
 
@@ -18,7 +20,24 @@ Open **Settings → Bank alerts → Auto-add rules** and link a selected app or 
 
 Rules use the date when an alert explicitly says the transaction posted and includes its posting date in ISO or English month-day-year format. **Include alerts before posting** lets a rule use the alert date and count the transaction immediately. Banks can change authorization amounts and dates. An unspecified currency uses the linked account currency. Rules apply to notifications received after setup.
 
-Alerts with no exact rule, a conflicting currency, or a hidden or unavailable account stay in **Needs review**. Margin also sends possible duplicates to review when it sees the same amount and direction on that account within seven days. Bank apps and SMS can report the same purchase, so use one delivery channel per account where possible.
+Alerts with no exact rule, a conflicting currency, or a hidden or unavailable account stay in **Needs review**. Margin also sends possible duplicates to review.
+
+### Possible duplicates
+
+A match needs the same account, amount and direction within seven days. Each saved alert keeps a receipt with its source, time, merchant and whether it reported posting, so `mayRepeat` in `lib/bank_alerts.dart` can narrow that down:
+
+| Already recorded from | New alert | Result |
+| --- | --- | --- |
+| A typed entry, or an alert saved before 2.0.0 | Any | Possible duplicate |
+| Any | A transfer or payment | Possible duplicate |
+| The same source | Within 10 minutes | Possible duplicate |
+| The same source | A different merchant | Separate |
+| The same source | Both purchases, or both postings | Separate, such as a daily coffee |
+| The same source | One purchase and one posting | Possible duplicate |
+| Another source | Both purchases, over 12 hours apart | Separate |
+| Another source | Anything else | Possible duplicate |
+
+A bank that sends two alerts for one purchase without the word "posted" in the second would be counted twice by an auto-add rule. Bank apps and SMS can report the same purchase, so use one delivery channel per account where possible.
 
 ### Google Wallet
 
@@ -32,9 +51,13 @@ For a missed purchase, open the card’s account in Margin and choose **Add tran
 
 ## History and coverage
 
-The old read-only credential is removed at startup. Previously saved accounts, transaction IDs, tags, classifications and transfer links are preserved. Archived balances stay on the individual archive cards and outside tracked balance totals. To continue with the same account, open it from Accounts, tap **Track this account**, and set the opening balance before the new transactions you plan to enter or accept. Its earlier transactions stay on that account.
+The old read-only credential is removed at startup. Previously saved accounts, transaction IDs, tags, classifications and transfer links are preserved. Archived accounts count in balance totals at their last imported balance. To continue with the same account, open it from Accounts, tap **Track this account**, and set the opening balance before the new transactions you plan to enter or accept. Its earlier transactions stay on that account.
 
 Alerts cover activity the bank chooses to publish. They supply neither historical backfill nor a balance feed. Turn off Android notification access to stop all capture, or remove a selected source to stop its new alerts. Accepted entries are included in budget backup and restore. Auto-add rules carry over in a backup. On a new phone, re-enable Android notification access and select sources again.
+
+## Hidden alerts on Android 15 and later
+
+Android hides the text of a notification it classifies as sensitive, such as a one-time code, from notification listeners. On an Android 15 emulator (2026-12-28) this also hid ordinary purchase alerts that contained a card's last four digits, so Margin captured nothing. The same alert without the digits arrived. With Android's **Enhanced notifications** off, the alert with digits arrived too. That setting also turns off suggested replies and actions, and lets every app with notification access read real security codes. **Alerts not arriving?** on the Bank alerts card explains this. Which phones and banks are affected isn't known.
 
 ## Device validation
 

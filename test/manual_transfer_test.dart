@@ -65,7 +65,7 @@ void main() {
       await tester.tap(find.text('Transfer').last);
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Manual accounts are available once it posts.'),
+        find.textContaining('Tracked accounts are available once it posts.'),
         findsOneWidget,
       );
       await tester.tap(find.text('Not in Margin').last);

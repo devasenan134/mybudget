@@ -117,6 +117,45 @@ List<({PlannedPayment payment, DateTime date})> occurrencesThrough(
   return result..sort((a, b) => a.date.compareTo(b.date));
 }
 
+/// The next date on or after [today] that falls on [day] of a month, or on the
+/// last day of a shorter month.
+DateTime nextDayOfMonth(int day, DateTime today) {
+  final date = _clamped(today.year, today.month, day);
+  return date.isBefore(DateTime(today.year, today.month, today.day))
+      ? _clamped(today.year, today.month + 1, day)
+      : date;
+}
+
+/// Names of the expenses due on each day after [today], for reminders:
+/// planned [payments] and the next monthly due day of each of [cards].
+List<({DateTime due, List<String> names})> billsByDay(
+  Iterable<PlannedPayment> payments,
+  Iterable<({String name, int day})> cards,
+  DateTime today,
+) {
+  // shortcut: reminders cover 60 days ahead and are renewed whenever Margin
+  // opens; use a background job if someone leaves it closed for longer.
+  final through = DateTime(today.year, today.month, today.day + 60);
+  final days = <DateTime, Set<String>>{};
+  void add(DateTime due, String name) {
+    if (due.isAfter(today)) days.putIfAbsent(due, () => {}).add(name);
+  }
+
+  for (final (:payment, :date) in occurrencesThrough(
+    payments.where((payment) => payment.kind == Kind.expense),
+    through,
+  )) {
+    add(date, payment.name);
+  }
+  for (final (:name, :day) in cards) {
+    add(nextDayOfMonth(day, today), '$name payment');
+  }
+  return [
+    for (final MapEntry(:key, :value) in days.entries)
+      (due: key, names: value.toList()),
+  ]..sort((a, b) => a.due.compareTo(b.due));
+}
+
 /// How many occurrences of [payment] fall before [today], so skipping them
 /// all brings its next date to today or later.
 int overdueCount(PlannedPayment payment, DateTime today) {
@@ -223,12 +262,7 @@ Future<PlannedEdit?> showPlannedEditor(
                 initialValue: account,
                 decoration: InputDecoration(
                   labelText: 'Account',
-                  helperText:
-                      accounts.firstWhere((a) => a.key == account).manual
-                      ? 'Paying adds the transaction to this account.'
-                      : 'Your bank adds the transaction; paying only marks '
-                            'it done.',
-                  helperMaxLines: 2,
+                  helperText: 'Paying adds the transaction to this account.',
                 ),
                 items: [
                   for (final option in accounts)

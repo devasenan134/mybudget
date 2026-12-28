@@ -270,11 +270,54 @@ class BudgetDb {
   bool hasAcceptedAlert(String id) => _value('acceptedAlert:$id') != null;
 
   /// A retry after a successful ledger write must not duplicate the entry.
-  void acceptBankAlert(String id, void Function() save) => _transaction(() {
+  /// [save] returns the new [Entry.id], kept with [receipt] so a later alert
+  /// can be told apart from this one.
+  void acceptBankAlert(
+    String id,
+    String Function() save, {
+    Map<String, Object?> receipt = const {},
+  }) => _transaction(() {
     if (hasAcceptedAlert(id)) return;
-    save();
-    _setValue('acceptedAlert:$id', 'true');
+    final entry = save();
+    _setValue('acceptedAlert:$id', jsonEncode({...receipt, 'entry': entry}));
   });
+
+  /// Receipts by [Entry.id]. Alerts accepted before 2.0.0 have none.
+  Map<String, Map<String, dynamic>> get alertReceipts => {
+    for (final row in database.select(
+      "select value from kv where key like 'acceptedAlert:%' "
+      "and value like '{%'",
+    ))
+      if (jsonDecode(row['value'] as String)
+          case {'entry': final String entry} &&
+              final Map<String, dynamic> receipt)
+        entry: receipt,
+  };
+
+  /// Credit limits (minor units) and payment due days by [Account.key].
+  Map<String, CardDetails> get cardDetails => {
+    for (final MapEntry(:key, :value) in (jsonDecode(
+      setting('cardDetails') ?? '{}',
+    ) as Map<String, dynamic>).entries)
+      key: (limit: value['limit'] as int?, dueDay: value['dueDay'] as int?),
+  };
+
+  /// Null, or details with nothing set, removes them.
+  void saveCardDetails(String key, CardDetails? details) {
+    final all = cardDetails;
+    if (details == null || details == noCardDetails) {
+      all.remove(key);
+    } else {
+      all[key] = details;
+    }
+    setSetting(
+      'cardDetails',
+      jsonEncode({
+        for (final MapEntry(:key, :value) in all.entries)
+          key: {'limit': value.limit, 'dueDay': value.dueDay},
+      }),
+    );
+  }
 
   Map<String, Classification> get edits => {
     for (final row in database.select('select * from edits'))
@@ -478,6 +521,7 @@ class BudgetDb {
       );
       database.execute('delete from accounts where key = ?', [key]);
       database.execute('delete from planned where account = ?', [key]);
+      saveCardDetails(key, null);
     });
     return ids;
   }

@@ -60,15 +60,13 @@ Future<List<BankAlertRule>?> editBankAlertRules(
           children: [
             const Text(
               'Link the last four digits shown by each alert source to one '
-              'local account. New matching alerts can be saved as transactions. '
+              'Margin account. New matching alerts can be saved as transactions. '
               'Use these rules only when the last four digits identify one account.',
             ),
             if (accounts.isEmpty || sources.isEmpty)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
-                child: Text(
-                  'Choose an alert source and add a local account first.',
-                ),
+                child: Text('Choose an alert source and add an account first.'),
               ),
             for (final rule in draft)
               ListTile(

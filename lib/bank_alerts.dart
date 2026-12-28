@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'accounts_page.dart' show formatWhen;
+import 'learning.dart';
+import 'transfers.dart' show dayGap;
 import 'wallet_models.dart';
 
 class BankAlert {
@@ -18,6 +20,7 @@ class BankAlert {
     this.accountSuffix,
     this.postedDate,
     this.movement,
+    this._posted = false,
   });
 
   factory BankAlert.fromJson(Map<String, dynamic> json) => BankAlert(
@@ -29,6 +32,7 @@ class BankAlert {
     accountSuffix: json['accountSuffix'] as String?,
     postedDate: DateTime.tryParse(json['postedDate'] as String? ?? ''),
     movement: json['movement'] as String?,
+    posted: json['posted'] == true,
     description: json['description'] as String,
     kind: Kind.values.byName(json['kind'] as String),
   );
@@ -47,10 +51,62 @@ class BankAlert {
   /// `card` pays a credit card, `own` moves money between accounts, and
   /// `other` is an e-transfer or a bill. [kind] gives the direction.
   final String? movement;
+
+  /// Reports that the bank posted it, rather than the purchase itself.
+  bool get posted => _posted || postedDate != null;
+  final bool _posted;
+
+  /// Kept with the transaction this alert becomes; see [mayRepeat].
+  Map<String, Object?> get receipt => {
+    'source': source,
+    'time': time.millisecondsSinceEpoch,
+    'name': description,
+    'posted': posted,
+  };
+}
+
+/// Whether [alert], dated [date], may report the same money as [entry],
+/// which has the same account, amount and direction. [receipt] is what
+/// [entry] was saved from, or null when it wasn't an alert.
+///
+/// A source sends one alert per purchase, and maybe another when it posts,
+/// so two purchase alerts at different times are two purchases.
+bool mayRepeat(
+  BankAlert alert,
+  DateTime date,
+  Entry entry,
+  Map<String, dynamic>? receipt,
+) {
+  if (dayGap(entry.date, date) > 7) return false;
+  // Each bank reports its own side of a transfer, up to days apart.
+  if (receipt == null ||
+      alert.movement != null ||
+      entry.kind == Kind.transfer ||
+      entry.kind == Kind.cardPayment) {
+    return true;
+  }
+  final apart = alert.time
+      .difference(DateTime.fromMillisecondsSinceEpoch(receipt['time'] as int))
+      .abs();
+  final bothPurchases = !alert.posted && receipt['posted'] == false;
+  if (receipt['source'] != alert.source) {
+    return !bothPurchases || apart <= const Duration(hours: 12);
+  }
+  if (apart <= const Duration(minutes: 10)) return true;
+  final name = receipt['name'] as String;
+  if (namesMerchant(name) &&
+      namesMerchant(alert.description) &&
+      merchantKey(name) != merchantKey(alert.description)) {
+    return false;
+  }
+  return alert.posted != receipt['posted'];
 }
 
 typedef BankAlertStatus = ({
   bool allowed,
+
+  /// Android shows a notification while alerts wait.
+  bool notify,
   Set<String> apps,
   String smsSender,
   List<BankAlert> alerts,
@@ -66,6 +122,7 @@ class BankAlerts {
     final alerts = jsonDecode(result['alerts'] as String) as List;
     return (
       allowed: result['allowed'] as bool,
+      notify: result['notify'] as bool,
       apps: (result['apps'] as List).cast<String>().toSet(),
       smsSender: result['smsSender'] as String,
       alerts: [
@@ -85,6 +142,8 @@ class BankAlerts {
         'apps': apps.toList(),
         'smsSender': smsSender,
       });
+
+  Future<void> setNotify(bool on) => _channel.invokeMethod<void>('notify', on);
 
   Future<void> settings() => _channel.invokeMethod<void>('settings');
 
@@ -188,6 +247,7 @@ class BankAlertsCard extends StatelessWidget {
     required this.onReview,
     required this.onDismiss,
     this.onRules,
+    this.onNotify,
   });
 
   final BankAlertStatus? status;
@@ -199,6 +259,7 @@ class BankAlertsCard extends StatelessWidget {
   final ValueChanged<BankAlert> onReview;
   final ValueChanged<BankAlert> onDismiss;
   final VoidCallback? onRules;
+  final ValueChanged<bool>? onNotify;
 
   @override
   Widget build(BuildContext context) {
@@ -279,6 +340,15 @@ class BankAlertsCard extends StatelessWidget {
               ],
             ),
           ),
+          if (onNotify != null && current != null && current.allowed)
+            SwitchListTile(
+              title: const Text('Notify me about waiting alerts'),
+              subtitle: const Text(
+                'A silent notification without amounts or merchants',
+              ),
+              value: current.notify,
+              onChanged: onNotify,
+            ),
           if (alerts.isNotEmpty)
             ExpansionTile(
               initiallyExpanded: true,
@@ -300,6 +370,20 @@ class BankAlertsCard extends StatelessWidget {
                       onPressed: () => onDismiss(alert),
                     ),
                   ),
+              ],
+            ),
+          if (current?.allowed == true)
+            const ExpansionTile(
+              title: Text('Alerts not arriving?'),
+              childrenPadding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+              children: [
+                Text(
+                  'Android 15 and later can hide alerts that show card '
+                  'digits, as if they were security codes. Turning off '
+                  'Enhanced notifications in Android’s notification settings '
+                  'stops that, but it also lets every app with notification '
+                  'access read real codes.',
+                ),
               ],
             ),
         ],

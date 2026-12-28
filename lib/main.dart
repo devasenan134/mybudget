@@ -28,6 +28,7 @@ import 'app_updates.dart';
 import 'appearance.dart';
 import 'app_updates_page.dart';
 import 'bank_data.dart';
+import 'auto_backup.dart';
 import 'bank_alerts.dart';
 import 'bank_alert_rules.dart';
 import 'budget_db.dart';
@@ -220,6 +221,9 @@ Future<void> main() async {
       reminder: defaultTargetPlatform == TargetPlatform.android
           ? Reminder(tz.getLocation(zone))
           : null,
+      autoBackup: defaultTargetPlatform == TargetPlatform.android
+          ? const AutoBackup()
+          : null,
     ),
   );
 }
@@ -234,8 +238,12 @@ class MyBudget extends StatefulWidget {
     this.updates,
     this.appLock,
     this.reminder,
+    this.autoBackup,
   });
   final BankAlerts? bankAlerts;
+
+  /// Null hides Automatic backup.
+  final AutoBackup? autoBackup;
 
   /// Null hides Daily reminder.
   final Reminder? reminder;
@@ -306,6 +314,7 @@ class _MyBudgetState extends State<MyBudget> {
         updates: widget.updates,
         appLock: widget.appLock,
         reminder: widget.reminder,
+        autoBackup: widget.autoBackup,
         themeMode: themeMode,
         onThemeMode: setThemeMode,
       ),
@@ -326,8 +335,10 @@ class Wallet extends StatefulWidget {
     this.onRestored,
     this.appLock,
     this.reminder,
+    this.autoBackup,
   });
   final BankAlerts? bankAlerts;
+  final AutoBackup? autoBackup;
   final tz.Location? reportingZone;
   final UpdateChecker? updates;
   final SharedPreferences preferences;
@@ -400,9 +411,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     unlocking = false;
     if (ok && mounted) {
       setState(() => locked = false);
-      if (pendingAdd case final kind?) {
-        pendingAdd = null;
-        requestAdd(kind);
+      if (pendingLaunch case final request?) {
+        pendingLaunch = null;
+        requestLaunch(request);
       }
     }
   }
@@ -448,6 +459,120 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               '${time.minute.toString().padLeft(2, '0')}';
     widget.database.setSetting('reminder', saved);
     if (mounted) setState(() => reminderAt = saved);
+  }
+
+  late bool billReminders =
+      widget.reminder != null &&
+      widget.database.setting('billReminders') == 'true';
+
+  Future<void> setBillReminders(bool on) async {
+    if (on && !await widget.reminder!.allow()) {
+      if (mounted) {
+        showBankNotice(
+          'Notifications are off for Margin. Allow them in Android '
+          'settings to get bill reminders.',
+        );
+      }
+      return;
+    }
+    widget.database.setSetting('billReminders', on ? 'true' : null);
+    if (mounted) setState(() => billReminders = on);
+  }
+
+  /// The bills last scheduled, as text; null before the first time.
+  String? _scheduledBills;
+  Future<void> _scheduling = Future.value();
+
+  /// Keeps bill reminders in step with planned payments and cards. Runs
+  /// after each frame, and schedules only when the bills changed.
+  void updateBillReminders() {
+    final reminder = widget.reminder;
+    if (reminder == null) return;
+    // Off since the start: nothing was scheduled.
+    if (!billReminders && _scheduledBills == null) return;
+    final shown = {for (final account in shownAccounts) account.key: account};
+    final cards = widget.database.cardDetails;
+    final bills = !billReminders || sampleMode
+        ? const <({DateTime due, List<String> names})>[]
+        : billsByDay(
+            planned.where((payment) => shown.containsKey(payment.account)),
+            [
+              for (final account in shown.values)
+                if (account.isCard && account.balance < 0)
+                  if (cards[account.key]?.dueDay case final day?)
+                    (name: account.name, day: day),
+            ],
+            today,
+          );
+    final text = '$bills';
+    if (text == _scheduledBills) return;
+    _scheduledBills = text;
+    _scheduling = _scheduling
+        .then((_) => reminder.scheduleBills(bills))
+        .catchError((Object _) => _scheduledBills = '');
+  }
+
+  BackupStatus? backupStatus;
+  bool backupWarned = false;
+
+  /// Updates the automatic backup file if anything changed.
+  Future<void> runAutoBackup() async {
+    final backup = widget.autoBackup;
+    if (backup == null) return;
+    try {
+      var status = await backup.status();
+      // An empty app must never replace a good backup.
+      if (status.file != null &&
+          mounted &&
+          (manual.accounts.isNotEmpty || bank.accounts.isNotEmpty)) {
+        // Without the date, unchanged data gives an unchanged file.
+        final data = widget.database.backup(reportingNow)..remove('exported');
+        await backup.run(jsonEncode(data));
+        status = await backup.status();
+      }
+      if (!mounted) return;
+      setState(() => backupStatus = status);
+    } on Exception {
+      // Status stays as it was; the next pause tries again.
+    }
+  }
+
+  /// Says once per failure that the backup file is out of date.
+  void warnBackupFailed() {
+    final failed = backupStatus?.failed ?? false;
+    if (failed && !backupWarned) {
+      showBankNotice(
+        'Automatic backup failed. Turn it off and on in Settings to choose '
+        'the file again.',
+      );
+    }
+    backupWarned = failed;
+  }
+
+  Future<void> setAutoBackup(bool on) async {
+    final backup = widget.autoBackup!;
+    try {
+      if (on) {
+        final password = await askBackupPassword(context, creating: true);
+        if (password == null || !await backup.choose(password)) return;
+        await runAutoBackup();
+        if (!mounted) return;
+        if (backupStatus?.failed ?? true) {
+          backupWarned = false;
+          warnBackupFailed();
+        } else {
+          showBankNotice('Backup saved to ${backupStatus!.file}.');
+        }
+      } else {
+        await backup.off();
+        await runAutoBackup();
+        if (mounted) {
+          showBankNotice('Automatic backup is off. The file was kept.');
+        }
+      }
+    } on Exception {
+      if (mounted) showBankNotice('Couldn’t change automatic backup.');
+    }
   }
 
   Future<void> setLock(bool on) async {
@@ -1177,7 +1302,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       }
     }
     final balance = shownAccounts
-        .where((a) => a.bankId == null && a.currency == currency)
+        .where((a) => a.currency == currency)
         .fold<int>(0, (sum, a) => sum + a.balance);
     final hidden = planned.length - shown.length;
     return [
@@ -1397,33 +1522,43 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (reminderTime case final time?) {
       unawaited(widget.reminder!.schedule(time).catchError((Object _) {}));
     }
-    LaunchActions.listen(requestAdd);
+    unawaited(
+      runAutoBackup().then((_) {
+        if (mounted) warnBackupFailed();
+      }),
+    );
+    LaunchActions.listen(requestLaunch);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       checkForUpdate();
       if (locked) unlock();
-      LaunchActions.initial().then((kind) {
-        if (kind != null && mounted) requestAdd(kind);
+      LaunchActions.initial().then((request) {
+        if (request != null && mounted) requestLaunch(request);
       });
     });
   }
 
-  /// An add request from a shortcut, the tile or the widget that waits for
-  /// the app lock.
-  Kind? pendingAdd;
+  /// A request from a shortcut, the tile, the widget or the bank alert
+  /// notification that waits for the app lock.
+  String? pendingLaunch;
 
-  void requestAdd(Kind kind) {
+  void requestLaunch(String request) {
     final away = backgroundedAt;
     final relocking =
         lockOn &&
         away != null &&
         DateTime.now().difference(away) > const Duration(seconds: 60);
     if (locked || relocking) {
-      pendingAdd = kind;
+      pendingLaunch = request;
       return;
     }
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
-        if (mounted) addManualTransaction(kind: kind);
+        if (!mounted) return;
+        if (request == LaunchActions.alerts) {
+          if (screen != Screen.settings) navigate(Screen.settings);
+        } else if (LaunchActions.kindOf(request) case final kind?) {
+          addManualTransaction(kind: kind);
+        }
       })
       ..scheduleFrame();
   }
@@ -1442,10 +1577,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     }
     final report = monthReport;
     final balanceAccounts = activeAccounts.where(
-      (a) =>
-          a.bankId == null &&
-          a.currency == currency &&
-          !excluded.contains(a.key),
+      (a) => a.currency == currency && !excluded.contains(a.key),
     );
     final balance = balanceAccounts.fold<int>(
       0,
@@ -1478,7 +1610,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) backgroundedAt ??= DateTime.now();
+    if (state == AppLifecycleState.paused) {
+      backgroundedAt ??= DateTime.now();
+      unawaited(runAutoBackup());
+    }
     if (state == AppLifecycleState.resumed) {
       // Relock only after a real absence: the share sheet, file picker and
       // the unlock prompt itself also send the app to the background.
@@ -1491,6 +1626,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         setState(() => locked = true);
         unlock();
       }
+      warnBackupFailed();
       unawaited(refreshBankAlerts());
     }
   }
@@ -1566,29 +1702,34 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       ? time
       : tz.TZDateTime.from(time, widget.reportingZone!);
 
-  /// A transaction in [existing] that may be the same one: the same amount
-  /// and direction on [account] within a week.
+  /// A transaction in [existing] that [alert] may repeat: the same amount
+  /// and direction on [account], and close enough by [mayRepeat].
   Entry? recorded(
+    BankAlert alert,
     Iterable<Entry> existing,
     String account,
     int cents,
     DateTime date, {
     required bool outgoing,
-  }) => existing
-      .where(
-        (entry) =>
-            entry.account.key == account &&
-            entry.kind != Kind.adjustment &&
-            entry.cents == cents &&
-            signedAmount(entry).isNegative == outgoing &&
-            dayGap(entry.date, date) <= 7,
-      )
-      .firstOrNull;
+  }) {
+    final receipts = widget.database.alertReceipts;
+    return existing
+        .where(
+          (entry) =>
+              entry.account.key == account &&
+              entry.kind != Kind.adjustment &&
+              entry.cents == cents &&
+              signedAmount(entry).isNegative == outgoing &&
+              mayRepeat(alert, date, entry, receipts[entry.id]),
+        )
+        .firstOrNull;
+  }
 
   /// Asks before saving an alert that looks already recorded, such as the
   /// second alert for a transfer whose two sides were saved together.
-  Future<bool> confirmNotRecorded(ManualEdit result) async {
+  Future<bool> confirmNotRecorded(BankAlert alert, ManualEdit result) async {
     Entry? find(String account, bool outgoing) => recorded(
+      alert,
       entries,
       account,
       result.cents,
@@ -1661,6 +1802,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final cents = minorUnits(alert.amount, account.currency);
     if (cents <= 0 ||
         recorded(
+              alert,
               existing,
               account.key,
               cents,
@@ -1682,7 +1824,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       existing.add(
         Entry(id, account, date, alert.description, cents, alert.kind),
       );
-    });
+      return id;
+    }, receipt: alert.receipt);
     return true;
   }
 
@@ -1719,6 +1862,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         if (added) manual = db.manualData;
         alertStatus = (
           allowed: current.allowed,
+          notify: current.notify,
           apps: current.apps,
           smsSender: current.smsSender,
           alerts: remaining.reversed.toList(),
@@ -1759,6 +1903,24 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> setAlertNotifications(bool on) async {
+    try {
+      if (on && !(await widget.reminder?.allow() ?? false)) {
+        if (mounted) {
+          showBankNotice(
+            'Notifications are off for Margin. Allow them in Android '
+            'settings first.',
+          );
+        }
+        return;
+      }
+      await widget.bankAlerts!.setNotify(on);
+      await refreshBankAlerts();
+    } on Exception {
+      if (mounted) showBankNotice('Couldn’t change the notification setting.');
+    }
+  }
+
   Future<void> openAlertAccess() async {
     try {
       await widget.bankAlerts!.settings();
@@ -1784,6 +1946,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         setState(
           () => alertStatus = (
             allowed: status.allowed,
+            notify: status.notify,
             apps: status.apps,
             smsSender: status.smsSender,
             alerts: status.alerts.where((item) => item.id != alert.id).toList(),
@@ -1813,7 +1976,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           builder: (dialog) => AlertDialog(
             title: const Text('Add an account for this alert'),
             content: Text(
-              'Set up a local account${alert.currency == null ? '' : ' in ${alert.currency}'} '
+              'Set up an account${alert.currency == null ? '' : ' in ${alert.currency}'} '
               'to track these transactions. Use its opening balance before the '
               'first alert you plan to save.',
             ),
@@ -1901,11 +2064,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         ),
       );
       if (result == null || !mounted) return;
-      if (!await confirmNotRecorded(result) || !mounted) return;
+      if (!await confirmNotRecorded(alert, result) || !mounted) return;
       ensureTracked([result.account, result.to]);
       final db = widget.database;
       var id = '';
-      db.acceptBankAlert(alert.id, () => id = writeManual(null, result));
+      db.acceptBankAlert(
+        alert.id,
+        () => id = writeManual(null, result),
+        receipt: alert.receipt,
+      );
       setState(() {
         manual = db.manualData;
         entryTags = db.entryTags;
@@ -2267,7 +2434,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (locked) return lockScreen();
     checkSubscriptions();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) updateHomeWidget();
+      if (!mounted) return;
+      updateHomeWidget();
+      updateBillReminders();
     });
     final background = c.glass ? Colors.transparent : c.canvas;
     final foreground = c.ink;
@@ -3513,6 +3682,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       onAddAccount: addAccount,
       onOpenTransactions: () => navigate(Screen.transactions),
       thisMonth: accountMonthTotals(),
+      cardDetails: widget.database.cardDetails,
+      today: today,
       onOpenAccount: (account) =>
           navigate(Screen.transactions, account: account),
     ),
@@ -3662,9 +3833,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       showBankNotice('Sample accounts can’t be edited.');
       return;
     }
-    final result = await showAccountEditor(context, account);
-    if (result == null || !mounted) return;
     final db = widget.database;
+    final result = await showAccountEditor(
+      context,
+      account,
+      card: db.cardDetails[account.key] ?? noCardDetails,
+    );
+    if (result == null || !mounted) return;
+    if (!result.delete) db.saveCardDetails(account.key, result.card);
     if (account.manual) {
       if (result.delete) {
         final gone = db.deleteManualAccount(account.key);
@@ -3756,7 +3932,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           currencyHint ?? (sampleMode || currencies.isEmpty ? 'CAD' : currency),
     );
     if (result == null || !mounted) return;
-    widget.database.addManualAccount(
+    final key = widget.database.addManualAccount(
       name: result.name!,
       currency: result.currency!,
       type: result.type,
@@ -3765,6 +3941,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       balance: result.balance,
       today: reportingNow,
     );
+    widget.database.saveCardDetails(key, result.card);
     setState(() {
       manual = widget.database.manualData;
       setWorkspace(false);
@@ -3807,6 +3984,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             onReview: reviewBankAlert,
             onDismiss: dismissAlert,
             onRules: alertStatus == null ? null : manageBankAlertRules,
+            onNotify: setAlertNotifications,
           ),
     onToggleSample: bank.accounts.isEmpty && manual.accounts.isEmpty
         ? null
@@ -3837,6 +4015,25 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onLock: widget.appLock == null ? null : setLock,
     reminder: reminderTime?.format(context),
     onReminder: widget.reminder == null ? null : setReminder,
+    billReminders: billReminders,
+    onBillReminders: widget.reminder == null || sampleMode
+        ? null
+        : setBillReminders,
+    autoBackupOn: backupStatus?.file != null,
+    autoBackup: switch (backupStatus) {
+      (file: _?, last: _, failed: true, encrypted: _) =>
+        'Last backup failed. Turn off and on to choose the file again.',
+      (file: final file?, :final last, failed: false, :final encrypted) => [
+        file,
+        if (encrypted) 'Encrypted',
+        if (last != null) 'Saved ${formatWhen(last)}',
+      ].join(' · '),
+      _ => null,
+    },
+    onAutoBackup:
+        widget.autoBackup == null || backupStatus == null || sampleMode
+        ? null
+        : setAutoBackup,
     onHideBalance: (on) {
       widget.database.setSetting('hideBalance', on ? 'true' : null);
       setState(() => hideBalance = on);
@@ -4008,9 +4205,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       final add = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          title: const Text('Add a manual account first'),
+          title: const Text('Add an account first'),
           content: const Text(
-            'Add a local account, such as Cash, to enter transactions.',
+            'Transactions belong to an account, such as Cash.',
           ),
           actions: [
             TextButton(
@@ -4211,10 +4408,24 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   Future<void> restoreData() async {
     final picked = await FilePicker.pickFile();
     if (picked == null || !mounted) return;
-    final Object? data;
+    Object? data;
     final Map<String, List<Object?>> tables;
     try {
       data = jsonDecode(utf8.decode(await picked.readAsBytes()));
+      if (data case {'app': 'mybudget', 'encrypted': true}
+          when widget.autoBackup != null) {
+        if (!mounted) return;
+        final password = await askBackupPassword(context, creating: false);
+        if (password == null) return;
+        final opened = await widget.autoBackup!.decrypt(data as Map, password);
+        if (opened == null) {
+          if (mounted) {
+            showBankNotice('Wrong password, or the backup is damaged.');
+          }
+          return;
+        }
+        data = jsonDecode(opened);
+      }
       tables = widget.database.readBackup(data);
     } on FormatException catch (error) {
       showBankNotice(
@@ -4232,7 +4443,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       builder: (dialog) => AlertDialog(
         title: const Text('Replace all data?'),
         content: Text(
-          'The backup has $count manual transactions and $accountCount '
+          'The backup has $count tracked transactions and $accountCount '
           'saved accounts, plus your categories, rules, edits, budgets and '
           'archived bank history. Everything in Margin’s budget is replaced. '
           'Set up alert sources again on a new phone.',
@@ -4544,7 +4755,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                             ? 'Not counted as spending: the card’s purchases are.'
                             : 'Left out of income and spending.',
                         if (entry.pending && manual.accounts.isNotEmpty)
-                          'Manual accounts are available once it posts.',
+                          'Tracked accounts are available once it posts.',
                       ].join(' '),
                       helperMaxLines: 3,
                     ),

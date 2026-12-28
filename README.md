@@ -1,12 +1,12 @@
 # Margin
 
-Margin is a phone-first money manager for Android. Add transactions by hand, review alerts, or automatically save alerts that match an account rule. Budget data lives in SQLite on the phone. Start with fictional sample data or add a local account to track your activity.
+Margin is a phone-first money manager for Android. Add transactions by hand, review alerts, or automatically save alerts that match an account rule. Budget data lives in SQLite on the phone. Start with fictional sample data or add an account to track your activity.
 
 ## Features
 
 - Monthly overview of income, spending and net cash flow per currency. Each total opens its transactions.
 - Categories with colors and unique icons, a spending chart, and category detail.
-- Archived bank accounts and local accounts, each with a color and icon. You can show or hide each one, and mark it as a bank account or credit card.
+- Tracked and archived accounts, each with a color and icon. You can show or hide each one, and set its type. Credit cards can show their limit and due date.
 - Transfers and credit card payments between accounts, detected automatically and kept out of income and spending.
 - A + button for manual expenses, income, transfers and balance adjustments.
 - Tags, category rules, and categories learned from your own edits. See [categorization](docs/design/categorization.md).

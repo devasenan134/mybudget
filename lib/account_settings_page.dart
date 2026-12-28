@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:intl/intl.dart';
@@ -38,7 +40,7 @@ class AccountSettingsPage extends StatelessWidget {
       children: [
         Text(
           'Accounts you switch off are hidden from Accounts, the overview, '
-          'the chart and Transactions. They keep syncing and can still be '
+          'the chart and Transactions. They can still be '
           'the other side of a transfer.',
           style: TextStyle(color: c.muted),
         ),
@@ -80,7 +82,7 @@ class AccountSettingsPage extends StatelessWidget {
                   subtitle: Text(
                     [
                       account.type.label,
-                      account.manual ? 'Manual' : account.institution,
+                      account.manual ? null : account.institution ?? 'Archived',
                       account.currency,
                     ].nonNulls.join(' · '),
                   ),
@@ -121,6 +123,7 @@ class AccountEdit {
     required this.iconKey,
     this.currency,
     this.balance = 0,
+    this.card = noCardDetails,
   }) : delete = false;
 
   const AccountEdit.delete()
@@ -130,6 +133,7 @@ class AccountEdit {
       iconKey = '',
       currency = null,
       balance = 0,
+      card = noCardDetails,
       delete = true;
 
   /// Null keeps the bank's name.
@@ -143,6 +147,9 @@ class AccountEdit {
   final String? currency;
   final int balance;
 
+  /// Empty unless [type] is a credit card.
+  final CardDetails card;
+
   /// Delete this manual account and its transactions.
   final bool delete;
 }
@@ -154,6 +161,7 @@ Future<AccountEdit?> showAccountEditor(
   BuildContext context,
   Account? account, {
   String defaultCurrency = 'CAD',
+  CardDetails card = noCardDetails,
 }) {
   final adding = account == null;
   var name = account?.name ?? '';
@@ -165,8 +173,16 @@ Future<AccountEdit?> showAccountEditor(
           .firstOrNull
           ?.key ??
       (type == AccountType.card ? 'card' : 'bank');
-  var currency = defaultCurrency;
+  var currency = account?.currency ?? defaultCurrency;
   var balanceText = '';
+  var limitText = switch (card.limit) {
+    final limit? =>
+      (limit / math.pow(10, currencyDigits(currency))).toStringAsFixed(
+        currencyDigits(currency),
+      ),
+    null => '',
+  };
+  var dueText = '${card.dueDay ?? ''}';
   String? problem;
   AccountType shownType() =>
       type ?? guessAccountType(name, accountIcons[iconKey]);
@@ -219,7 +235,7 @@ Future<AccountEdit?> showAccountEditor(
                 const SizedBox(height: 4),
                 Text(
                   [
-                    account.manual ? 'Manual account' : account.institution,
+                    account.manual ? null : account.institution ?? 'Archived',
                     account.currency,
                     formatMoney(account.balance, account.currency),
                   ].nonNulls.join(' · '),
@@ -299,6 +315,39 @@ Future<AccountEdit?> showAccountEditor(
                 ],
                 onChanged: (value) => update(() => type = value),
               ),
+              if (shownType() == AccountType.card) ...[
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        initialValue: limitText,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Credit limit',
+                          helperText: 'Optional',
+                        ),
+                        onChanged: (value) => limitText = value,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        initialValue: dueText,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Payment due day',
+                          helperText: 'Optional, 1 to 31',
+                        ),
+                        onChanged: (value) => dueText = value.trim(),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 20),
               const Text(
                 'Color',
@@ -352,9 +401,35 @@ Future<AccountEdit?> showAccountEditor(
                       return;
                     }
                   }
+                  var card = noCardDetails;
+                  if (shownType() == AccountType.card) {
+                    final cleaned = limitText.replaceAll(RegExp(r'[\s,$]'), '');
+                    int? limit;
+                    try {
+                      limit = cleaned.isEmpty
+                          ? null
+                          : minorUnits(cleaned, currency);
+                    } on FormatException {
+                      limit = 0;
+                    }
+                    final dueDay = dueText.isEmpty
+                        ? null
+                        : int.tryParse(dueText) ?? 0;
+                    final error = limit != null && limit <= 0
+                        ? 'Enter the credit limit as a number above 0.'
+                        : dueDay != null && (dueDay < 1 || dueDay > 31)
+                        ? 'Enter a due day from 1 to 31.'
+                        : null;
+                    if (error != null) {
+                      update(() => problem = error);
+                      return;
+                    }
+                    card = (limit: limit, dueDay: dueDay);
+                  }
                   Navigator.pop(
                     sheet,
                     AccountEdit(
+                      card: card,
                       name: name.isNotEmpty ? name : null,
                       type: shownType(),
                       color: color,

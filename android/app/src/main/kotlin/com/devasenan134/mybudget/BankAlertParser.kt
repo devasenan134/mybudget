@@ -14,6 +14,8 @@ internal data class ParsedBankAlert(
     val postedDate: String? = null,
     /** card, own or other for a transfer or payment; see parseMovement. */
     val movement: String? = null,
+    /** The alert reports posting, as opposed to the purchase itself. */
+    val posted: Boolean = false,
 )
 
 private val unrelated = Regex(
@@ -47,6 +49,7 @@ private val accountSuffix = Regex(
 private val postedDate = Regex(
     """\bposted(?:\s+on|\s+date)?\s*:?\s+(\d{4}-\d{2}-\d{2}|[A-Z]{3,9} \d{1,2}, \d{4})\b""", RegexOption.IGNORE_CASE,
 )
+private val postedWord = Regex("""\bposted\b""", RegexOption.IGNORE_CASE)
 private val unposted = Regex("""\b(?:pending|authori[sz](?:ed|ation)|approved|not (?:yet )?posted)\b""", RegexOption.IGNORE_CASE)
 
 private val bankDateFormats = listOf("MMM d, uuuu", "MMMM d, uuuu").map { pattern ->
@@ -157,11 +160,14 @@ internal fun parseBankAlert(title: String, body: String, source: String? = null)
     val date = if (unposted.containsMatchIn(text)) null else
         postedDate.findAll(text).map { it.groupValues[1] }.distinct().singleOrNull()
             ?.let(::parsePostedDate)
+    val posted = !unposted.containsMatchIn(text) && postedWord.containsMatchIn(text)
     if (movement != null) {
         val (label, direction, type) = movement
         return ParsedBankAlert(
-            amount, suffix ?: prefix, label.take(80), direction, account, date, type,
+            amount, suffix ?: prefix, label.take(80), direction, account, date, type, posted,
         )
     }
-    return ParsedBankAlert(amount, suffix ?: prefix, name?.take(80) ?: label, kind, account, date)
+    return ParsedBankAlert(
+        amount, suffix ?: prefix, name?.take(80) ?: label, kind, account, date, posted = posted,
+    )
 }

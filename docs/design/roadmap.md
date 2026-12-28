@@ -1,6 +1,6 @@
 # Margin roadmap
 
-Phases 1 to 8 have shipped, except Loans, which was dropped, and the feature table marks the few parts still to do. [Next](#next) lists what may come after 1.5.0. The [changelog](../../CHANGELOG.md) says what each release changed, and the [decision records](../adr/) say why.
+Phases 1 to 8 have shipped, except Loans, which was dropped, and the feature table marks the few parts still to do. [Next](#next) lists what may come after 2.0.0. The [changelog](../../CHANGELOG.md) says what each release changed, and the [decision records](../adr/) say why.
 
 ## What Margin already has
 
@@ -17,19 +17,12 @@ Phases 1 to 8 have shipped, except Loans, which was dropped, and the feature tab
 
 ## Next
 
-These came from a review of the code on 2026-12-27. Categories on tracked accounts, subscription detection, transfer and payment alerts, Pay and Set balance came from the same review and shipped in 1.5.0. The rest are candidates, not commitments. The first two are the suggested next step.
+These came from a review of the code on 2026-12-27. Categories on tracked accounts, subscription detection, transfer and payment alerts, Pay and Set balance came from the same review and shipped in 1.5.0. Alert notifications, automatic backup, matching totals, the duplicate check, bill reminders, credit card details and the wording cleanup shipped in 2.0.0. The rest are candidates, not commitments.
 
 | Candidate | Why |
 | --- | --- |
-| Notification when an alert needs review | Margin mentions a captured alert only once it is opened |
-| Automatic backup | Backup is manual and unencrypted, so a lost phone loses everything since the last one |
-| Same totals everywhere | Total balance on Accounts and the widget count tracked accounts only, while Overview also counts last imported balances |
-| Smarter duplicate check | The same amount on one account within 7 days always needs review, such as a daily coffee |
-| Remove leftover sync wording | Some screens still mention syncing, which ended in 1.3.0 |
-| Bill reminders | Planned payments send no notification before they are due |
 | Budget warnings | Budgets send no notification near or over the limit |
 | Faster entry | Suggest past merchants with their category, and duplicate a transaction |
-| Credit card details | Limit, amount used and due date |
 | Safe to spend | Chequing minus upcoming payments and card balances |
 | Monthly trends | Compare spending by category with earlier months |
 | Split a transaction | One receipt across several categories |
@@ -93,3 +86,5 @@ These came from a review of the code on 2026-12-27. Categories on tracked accoun
 6. **Account types.** The user chooses Chequing, Savings, Credit card or Other. Other keeps cash, loans and investments out of the Overview balances.
 7. **Overview balances include archived accounts** at their last imported balance, with a note, so a panel is never blank just because an account isn't tracked.
 8. **Categories stay suggestions until saved.** See [categorization](categorization.md#order).
+9. **Automatic backup** rewrites one file the user picks, when Margin goes to the background with changed data. One file works with cloud apps, which Android's folder picker doesn't offer. The cost is that no older version is kept, so Margin never backs up when it has no accounts. The password is optional.
+10. **Notifications are opt-in and show no amounts**, because the lock screen can show them. Bill reminders name the bill.

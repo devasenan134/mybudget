@@ -18,8 +18,13 @@ class Inbox extends BankAlerts {
   final List<BankAlert> alerts;
 
   @override
-  Future<BankAlertStatus> status() async =>
-      (allowed: true, apps: {'bank'}, smsSender: '', alerts: [...alerts]);
+  Future<BankAlertStatus> status() async => (
+    allowed: true,
+    notify: false,
+    apps: {'bank'},
+    smsSender: '',
+    alerts: [...alerts],
+  );
 
   @override
   Future<void> dismiss(String id) async =>

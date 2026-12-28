@@ -20,6 +20,7 @@ class TestAlerts extends BankAlerts {
   @override
   Future<BankAlertStatus> status() async => (
     allowed: allowed,
+    notify: false,
     apps: {'com.cibc.android.mobi'},
     smsSender: smsSender,
     alerts: [...inbox],

@@ -2,6 +2,17 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## 2.0.0 (build 5033)
+
+- **Automatic backup** in Settings → Data keeps one backup file up to date, on the phone or in a cloud app you pick. An optional password encrypts it. Margin tells you if a backup fails.
+- **Notify me about waiting alerts** in Settings → Bank alerts shows a silent notification when alerts are waiting. Tap it to open the inbox.
+- Settings → Bank alerts explains why Android 15 and later can hide alerts that show card digits, and which setting to change.
+- **Bill reminders** in Settings → Planning tell you around 9:00 the day before a planned expense or card payment is due.
+- Credit cards can have a limit and a payment due day. Accounts shows how much of the limit is used and the next due date.
+- Total balance on Accounts, the balance widget and Planned payments now include restored accounts at their last imported balance, like Overview.
+- The duplicate check uses the merchant, time and source, so the same purchase on different days is added by auto-add rules instead of waiting for review.
+- Settings no longer mentions syncing, and accounts are no longer called manual or local.
+
 ## 1.5.0 (build 5032)
 
 - Choose an account type in Settings → Accounts: Chequing, Savings, Credit card, or Other for cash, loans and investments.

@@ -82,6 +82,14 @@ The date the bank posted a transaction, in the **Reporting time zone**. It decid
 A named, colored label on a transaction. A transaction can have several, and they never change totals.
 _Avoid_: label, hashtag
 
+**Credit limit**:
+The most a credit card lets the user owe, entered by the user. The amount owed divided by it is the share used.
+_Avoid_: card balance, budget
+
+**Payment due day**:
+The day of the month a credit card payment is due, entered by the user. In a shorter month it is the last day.
+_Avoid_: statement date, due date (one month's date)
+
 ## Bank alerts
 
 **Bank alert**:
@@ -91,6 +99,10 @@ _Avoid_: notification, sync, import
 **Alert source**:
 An app or text sender whose notifications Margin may read.
 _Avoid_: connected bank
+
+**Possible duplicate**:
+A **Bank alert** that may report money already recorded: the same account, amount and direction within a week. Two purchase alerts from one **Alert source** more than ten minutes apart are separate purchases, not duplicates.
+_Avoid_: repeat, copy
 
 **Auto-add rule**:
 The user's link from an **Alert source** and the last four digits in its alerts to one **Tracked account**, which lets matching alerts save without review. Transfers and payments always wait for review.
@@ -151,6 +163,10 @@ _Avoid_: bill, recurring transaction
 A **Planned payment** Margin adds by itself for a merchant charged at regular intervals in a subscriptions category. Deleting one keeps that merchant from being added again.
 _Avoid_: recurring charge
 
+**Bill reminder**:
+A phone notification the day before a planned expense or credit card payment is due.
+_Avoid_: daily reminder (the nudge to check transactions), alert
+
 **Budget**:
 A monthly limit on **Spending** in one currency, for chosen **Categories** or for all of them.
 _Avoid_: limit, envelope
@@ -164,6 +180,10 @@ _Avoid_: savings account, budget
 **Backup**:
 One file holding all of Margin's budget data, which replaces everything when restored. It leaves out **Alert sources** and alerts awaiting review.
 _Avoid_: sync, export (export means the transactions CSV)
+
+**Automatic backup**:
+A **Backup** Margin keeps up to date by itself in one file the user chose, encrypted when they set a password.
+_Avoid_: sync, cloud backup
 
 **App lock**:
 The phone's own fingerprint, face or PIN prompt, shown when Margin opens or returns after more than a minute away.

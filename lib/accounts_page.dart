@@ -8,6 +8,7 @@ import 'wallet_models.dart';
 
 import 'ivy_style.dart';
 import 'motion.dart';
+import 'planned.dart' show nextDayOfMonth;
 import 'privacy.dart';
 
 /// Default card colors, picked from the account key so each keeps its color.
@@ -37,6 +38,8 @@ class AccountsPage extends StatelessWidget {
     this.onAddAccount,
     this.onOpenTransactions,
     this.thisMonth = const {},
+    this.cardDetails = const {},
+    this.today,
   });
 
   /// Opens every transaction; the total balance card is the way in.
@@ -45,6 +48,12 @@ class AccountsPage extends StatelessWidget {
   /// Posted money in and out this calendar month per [Account.key],
   /// transfers left out.
   final Map<String, ({int income, int expenses})> thisMonth;
+
+  /// Limits and due days of credit cards per [Account.key].
+  final Map<String, CardDetails> cardDetails;
+
+  /// Null uses the phone's date.
+  final DateTime? today;
 
   /// Accounts switched on in Settings › Accounts.
   final List<Account> accounts;
@@ -57,25 +66,19 @@ class AccountsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tracked = accounts
-        .where((account) => account.bankId == null)
-        .toList();
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (tracked.isNotEmpty)
-          _BalanceSummary(tracked, onTap: onOpenTransactions)
-        else if (accounts.isNotEmpty)
-          TextButton(
-            onPressed: onOpenTransactions,
-            child: const Text('Transactions'),
-          ),
+        if (accounts.isNotEmpty)
+          _BalanceSummary(accounts, onTap: onOpenTransactions),
         for (final account in accounts)
           _AccountCard(
             account: account,
             color: accountColor(account),
             month: thisMonth[account.key],
+            details: account.isCard ? cardDetails[account.key] : null,
+            today: today ?? DateTime.now(),
             onOpen: () => onOpenAccount(account),
           ),
         if (hiddenCount > 0 || accounts.isEmpty)
@@ -207,6 +210,11 @@ class _BalanceSummary extends StatelessWidget {
                 ],
               ),
             ),
+          if (accounts.any((account) => account.bankId != null))
+            Text(
+              'Includes last imported balances.',
+              style: TextStyle(color: context.ivy.muted, fontSize: 12.5),
+            ),
         ],
       ),
     );
@@ -223,12 +231,16 @@ class _AccountCard extends StatelessWidget {
     required this.account,
     required this.color,
     required this.month,
+    required this.details,
+    required this.today,
     required this.onOpen,
   });
 
   final Account account;
   final Color color;
   final ({int income, int expenses})? month;
+  final CardDetails? details;
+  final DateTime today;
   final VoidCallback onOpen;
 
   @override
@@ -344,7 +356,66 @@ class _AccountCard extends StatelessWidget {
                 ],
               ),
             ),
+          if (details case final details?)
+            _CreditDetails(account: account, details: details, today: today),
           const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+}
+
+/// How much of a card's limit is used, and when its payment is due.
+class _CreditDetails extends StatelessWidget {
+  const _CreditDetails({
+    required this.account,
+    required this.details,
+    required this.today,
+  });
+
+  final Account account;
+  final CardDetails details;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ivy;
+    final used = math.max(0, -account.balance);
+    final hidden = Privacy.hides(context, Secret.balance);
+    String money(int cents) => formatMoney(cents, account.currency);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (details.limit case final limit?) ...[
+            if (hidden)
+              Text('Limit ${money(limit)}', style: TextStyle(color: c.ink))
+            else ...[
+              Text(
+                '${money(used)} of ${money(limit)} used · '
+                '${(used * 100 / limit).round()}%',
+                style: TextStyle(color: c.ink, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              ExcludeSemantics(
+                child: LinearProgressIndicator(
+                  value: (used / limit).clamp(0, 1).toDouble(),
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(3),
+                  color: used > limit ? ivyRed : accountColor(account),
+                  backgroundColor: c.muted.withValues(alpha: 0.2),
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
+          ],
+          if (details.dueDay case final day?)
+            Text(
+              'Payment due '
+              '${DateFormat.MMMd().format(nextDayOfMonth(day, today))}',
+              style: TextStyle(color: c.muted),
+            ),
         ],
       ),
     );

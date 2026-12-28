@@ -36,6 +36,11 @@ class SettingsPage extends StatelessWidget {
     this.onLock,
     this.reminder,
     this.onReminder,
+    this.billReminders = false,
+    this.onBillReminders,
+    this.autoBackup,
+    this.autoBackupOn = false,
+    this.onAutoBackup,
     this.themeMode = ThemeMode.system,
     this.onThemeMode,
     this.onAccounts,
@@ -93,6 +98,15 @@ class SettingsPage extends StatelessWidget {
   /// The reminder time, or null when off; null [onReminder] hides it.
   final String? reminder;
   final ValueChanged<bool>? onReminder;
+
+  /// Null [onBillReminders] hides the switch.
+  final bool billReminders;
+  final ValueChanged<bool>? onBillReminders;
+
+  /// What automatic backup last did; null [onAutoBackup] hides it.
+  final String? autoBackup;
+  final bool autoBackupOn;
+  final ValueChanged<bool>? onAutoBackup;
 
   @override
   Widget build(BuildContext context) {
@@ -155,7 +169,7 @@ class SettingsPage extends StatelessWidget {
               Icons.rule,
               'Rules',
               onManageRules,
-              subtitle: 'Categorize bank transactions by description',
+              subtitle: 'Categorize transactions by description',
             ),
           if (onManageTags != null)
             link(
@@ -172,6 +186,16 @@ class SettingsPage extends StatelessWidget {
               'Planned payments',
               onManagePlanned,
               subtitle: 'Bills, paydays and subscriptions',
+            ),
+          if (onBillReminders != null)
+            toggle(
+              Icons.notification_important_outlined,
+              'Bill reminders',
+              billReminders,
+              onBillReminders,
+              subtitle:
+                  'Around 9:00 the day before a planned expense or card '
+                  'payment is due',
             ),
           if (onManageBudgets != null)
             link(
@@ -292,6 +316,15 @@ class SettingsPage extends StatelessWidget {
               'Import categories',
               onImport,
               subtitle: 'Apply types and categories from an edited CSV',
+            ),
+          if (onAutoBackup != null)
+            toggle(
+              Icons.cloud_sync_outlined,
+              'Automatic backup',
+              autoBackupOn,
+              onAutoBackup,
+              subtitle:
+                  autoBackup ?? 'Keep one backup file up to date by itself',
             ),
           if (onBackup != null)
             link(

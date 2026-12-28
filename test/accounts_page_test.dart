@@ -56,9 +56,11 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(host(page()));
-    expect(find.text(cad.format(-642.19)), findsWidgets);
+    // The archived account counts at its last imported balance.
+    expect(find.text(cad.format(3593.61)), findsOneWidget);
+    expect(find.text('Includes last imported balances.'), findsOneWidget);
     expect(find.text(usd.format(680)), findsWidgets);
-    expect(find.text('CAD · 1 account'), findsOneWidget);
+    expect(find.text('CAD · 2 accounts'), findsOneWidget);
     expect(find.text('USD · 1 account'), findsOneWidget);
   });
 
@@ -132,8 +134,7 @@ void main() {
         page(accounts: const [chequing], onOpenTransactions: () => opened++),
       ),
     );
-    expect(find.text('Total balance'), findsNothing);
-    await tester.tap(find.text('Transactions'));
+    await tester.tap(find.text('Total balance'));
     expect(opened, 1);
   });
 
@@ -155,6 +156,7 @@ void main() {
         BankAlertsCard(
           status: (
             allowed: false,
+            notify: false,
             apps: {'com.bmo.mobile'},
             smsSender: '',
             alerts: [],

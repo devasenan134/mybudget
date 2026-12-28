@@ -1,6 +1,7 @@
 package com.devasenan134.mybudget
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.provider.Settings
 import android.provider.Telephony
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.flutter.plugin.common.MethodCall
@@ -76,10 +78,46 @@ class BankAlerts : NotificationListenerService() {
                 .put("kind", alert.kind)
                 .put("accountSuffix", alert.accountSuffix)
                 .put("postedDate", alert.postedDate)
+                .put("posted", alert.posted)
                 .put("movement", alert.movement))
             prefs.edit().putString("queue", queue.toString())
                 .putString("seen", seen.toString()).apply()
+            if (prefs.getBoolean("notify", false)) notifyWaiting(this, queue.length())
         }
+    }
+}
+
+private const val WAITING_ID = 100
+
+/**
+ * One silent notification for the whole inbox: the bank's own alert already
+ * made a sound. It names no amount or merchant.
+ */
+private fun notifyWaiting(context: Context, count: Int) {
+    val manager = NotificationManagerCompat.from(context)
+    if (!manager.areNotificationsEnabled()) return
+    val channel = "bank_alerts"
+    manager.createNotificationChannel(
+        NotificationChannelCompat.Builder(channel, NotificationManagerCompat.IMPORTANCE_LOW)
+            .setName("Bank alerts to add")
+            .setDescription("Shown when a bank alert is waiting in Margin")
+            .build(),
+    )
+    val open = PendingIntent.getActivity(
+        context, WAITING_ID, MainActivity.addIntent(context, "alerts"),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+    try {
+        manager.notify(WAITING_ID, NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(
+                if (count == 1) "1 bank alert waiting" else "$count bank alerts waiting")
+            .setContentText("Open Margin to add or review")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build())
+    } catch (_: SecurityException) {
+        // Permission was withdrawn in between; the inbox still has the alert.
     }
 }
 
@@ -106,13 +144,23 @@ internal class BankAlertsChannel(private val activity: MainActivity) :
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         val prefs = alertsPreferences(activity)
         when (call.method) {
-            "status" -> result.success(mapOf(
+            "status" -> {
+                // Margin is open, so the inbox speaks for itself.
+                NotificationManagerCompat.from(activity).cancel(WAITING_ID)
+                result.success(mapOf(
+                "notify" to (prefs.getBoolean("notify", false) &&
+                    NotificationManagerCompat.from(activity).areNotificationsEnabled()),
                 "allowed" to (activity.packageName in
                     NotificationManagerCompat.getEnabledListenerPackages(activity)),
                 "apps" to selectedApps(activity).toList(),
                 "smsSender" to prefs.getString("smsSender", ""),
                 "alerts" to synchronized(queueLock) { queue(activity).toString() },
-            ))
+                ))
+            }
+            "notify" -> {
+                prefs.edit().putBoolean("notify", call.arguments == true).apply()
+                result.success(null)
+            }
             "apps" -> result.success(launchableApps())
             "sources" -> {
                 val installed = launchableApps().mapNotNull { it["id"] }.toSet()

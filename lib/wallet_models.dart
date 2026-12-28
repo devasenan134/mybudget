@@ -21,6 +21,12 @@ enum AccountType {
   static AccountType? parse(Object? saved) => values.asNameMap()[saved];
 }
 
+/// A credit card's limit in minor units and the day of the month its payment
+/// is due, both optional.
+typedef CardDetails = ({int? limit, int? dueDay});
+
+const CardDetails noCardDetails = (limit: null, dueDay: null);
+
 class Account {
   const Account(
     this.name,

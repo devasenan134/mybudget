@@ -2,7 +2,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:material_ui/material_ui.dart' show TimeOfDay;
 import 'package:timezone/timezone.dart' as tz;
 
-/// The daily "review your transactions" notification.
+/// The daily "review your transactions" notification and bill reminders.
 class Reminder {
   Reminder(this.zone);
 
@@ -71,6 +71,42 @@ class Reminder {
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time,
     );
+  }
+
+  /// Bill reminders use [_firstBill] and the ids after it.
+  static const _firstBill = 1000;
+
+  /// Replaces every bill reminder: from 9:00 (Android may take up to an
+  /// hour longer) the day before each due date in
+  /// [bills]. Names only, since the lock screen may show them. An empty list
+  /// removes them all.
+  Future<void> scheduleBills(
+    List<({DateTime due, List<String> names})> bills,
+  ) async {
+    await _android();
+    // Only pending ones: one already on screen stays until it's read.
+    for (final request in await _plugin.pendingNotificationRequests()) {
+      if (request.id >= _firstBill) await _plugin.cancel(id: request.id);
+    }
+    final now = tz.TZDateTime.now(zone);
+    for (final (index, (:due, :names)) in bills.indexed) {
+      final at = tz.TZDateTime(zone, due.year, due.month, due.day - 1, 9);
+      if (!at.isAfter(now)) continue;
+      await _plugin.zonedSchedule(
+        id: _firstBill + index,
+        scheduledDate: at,
+        title: 'Due tomorrow',
+        body: names.join(', '),
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'bill_reminders',
+            'Bill reminders',
+            channelDescription: 'The day before a planned payment is due',
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
   }
 
   Future<void> cancel() async {
