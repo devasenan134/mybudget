@@ -1,10 +1,12 @@
 # Categorization
 
-How MyBudget decides a transaction's type and category, and what Needs review shows. The code is in `classification()` in `lib/main.dart`, `lib/transfers.dart`, `lib/rules.dart` and `lib/learning.dart`.
+How Margin decides a transaction's type and category, and what Needs review shows. The code is in `classification()` in `lib/main.dart`, `lib/transfers.dart`, `lib/rules.dart` and `lib/learning.dart`.
 
 ## Order
 
 A transaction on a **tracked account**, whether typed in or saved from an alert, is classified by its own row. An expense without a category or an unclassified deposit is still open (`Entry.open`), and steps 3 and 4 below apply to it. Saving it in the editor stores the choice in the row.
+
+The suggestion is worked out each time and isn't written to the row, so changing a rule updates every open transaction, past ones included. The cost is that Uncategorized can't be a final choice: a matching rule or learned category still applies.
 
 For an **imported bank transaction**, the first of these that applies wins:
 
