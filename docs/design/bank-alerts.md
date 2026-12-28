@@ -4,7 +4,7 @@ Margin captures new notifications through an Android notification listener. It p
 
 ## Capture and review
 
-The same on-device parser runs for every source. It recognizes explicit card purchases, withdrawals, deposits and refunds in English when the text contains one unambiguous monetary amount. The inbox keeps a source, amount, timestamp, transaction type and short description. It does not keep complete notification bodies. Generic notices, declines, payment and transfer alerts, security alerts, and alerts with multiple amounts are skipped. Dollar amounts without an explicit currency use the currency of the account selected during review.
+The on-device parser recognizes explicit card purchases, withdrawals, deposits and refunds in English when the text contains one unambiguous monetary amount. It also recognizes some purchase wording specific to Google Wallet. The inbox keeps the source, amount, timestamp, transaction type and short description, with the card or account suffix and posting date when available. Generic notices, declines, card-payment and transfer alerts, security alerts, and alerts with multiple amounts are skipped. Dollar amounts without an explicit currency use the currency of the account selected during review.
 
 The queue holds the 500 newest drafts. Reposts with the same Android notification identity and event timestamp are ignored. A bank that sends the same purchase by app notification and text can produce two drafts. Enable one delivery channel per account or dismiss the second draft during review.
 
@@ -12,7 +12,7 @@ Drafts awaiting review have no effect on balances or reports. Reviewers choose a
 
 ## Automatically save matching alerts
 
-Open **Settings → Bank alerts → Auto-add rules** and link a selected banking app or bank text source and the last four digits displayed in its alerts to a local account. Keep the rule disabled for that combination if the same suffix is used by more than one account. Margin checks for new alerts when it opens, resumes, enters Settings, or you tap **Check inbox**.
+Open **Settings → Bank alerts → Auto-add rules** and link a selected app or bank text sender and the last four digits displayed in its alerts to a tracked account. Keep the rule disabled for that combination if the same suffix is used by more than one account. Margin checks for new alerts when it opens, resumes, enters Settings, or you tap **Check inbox**.
 
 Rules use the date when an alert explicitly says the transaction posted and includes its posting date in ISO or English month-day-year format. **Include alerts before posting** lets a rule use the alert date and count the transaction immediately. Banks can change authorization amounts and dates. An unspecified currency uses the linked account currency. Rules apply to notifications received after setup.
 
@@ -20,7 +20,13 @@ Alerts with no exact rule, a conflicting currency, or a hidden or unavailable ac
 
 ### Google Wallet
 
-Enable purchase notifications in Google Wallet and select it in Margin’s alert sources. Margin reads recognizable Wallet purchase notifications with a single amount. For auto-add, link the last four digits shown in the alert, which may be those of the virtual card. An alert that only says there is a new purchase needs the bank’s separate alert or a manual entry. Adding Google Wallet as a source does not import earlier purchases.
+1. In Google Wallet, open your profile, choose **Wallet settings**, and turn on **Purchase notifications**. [Google Wallet Help](https://support.google.com/wallet/answer/12059878)
+2. In Margin, open **Settings → Bank alerts → Choose sources** and select **Google Wallet**. From **Bank alerts**, enable notification access if it is off.
+3. After a new purchase, tap **Check inbox**. Auto-add needs a rule for **Google Wallet** and the last four digits shown in the notification. These may be from the virtual card. If the notification lacks a posting date, leave it for review or enable **Include alerts before posting** to use the notification date.
+
+**If the purchase is in Needs review**, confirm it on the correct account or dismiss it if its bank alert already recorded it. **If the purchase is missing from the inbox**, check whether Wallet showed an Android notification containing the amount. Margin only receives notification content Android makes available. A Wallet history entry or a generic purchase notification cannot supply the amount. Android can also redact notifications it identifies as containing one-time codes. [Android notification redaction](https://developer.android.com/about/versions/15/behavior-changes-all#otp-redaction)
+
+For a missed purchase, open the card’s account in Margin and choose **Add transaction**. Use **Track this account** first if it is archived. If you report a missed alert, share the notification wording with personal details redacted so the wording and amount format can be checked.
 
 ## History and coverage
 

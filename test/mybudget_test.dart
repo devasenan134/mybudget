@@ -18,9 +18,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Chequing balance'), findsOneWidget);
-    expect(find.text('Credit card balance'), findsOneWidget);
+    expect(find.text('Credit card balance'), findsNothing);
     await tester.drag(find.text('Chequing balance'), const Offset(-220, 0));
     await tester.pumpAndSettle();
+    expect(find.text('Chequing balance'), findsNothing);
+    expect(find.text('Credit card balance'), findsOneWidget);
+    expect(find.text('Spending'), findsOneWidget);
     await tester.tap(find.text('Income'));
     await tester.pumpAndSettle();
     expect(find.text('Income deposits'), findsOneWidget);

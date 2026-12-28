@@ -2546,52 +2546,71 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       OverviewSlides(
         showCashFlow: showOverviewCashFlow,
         onSelect: (show) => setState(() => showOverviewCashFlow = show),
-        balances: AccountBalanceOverview(
-          chequing: balanceTotal((account) => account.isChequing),
-          creditCards: balanceTotal((account) => account.isCard),
+        balances: OverviewBalanceCard(
+          label: 'Chequing balance',
+          icon: Icons.account_balance_outlined,
+          amount: balanceTotal((account) => account.isChequing),
           onAccounts: () => navigate(Screen.accounts),
         ),
-        // New totals arrive from the side the month moved to.
-        cashFlow: AnimatedSwitcher(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 320),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          layoutBuilder: (current, previous) => Stack(
-            alignment: Alignment.topCenter,
-            children: [...previous, ?current],
-          ),
-          transitionBuilder: (child, animation) {
-            final incoming = child.key == ValueKey('${period.label}$currency');
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween(
-                  begin: Offset(0.08 * (incoming ? slideFrom : -slideFrom), 0),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            );
-          },
-          child: KeyedSubtree(
-            key: ValueKey('${period.label}$currency'),
-            child: CashFlowSummary(
-              cashFlow: money(report.netCashFlow),
-              income: money(report.income),
-              spending: money(report.spending),
-              unclassified: report.unclassified == 0
-                  ? null
-                  : money(report.unclassified),
-              onIncome: () =>
-                  navigate(Screen.transactions, line: ReportLine.income),
-              onSpending: () =>
-                  navigate(Screen.transactions, line: ReportLine.spending),
-              onUnclassified: () =>
-                  navigate(Screen.transactions, line: ReportLine.unclassified),
+        cashFlow: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OverviewBalanceCard(
+              label: 'Credit card balance',
+              icon: Icons.credit_card_outlined,
+              amount: balanceTotal((account) => account.isCard),
+              onAccounts: () => navigate(Screen.accounts),
             ),
-          ),
+            const SizedBox(height: 8),
+            // New period totals arrive from the side the month moved to.
+            AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 320),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.topCenter,
+                children: [...previous, ?current],
+              ),
+              transitionBuilder: (child, animation) {
+                final incoming =
+                    child.key == ValueKey('${period.label}$currency');
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween(
+                      begin: Offset(
+                        0.08 * (incoming ? slideFrom : -slideFrom),
+                        0,
+                      ),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                );
+              },
+              child: KeyedSubtree(
+                key: ValueKey('${period.label}$currency'),
+                child: CashFlowSummary(
+                  cashFlow: money(report.netCashFlow),
+                  income: money(report.income),
+                  spending: money(report.spending),
+                  unclassified: report.unclassified == 0
+                      ? null
+                      : money(report.unclassified),
+                  onIncome: () =>
+                      navigate(Screen.transactions, line: ReportLine.income),
+                  onSpending: () =>
+                      navigate(Screen.transactions, line: ReportLine.spending),
+                  onUnclassified: () => navigate(
+                    Screen.transactions,
+                    line: ReportLine.unclassified,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       ?savingsCard(report),

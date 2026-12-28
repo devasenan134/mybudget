@@ -2,6 +2,10 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## 1.4.1 (build 5029)
+
+- Overview shows chequing on the first slide and the credit card total above Income and Spending on the second.
+
 ## 1.4.0 (build 5028)
 
 - Opt in to auto-add rules in Settings → Bank alerts. Link a banking app or text sender and the last four digits in its alerts to a local account.

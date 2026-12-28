@@ -72,42 +72,35 @@ class OverviewSlides extends StatelessWidget {
   }
 }
 
-class AccountBalanceOverview extends StatelessWidget {
-  const AccountBalanceOverview({
+class OverviewBalanceCard extends StatelessWidget {
+  const OverviewBalanceCard({
     super.key,
-    required this.chequing,
-    required this.creditCards,
+    required this.label,
+    required this.icon,
+    required this.amount,
     required this.onAccounts,
   });
 
-  final String? chequing;
-  final String? creditCards;
+  final String label;
+  final IconData icon;
+  final String? amount;
   final VoidCallback onAccounts;
 
   @override
   Widget build(BuildContext context) => Card(
-    child: Column(
-      children: [
-        ListTile(
-          leading: const Icon(Icons.account_balance_outlined),
-          title: const Text('Chequing balance'),
-          subtitle: _amount(chequing),
-          onTap: onAccounts,
-        ),
-        const Divider(height: 1),
-        ListTile(
-          leading: const Icon(Icons.credit_card_outlined),
-          title: const Text('Credit card balance'),
-          subtitle: _amount(creditCards),
-          onTap: onAccounts,
-        ),
-      ],
+    child: ListTile(
+      leading: Icon(icon),
+      title: Text(label),
+      subtitle: amount == null
+          ? const Text('—')
+          : Hideable(
+              Secret.balance,
+              size: 22,
+              child: MoneyText(amount!, size: 22),
+            ),
+      onTap: onAccounts,
     ),
   );
-
-  Widget _amount(String? amount) => amount == null
-      ? const Text('—')
-      : Hideable(Secret.balance, size: 22, child: MoneyText(amount, size: 22));
 }
 
 class CashFlowSummary extends StatelessWidget {

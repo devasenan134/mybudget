@@ -7,7 +7,7 @@ Start here. The [page map](page-map.md) lists later screens. The [glossary](../.
 | Region | Proposed behavior |
 | --- | --- |
 | Period | Show month and currency together, with visible previous/next controls. Tap the month to choose another imported month. Disable arrows at the coverage limits. Keep the selected period visible in a compact header when scrolling. |
-| Overview slides | The first slide shows the total tracked chequing balance and total credit card balance for the selected currency. Each opens Accounts. Swipe or tap Income & spending for the second slide, which shows the existing period panels and net cash flow. |
+| Overview slides | The first slide shows the total tracked chequing balance for the selected currency. Swipe or tap Income & spending for the second slide, which shows the total tracked credit card balance above the period panels and net cash flow. Both balance cards open Accounts. |
 | Income and spending | Use the existing MyBudget tinted cards and directional icons. Each card opens the exact posted entries behind its amount, with period and currency carried over. Show Unclassified inflows when it affects net cash flow. |
 | Spending breakdown | Show a ring with the top three categories; the card opens the Spending chart, which ranks every category and opens its contributing entries. Place data coverage and sync warnings ahead of the breakdown where they are visible without opening settings. Keep the existing Transactions destination for browsing activity. |
 | Motion | Use a short, interruptible header transition driven by scroll state. Keep the currency and month operable throughout. Preserve scroll position after returning from a summary drill-down. Honor reduced motion and keep screen-reader focus steady. |
