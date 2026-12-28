@@ -20,7 +20,7 @@ Nothing is chosen yet. Ideas with no order: an amount keypad and a time of day i
 ## Decisions (2026-12-21)
 
 1. **Storage.** Budget data lives in an on-device SQLite database ([ADR 0002](../adr/0002-store-budget-data-in-sqlite.md)).
-2. **Adding transactions.** Changed in 1.4.2: the + button can add to any shown account, and saving to an archived one starts tracking it ([ADR 0004](../adr/0004-track-archived-accounts-in-place.md)). Imported transactions keep their original amounts and dates. Their category, type and tags can still be edited.
+2. **Adding transactions.** Changed in 1.4.2: the + button can add to any shown account, and saving to an archived one starts tracking it ([ADR 0004](../adr/0004-track-archived-accounts-in-place.md)). Changed in 2.4.0: imported transactions can be edited and deleted too (decision 22).
 3. **Currencies.** Totals stay separate per currency. There is no exchange-rate service and no base currency.
 
 ## Decisions (2026-12-27)
@@ -46,3 +46,4 @@ Nothing is chosen yet. Ideas with no order: an amount keypad and a time of day i
 19. **A split keeps one transaction.** Splits hold only the parts that go elsewhere, so balances, duplicate checks and transfers still see one amount.
 20. **Margin never deletes a duplicate by itself.** Two equal purchases in a week can both be real, so Find duplicates lists pairs and the user decides. Transfers and card payments are left out, because deleting one side also changes the other account.
 21. **Overview is ordered by urgency.** What needs an answer comes first, then this month's spending, then budgets, then what is coming. Budgets and upcoming payments are dropdowns whose closed line says what matters, so a budget that is over is never hidden.
+22. **Imported transactions can be edited and deleted.** The bank's record is kept, so Use original can bring it back, and the account's balance stays as the bank reported it. A deleted one has only a short Undo.

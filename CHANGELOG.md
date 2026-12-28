@@ -2,6 +2,12 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## 2.4.0 (build 5037)
+
+- Imported transactions can be fully edited: description, amount and date, as well as type, category and tags. **Use original** brings back what the bank sent.
+- Imported transactions can be deleted, with Undo. The account balance stays the same, because it came from the bank.
+- **Find duplicates** has an Edit button for each transaction.
+
 ## 2.3.0 (build 5036)
 
 - Overview's spending card draws this month day by day against your usual spending and your budget for all spending. Below it, a bar and amounts show the largest categories.

@@ -1428,6 +1428,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       for (final tag in tagsOf(entry)) '#${tag.name}',
     ],
     money: money,
+    onEdit: editTransaction,
     onDelete: deleteDuplicate,
     onKeepBoth: (pair) => setState(
       () => widget.database.setSetting(
@@ -1455,39 +1456,43 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       db.setSetting(paidEntriesKey, jsonEncode([...paid, kept.id]));
     }
     reloadTracked();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 8),
-          persist: false,
-          content: Text('Deleted ${gone.name}.'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () {
-              if (!mounted) return;
-              try {
-                putBack();
-              } on Object {
-                // Its account or tag was deleted meanwhile.
-                showBankNotice('Couldn’t bring ${gone.name} back.');
-                return;
-              }
-              if (moved) {
-                db.setSetting(
-                  paidEntriesKey,
-                  jsonEncode([
-                    for (final id in paidEntries)
-                      if (id != kept.id) id,
-                  ]),
-                );
-              }
-              reloadTracked();
-            },
-          ),
-        ),
-      );
+    offerUndo('Deleted ${gone.name}.', () {
+      try {
+        putBack();
+      } on Object {
+        // Its account or tag was deleted meanwhile.
+        showBankNotice('Couldn’t bring ${gone.name} back.');
+        return;
+      }
+      if (moved) {
+        db.setSetting(
+          paidEntriesKey,
+          jsonEncode([
+            for (final id in paidEntries)
+              if (id != kept.id) id,
+          ]),
+        );
+      }
+      reloadTracked();
+    });
   }
+
+  void offerUndo(String message, VoidCallback undo) =>
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 8),
+            persist: false,
+            content: Text(message),
+            action: SnackBarAction(
+              label: 'Undo',
+              onPressed: () {
+                if (mounted) undo();
+              },
+            ),
+          ),
+        );
 
   void skipPlanned(PlannedPayment payment, [int count = 1]) {
     advancePlanned(payment, count);
@@ -1982,6 +1987,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         snapshot,
         widget.reportingZone,
         overrides: accountOverrides,
+        changes: widget.database.importedChanges,
       );
       bank = data;
       if (widget.database.refreshMirrors(data.entries)) {
@@ -4350,6 +4356,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             db.snapshot,
             widget.reportingZone,
             overrides: accountOverrides,
+            changes: db.importedChanges,
           );
         }
       });
@@ -4375,6 +4382,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       db.snapshot,
       widget.reportingZone,
       overrides: accountOverrides,
+      changes: db.importedChanges,
     );
     if (mounted) setState(() => bank = data);
   }
@@ -5199,6 +5207,17 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     );
     var parts = const <CategorySplit>[];
     String? problem;
+    // Sample transactions aren't stored, so only their type can change.
+    final bankEntry = sampleMode ? null : importedOriginal(entry.id);
+    final currency = entry.account.currency;
+    String amountOf(Entry entry) => splitDrafts([
+      (category: null, cents: entry.cents),
+    ], currency).single.text;
+    var name = entry.name;
+    var amountText = amountOf(entry);
+    var date = entry.date;
+    // Rebuilds the fields when the original fills them in.
+    var resets = 0;
     final choice = await showModalBottomSheet<Classification>(
       context: context,
       showDragHandle: true,
@@ -5206,12 +5225,33 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       builder: (context) => StatefulBuilder(
         builder: (context, update) => SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            // Keeps the fields above the keyboard.
+            padding: EdgeInsets.fromLTRB(
+              24,
+              0,
+              24,
+              24 + MediaQuery.viewInsetsOf(context).bottom,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                title(entry.name),
+                Row(
+                  children: [
+                    Expanded(child: title(entry.name)),
+                    if (bankEntry != null)
+                      IconButton(
+                        tooltip: 'Delete transaction',
+                        icon: const Icon(Icons.delete_outline, color: ivyRed),
+                        onPressed: () async {
+                          final sure = await confirmDeleteImported(entry);
+                          if (!sure || !context.mounted) return;
+                          Navigator.pop(context);
+                          await deleteImported(entry);
+                        },
+                      ),
+                  ],
+                ),
                 Text(
                   '${entry.account.name} · ${DateFormat.yMMMd().format(entry.date)}',
                 ),
@@ -5243,6 +5283,66 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                       category = kind == Kind.refund ? suggestion : null;
                     }),
                   ),
+                if (bankEntry != null) ...[
+                  TextFormField(
+                    key: ValueKey('name-$resets'),
+                    initialValue: name,
+                    decoration: const InputDecoration(labelText: 'Description'),
+                    onChanged: (value) => name = value.trim(),
+                  ),
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    key: ValueKey('amount-$resets'),
+                    initialValue: amountText,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Amount',
+                      suffixText: currency,
+                    ),
+                    onChanged: (value) => update(() => amountText = value),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.event_outlined),
+                    title: Text(DateFormat.yMMMEd().format(date)),
+                    trailing: const Text('Change'),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: date,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(today.year + 1, 12, 31),
+                      );
+                      if (picked != null) update(() => date = picked);
+                    },
+                  ),
+                  if (name != bankEntry.name ||
+                      typedAmount(amountText, currency) != bankEntry.cents ||
+                      date != bankEntry.date)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'From the bank: ${bankEntry.name}, '
+                            '${money(bankEntry.cents, currency)}, '
+                            '${DateFormat.yMMMd().format(bankEntry.date)}',
+                            style: TextStyle(color: c.muted),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => update(() {
+                            name = bankEntry.name;
+                            amountText = amountOf(bankEntry);
+                            date = bankEntry.date;
+                            resets++;
+                          }),
+                          child: const Text('Use original'),
+                        ),
+                      ],
+                    ),
+                ],
                 DropdownButtonFormField<Kind>(
                   key: ValueKey(kind),
                   initialValue: kind,
@@ -5347,8 +5447,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     drafts: drafts,
                     categories: categories,
                     mainCategory: category,
-                    total: entry.cents,
-                    currency: entry.account.currency,
+                    total: typedAmount(amountText, currency) ?? entry.cents,
+                    currency: currency,
                     onChanged: () => update(() {}),
                   ),
                 ],
@@ -5369,12 +5469,15 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                               counterpart == null)
                       ? null
                       : () {
-                          if (kind == Kind.expense || kind == Kind.refund) {
-                            final read = readSplits(
-                              drafts,
-                              entry.cents,
-                              entry.account.currency,
+                          final cents = typedAmount(amountText, currency);
+                          if (name.isEmpty || cents == null || cents <= 0) {
+                            update(
+                              () => problem = 'Enter a description and amount.',
                             );
+                            return;
+                          }
+                          if (kind == Kind.expense || kind == Kind.refund) {
+                            final read = readSplits(drafts, cents, currency);
                             if (read.problem != null) {
                               update(() => problem = read.problem);
                               return;
@@ -5407,7 +5510,118 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (choice != null && mounted) {
       saveTags(entry.id, selectedTags);
       saveSplits(entry.id, parts);
-      await saveEdit(entry, choice);
+      var saved = entry;
+      if (bankEntry != null) {
+        final cents = typedAmount(amountText, currency)!;
+        final change = (
+          deleted: false,
+          name: name == bankEntry.name ? null : name,
+          cents: cents == bankEntry.cents ? null : cents,
+          date: date == bankEntry.date ? null : date,
+        );
+        changeImported(
+          entry.id,
+          change == (deleted: false, name: null, cents: null, date: null)
+              ? null
+              : change,
+        );
+        saved = bank.entries.firstWhere((e) => e.id == entry.id);
+      }
+      await saveEdit(saved, choice);
     }
+  }
+
+  /// What the bank sent for imported transaction [id].
+  Entry? importedOriginal(String id) => readBankData(
+    widget.database.snapshot,
+    widget.reportingZone,
+  ).entries.where((entry) => entry.id == id).firstOrNull;
+
+  /// Saves [change] (null for the original) and brings linked tracked sides in
+  /// line.
+  void changeImported(String id, ImportedChange? change) {
+    final db = widget.database;
+    db.setImportedChange(id, change);
+    setState(() {
+      bank = readBankData(
+        db.snapshot,
+        widget.reportingZone,
+        overrides: accountOverrides,
+        changes: db.importedChanges,
+      );
+      db.refreshMirrors(bank.entries);
+      manual = db.manualData;
+    });
+  }
+
+  Future<bool> confirmDeleteImported(Entry entry) async {
+    final linked = BudgetDb.rowId(classification(entry).pair ?? '') != null;
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('Delete this transaction?'),
+            content: Text(
+              'It leaves your lists and totals. The balance of '
+              '${entry.account.name} stays the same, because it came from '
+              'the bank.${linked ? ' The other side of the transfer is '
+                        'deleted too, which changes that account’s '
+                        'balance.' : ''}',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Delete'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  /// Hides an imported transaction and offers Undo. Its edit, tags and splits
+  /// stay saved for that.
+  Future<void> deleteImported(Entry entry) async {
+    final db = widget.database;
+    final before = db.importedChanges[entry.id];
+    final pair = classification(entry).pair ?? '';
+    // The tracked side exists only because of this transaction.
+    final putBack = BudgetDb.rowId(pair) == null
+        ? null
+        : db.deleteWithUndo(pair);
+    // An imported other side stays a transfer, without this link.
+    final partner = edits[pair];
+    final unlink = partner?.pair == entry.id;
+    if (unlink) {
+      edits[pair] = Classification(
+        partner!.kind,
+        partner.category,
+        counterpart: partner.counterpart,
+      );
+    }
+    changeImported(entry.id, (
+      deleted: true,
+      name: before?.name,
+      cents: before?.cents,
+      date: before?.date,
+    ));
+    reloadTracked();
+    await persistEdits();
+    if (!mounted) return;
+    offerUndo('Deleted ${entry.name}.', () {
+      try {
+        putBack?.call();
+      } on Object {
+        showBankNotice('Couldn’t bring ${entry.name} back.');
+        return;
+      }
+      if (unlink) edits[pair] = partner!;
+      changeImported(entry.id, before);
+      reloadTracked();
+      unawaited(persistEdits());
+    });
   }
 }

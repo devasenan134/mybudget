@@ -4,14 +4,19 @@ Margin is a phone-first money manager for Android. Add transactions by hand, rev
 
 ## Features
 
-- Monthly overview of income, spending and net cash flow per currency. Each total opens its transactions.
-- Categories with colors and unique icons, a spending chart, and category detail.
+- Monthly overview of balances, income, spending and net cash flow per currency. Each total opens its transactions.
+- A chart of the month's spending, day by day, against your usual spending. See [monthly overview](docs/design/monthly-overview.md).
+- Safe to spend: what is left in chequing after card debt and coming bills.
+- Budgets by category or for all spending, planned payments for bills and paydays, and a savings goal. Reminders and budget warnings are optional.
+- Categories with colors and unique icons, a spending chart, and category detail. One purchase can be split across categories.
 - Tracked and archived accounts, each with a color and icon. You can show or hide each one, and set its type. Credit cards can show their limit and due date.
 - Transfers and credit card payments between accounts, detected automatically and kept out of income and spending.
-- A + button for expenses, income, transfers and balance adjustments.
+- A + button for expenses, income, transfers and balance adjustments. Tap any transaction to edit or delete it.
+- Find duplicates, for transactions saved twice.
 - Tags, category rules, and categories learned from your own edits. See [categorization](docs/design/categorization.md).
-- CSV export, and import of categories or rules.
-- System, light or dark theme.
+- Reports with filters, CSV export, and import of categories or rules.
+- Backup and restore, with an optional automatic backup to one file.
+- App lock, hidden balances, and a system, light or dark theme.
 
 What changed in each version is in the [changelog](CHANGELOG.md). Planned work is in the [roadmap](docs/design/roadmap.md).
 
@@ -35,7 +40,7 @@ Build an installable APK with `flutter build apk --debug`. Run the widget checks
 
 Capture depends on what the bank puts in the notification. It can miss activity, including transactions below a threshold and alerts that require signing in to see their details. A tracked balance is calculated from its starting balance and saved activity. Use **Set balance** on the account page to match it to the bank.
 
-Existing imported history, account settings, category edits and tags carry over on upgrade. Archived accounts show their last imported balance separately from tracked balance totals. To keep using the same account, choose it when you add a transaction. Margin starts tracking it from its last imported balance. To set a different opening balance, open the account under **Accounts** and tap **Track this account** first.
+Existing imported history, account settings, category edits and tags carry over on upgrade. You can edit or delete an imported transaction, which leaves its account's balance as the bank reported it. Archived accounts show their last imported balance separately from tracked balance totals. To keep using the same account, choose it when you add a transaction. Margin starts tracking it from its last imported balance. To set a different opening balance, open the account under **Accounts** and tap **Track this account** first.
 
 For Google Wallet setup, account rules and missing payments, see [Google Wallet troubleshooting](docs/design/bank-alerts.md#google-wallet).
 

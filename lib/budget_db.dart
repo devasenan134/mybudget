@@ -333,6 +333,46 @@ class BudgetDb {
   void saveSnapshot(Map<String, dynamic> value) =>
       _setValue('snapshot', jsonEncode(value));
 
+  /// Changes to imported transactions by [Entry.id].
+  Map<String, ImportedChange> get importedChanges => {
+    for (final MapEntry(:key, :value) in (jsonDecode(
+      setting('importedChanges') ?? '{}',
+    ) as Map<String, dynamic>).entries)
+      key: (
+        deleted: value['deleted'] == true,
+        name: value['name'] as String?,
+        cents: value['cents'] as int?,
+        date: switch (value['date']) {
+          final String day => _localDay(day),
+          _ => null,
+        },
+      ),
+  };
+
+  /// Null puts the original back.
+  void setImportedChange(String id, ImportedChange? change) {
+    final all = {...importedChanges};
+    if (change == null) {
+      all.remove(id);
+    } else {
+      all[id] = change;
+    }
+    setSetting(
+      'importedChanges',
+      all.isEmpty
+          ? null
+          : jsonEncode({
+              for (final MapEntry(:key, :value) in all.entries)
+                key: {
+                  if (value.deleted) 'deleted': true,
+                  'name': ?value.name,
+                  'cents': ?value.cents,
+                  if (value.date case final day?) 'date': _date(day),
+                },
+            }),
+    );
+  }
+
   bool hasAcceptedAlert(String id) => _value('acceptedAlert:$id') != null;
 
   /// A retry after a successful ledger write must not duplicate the entry.

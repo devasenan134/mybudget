@@ -9,7 +9,7 @@ An account whose balance Margin keeps up to date from its starting balance and s
 _Avoid_: manual account, local account, wallet
 
 **Archived account**:
-A bank account carried over from an earlier version that isn't tracked yet. Its imported transactions keep their original amounts, dates and descriptions, and stay with the account once it becomes a **Tracked account**.
+A bank account carried over from an earlier version that isn't tracked yet. Its imported transactions stay with the account once it becomes a **Tracked account**.
 _Avoid_: connected account, restored account, bank feed account
 
 **Account type**:
@@ -50,7 +50,7 @@ A transaction on a **Tracked account** that was typed in, saved from a **Bank al
 _Avoid_: manual transaction
 
 **Imported transaction**:
-A transaction that came with an **Archived account**. Its type, category and tags can change, but not its amount, date or description.
+A transaction that came with an **Archived account**. The user can edit or delete it. The bank's version is kept, and its account's balance never changes with it.
 _Avoid_: bank transaction, synced transaction
 
 **Income**:

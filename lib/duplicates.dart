@@ -94,6 +94,7 @@ class DuplicatesPage extends StatelessWidget {
     required this.receipts,
     required this.details,
     required this.money,
+    required this.onEdit,
     required this.onDelete,
     required this.onKeepBoth,
   });
@@ -104,6 +105,7 @@ class DuplicatesPage extends StatelessWidget {
   /// What the user saved with a transaction: category, splits and tags.
   final List<String> Function(Entry) details;
   final String Function(int cents, String currency) money;
+  final ValueChanged<Entry> onEdit;
   final void Function(Entry gone, Entry kept) onDelete;
   final ValueChanged<DuplicatePair> onKeepBoth;
 
@@ -182,15 +184,23 @@ class DuplicatesPage extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          TextButton(
-            key: Key('delete-${entry.id}'),
-            onPressed: () => onDelete(entry, other),
-            child: Text(
-              'Delete',
-              semanticsLabel:
-                  'Delete ${entry.name}, '
-                  '${DateFormat.MMMEd().format(entry.date)}',
-            ),
+          Column(
+            children: [
+              for (final (action, onTap) in [
+                ('Edit', () => onEdit(entry)),
+                ('Delete', () => onDelete(entry, other)),
+              ])
+                TextButton(
+                  key: Key('${action.toLowerCase()}-${entry.id}'),
+                  onPressed: onTap,
+                  child: Text(
+                    action,
+                    semanticsLabel:
+                        '$action ${entry.name}, '
+                        '${DateFormat.MMMEd().format(entry.date)}',
+                  ),
+                ),
+            ],
           ),
         ],
       ),

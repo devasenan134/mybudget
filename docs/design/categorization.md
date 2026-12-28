@@ -8,7 +8,7 @@ A transaction on a **tracked account**, whether typed in or saved from an alert,
 
 The suggestion is worked out each time and isn't written to the row, so changing a rule updates every open transaction, past ones included. The cost is that Uncategorized can't be a final choice: a matching rule or learned category still applies.
 
-For an **imported transaction**, the first of these that applies wins:
+For an **imported transaction**, the first of these that applies wins. They use its description, amount and date as the user edited them:
 
 1. **The user's edit**, saved in the `edits` table.
 2. **A detected transfer or card payment**: the same amount leaving one archived account and arriving in another within 5 days, imported transactions only. Pending transactions are never matched. A payment to a hidden card is not matched.

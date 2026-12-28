@@ -14,6 +14,16 @@ class BankData {
   final List<Entry> entries;
 }
 
+/// What the user changed on an imported transaction, or that they deleted it.
+/// The import itself is never touched, so the original can always come back.
+/// Null fields keep the bank's value; [cents] is positive.
+typedef ImportedChange = ({
+  bool deleted,
+  String? name,
+  int? cents,
+  DateTime? date,
+});
+
 int currencyDigits(String currency) =>
     NumberFormat.simpleCurrency(name: currency).decimalDigits!;
 
@@ -53,11 +63,13 @@ bool looksLikeCard(String name, int balance) =>
 /// Reads historic accounts and transactions from an older installation. [overrides] holds the user's account
 /// settings by [Account.key]: `name` (a rename), `type` (an
 /// [AccountType] name), `color` (ARGB) and `icon` (an [accountIcons] key). They are applied here, not saved into the snapshot, because
-/// imported names are stored with the archive.
+/// imported names are stored with the archive. [changes] are the user's own, by
+/// [Entry.id].
 BankData readBankData(
   Map<String, dynamic> snapshot,
   tz.Location? zone, {
   Map<String, dynamic> overrides = const {},
+  Map<String, ImportedChange> changes = const {},
 }) {
   final accounts = <Account>[];
   final entries = <Entry>[];
@@ -104,13 +116,17 @@ BankData readBankData(
           : posted;
       final amount = minorUnits(entry['amount'] as String, currency);
       final description = (entry['description'] as String).trim();
+      final id = bankEntryId(account.key, entry['id'] as String);
+      final change = changes[id];
+      if (change?.deleted ?? false) continue;
       entries.add(
         Entry(
-          bankEntryId(account.key, entry['id'] as String),
+          id,
           account,
-          _day(seconds, zone),
-          description.isEmpty ? 'Bank transaction' : description,
-          amount.abs(),
+          change?.date ?? _day(seconds, zone),
+          change?.name ??
+              (description.isEmpty ? 'Bank transaction' : description),
+          change?.cents ?? amount.abs(),
           amount < 0 ? Kind.expense : Kind.inflow,
           pending: pending,
         ),
