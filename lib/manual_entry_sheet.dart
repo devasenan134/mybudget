@@ -53,9 +53,8 @@ class ManualEdit {
   final bool delete;
 }
 
-/// Adds or edits a transaction on a manual account. [entry] is null for a
-/// new one. Transfers here are only between manual accounts; a transfer
-/// with a connected account is made from the connected transaction.
+/// Adds or edits a transaction on one of [accounts]. [entry] is null for a
+/// new one.
 Future<ManualEdit?> showManualEntrySheet(
   BuildContext context, {
   required List<Account> accounts,
@@ -229,6 +228,7 @@ Future<ManualEdit?> showManualEntrySheet(
               DropdownButtonFormField<String>(
                 key: ValueKey('account-$kind'),
                 initialValue: account,
+                isExpanded: true,
                 decoration: InputDecoration(
                   labelText: kind == Kind.transfer ? 'From account' : 'Account',
                 ),
@@ -251,6 +251,7 @@ Future<ManualEdit?> showManualEntrySheet(
                 DropdownButtonFormField<String>(
                   key: ValueKey('to-$account'),
                   initialValue: targets().any((a) => a.key == to) ? to : null,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'To account',
                     helperText: 'Left out of income and spending.',

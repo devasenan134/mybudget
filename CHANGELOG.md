@@ -2,6 +2,11 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## 1.4.2 (build 5030)
+
+- Add transaction, alert review and auto-add rules list restored bank accounts, not only local ones. Saving to one starts tracking it from its last imported balance.
+- Settings → Bank alerts explains how to allow notification access when Android shows “Restricted setting”, with a shortcut to app info.
+
 ## 1.4.1 (build 5029)
 
 - Overview shows chequing on the first slide and the credit card total above Income and Spending on the second.

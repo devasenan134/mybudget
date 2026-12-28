@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.provider.Telephony
 import android.service.notification.NotificationListenerService
@@ -142,6 +143,15 @@ internal class BankAlertsChannel(private val activity: MainActivity) :
                         result.error("settings_unavailable", "Notification access settings are unavailable.", null)
                     }
                 }
+            }
+            // Android blocks notification access for apps installed outside a
+            // store until "Allow restricted settings" is chosen on this page.
+            "appInfo" -> try {
+                activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", activity.packageName, null)))
+                result.success(null)
+            } catch (_: android.content.ActivityNotFoundException) {
+                result.error("settings_unavailable", "App info is unavailable.", null)
             }
             "dismiss" -> {
                 val id = call.argument<String>("id")

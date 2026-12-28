@@ -36,7 +36,7 @@ Alerts cover activity the bank chooses to publish. They supply neither historica
 
 ## Device validation
 
-Use redacted alerts from each bank to verify the parser against actual previews. Check an ordinary purchase, a preview without an amount, duplicate delivery, a declined purchase and a security code. Confirm the posted amount and date before saving. A sideloaded build may require allowing restricted settings in Android before granting notification access.
+Use redacted alerts from each bank to verify the parser against actual previews. Check an ordinary purchase, a preview without an amount, duplicate delivery, a declined purchase and a security code. Confirm the posted amount and date before saving. On Android 13 and later, a sideloaded build may show **Restricted setting** instead of granting notification access. While access is off, the Bank alerts card gives the steps and opens app info, where **⋮ → Allow restricted settings** appears after the first blocked attempt.
 
 - [CIBC alert setup](https://www.cibc.com/en/personal-banking/ways-to-bank/digital-banking-tutorials/how-to-set-up-alerts.html)
 - [RBC Alert Centre](https://www.rbcroyalbank.com/onlinebanking/bankingusertips/learn-more/alertcentre-faq.html)

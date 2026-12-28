@@ -10,14 +10,16 @@ import 'package:mybudget/wallet_models.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class TestAlerts extends BankAlerts {
-  TestAlerts(this.inbox, {this.smsSender = ''});
+  TestAlerts(this.inbox, {this.smsSender = '', this.allowed = true});
 
   final List<BankAlert> inbox;
   final String smsSender;
+  final bool allowed;
+  var openedAppInfo = 0;
 
   @override
   Future<BankAlertStatus> status() async => (
-    allowed: true,
+    allowed: allowed,
     apps: {'com.cibc.android.mobi'},
     smsSender: smsSender,
     alerts: [...inbox],
@@ -29,11 +31,64 @@ class TestAlerts extends BankAlerts {
   };
 
   @override
+  Future<void> appInfo() async => openedAppInfo++;
+
+  @override
   Future<void> dismiss(String id) async =>
       inbox.removeWhere((alert) => alert.id == id);
 }
 
 void main() {
+  testWidgets('blocked access explains the fix and alerts offer archived '
+      'accounts', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    final db = BudgetDb.memory(preferences);
+    addTearDown(db.database.close);
+    db.saveSnapshot({
+      'accounts': [
+        {
+          'id': 'cibc',
+          'name': 'CIBC Chequing',
+          'currency': 'CAD',
+          'balance': '100.00',
+          'transactions': <Object>[],
+        },
+      ],
+    });
+    final service = TestAlerts([
+      BankAlert(
+        id: 'a',
+        source: 'com.cibc.android.mobi',
+        time: DateTime.now(),
+        amount: '10.00',
+        description: 'Coffee',
+        kind: Kind.expense,
+      ),
+    ], allowed: false);
+    await tester.pumpWidget(
+      MyBudget(preferences: preferences, database: db, bankAlerts: service),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Allow restricted settings'), findsOneWidget);
+    final info = find.text('Open app info');
+    await tester.ensureVisible(info);
+    await tester.tap(info);
+    expect(service.openedAppInfo, 1);
+
+    await tester.ensureVisible(find.text('Coffee'));
+    await tester.tap(find.text('Coffee'));
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, 'Add transaction');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(db.manualData.accounts.single.balance, 9000);
+    expect(service.inbox, isEmpty);
+  });
+
   testWidgets('reviewed alerts enter the local ledger exactly once', (
     tester,
   ) async {

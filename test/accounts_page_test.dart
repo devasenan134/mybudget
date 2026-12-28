@@ -154,13 +154,14 @@ void main() {
       host(
         BankAlertsCard(
           status: (
-            allowed: true,
+            allowed: false,
             apps: {'com.bmo.mobile'},
             smsSender: '',
             alerts: [],
           ),
           error: null,
           onAccess: () {},
+          onAppInfo: () {},
           onSources: () {},
           onRefresh: () {},
           onReview: (_) {},

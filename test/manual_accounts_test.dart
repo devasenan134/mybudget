@@ -122,6 +122,82 @@ void main() {
     },
   );
 
+  testWidgets('archived accounts can be picked and are tracked on save', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final db = BudgetDb.memory(prefs);
+    addTearDown(db.database.close);
+    Map<String, dynamic> record(String id, String name, String balance) => {
+      'id': id,
+      'name': name,
+      'currency': 'CAD',
+      'balance': balance,
+      'transactions': <Object>[],
+    };
+    final rbc = record('rbc', 'RBC Chequing', '100.00');
+    final cibc = record('cibc', 'CIBC Visa', '-50.00');
+    db.saveSnapshot({
+      'accounts': [rbc, cibc],
+    });
+    db.saveAccountSettings(bankAccountId(cibc), type: 'card');
+    final cash = db.addManualAccount(
+      name: 'Cash',
+      currency: 'CAD',
+      isCard: false,
+      color: 0xff13b886,
+      icon: 'cash',
+      balance: 0,
+      today: DateTime.now(),
+    );
+    await tester.pumpWidget(MyBudget(preferences: prefs, database: db));
+    await tester.pumpAndSettle();
+
+    Future<void> add(String type, String amount, {String? account}) async {
+      await tester.tap(find.byTooltip('Add transaction'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(type).last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Amount'),
+        amount,
+      );
+      if (account != null) {
+        await tester.tap(find.text('Cash · CAD'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('$account · CAD').last);
+        await tester.pumpAndSettle();
+      }
+      if (type == 'Transfer') {
+        await tester.tap(find.text('To account'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('CIBC Visa').last);
+        await tester.pumpAndSettle();
+      }
+      final save = find.widgetWithText(FilledButton, 'Add transaction').last;
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+    }
+
+    int balance(String key) =>
+        db.manualData.accounts.firstWhere((a) => a.key == key).balance;
+
+    // The default stays on the tracked account and tracks nothing else.
+    await add('Expense', '1.00');
+    expect(db.manualData.accounts.map((a) => a.key), [cash]);
+    expect(balance(cash), -100);
+
+    await add('Transfer', '20.00', account: 'RBC Chequing');
+    expect(balance(bankAccountId(rbc)), 8000);
+    expect(balance(bankAccountId(cibc)), -3000);
+    expect(
+      db.manualData.entries.where((e) => e.kind == Kind.cardPayment),
+      hasLength(2),
+    );
+  });
+
   testWidgets(
     'adding an account ends sample mode and deleting needs its name',
     (tester) async {

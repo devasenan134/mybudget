@@ -81,6 +81,8 @@ class BankAlerts {
 
   Future<void> settings() => _channel.invokeMethod<void>('settings');
 
+  Future<void> appInfo() => _channel.invokeMethod<void>('appInfo');
+
   Future<void> dismiss(String id) =>
       _channel.invokeMethod<void>('dismiss', {'id': id});
 }
@@ -173,6 +175,7 @@ class BankAlertsCard extends StatelessWidget {
     required this.status,
     required this.error,
     required this.onAccess,
+    required this.onAppInfo,
     required this.onSources,
     required this.onRefresh,
     required this.onReview,
@@ -183,6 +186,7 @@ class BankAlertsCard extends StatelessWidget {
   final BankAlertStatus? status;
   final String? error;
   final VoidCallback onAccess;
+  final VoidCallback onAppInfo;
   final VoidCallback? onSources;
   final VoidCallback onRefresh;
   final ValueChanged<BankAlert> onReview;
@@ -215,6 +219,17 @@ class BankAlertsCard extends StatelessWidget {
                   'Android notification access can see other alerts. Margin '
                   'filters on this phone and saves only recognized transaction details.',
                 ),
+                if (current?.allowed == false) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'If Android shows “Restricted setting” or the switch is '
+                    'greyed out:\n'
+                    '1. Try the switch once, then close the message.\n'
+                    '2. Open app info, tap ⋮ and choose Allow restricted '
+                    'settings.\n'
+                    '3. Come back and enable notification access.',
+                  ),
+                ],
                 if (error != null)
                   Text(
                     error!,
@@ -234,6 +249,11 @@ class BankAlertsCard extends StatelessWidget {
                             : 'Enable notification access',
                       ),
                     ),
+                    if (current?.allowed == false)
+                      TextButton(
+                        onPressed: onAppInfo,
+                        child: const Text('Open app info'),
+                      ),
                     TextButton(
                       onPressed: onSources,
                       child: const Text('Choose sources'),

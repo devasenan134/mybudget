@@ -1333,6 +1333,39 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     ];
   }
 
+  /// Accounts a transaction can be entered on, tracked ones first so a new
+  /// entry never defaults to an archived account. See [ensureTracked].
+  List<Account> get entryAccounts {
+    final tracked = {for (final account in manual.accounts) account.key};
+    return [
+      ...manual.accounts,
+      for (final account in bank.accounts)
+        if (!tracked.contains(account.key)) account,
+    ];
+  }
+
+  /// Starts tracking any archived accounts in [keys] from their last imported
+  /// balance. Transactions saved on an untracked account would not show.
+  void ensureTracked(Iterable<String?> keys) {
+    final archived = [
+      for (final account in entryAccounts)
+        if (!account.manual && keys.contains(account.key)) account,
+    ];
+    if (archived.isEmpty) return;
+    for (final account in archived) {
+      widget.database.trackArchivedAccount(
+        account,
+        account.balance,
+        reportingNow,
+      );
+    }
+    setState(() => manual = widget.database.manualData);
+    showBankNotice(
+      'Now tracking ${archived.map((a) => a.name).join(' and ')} from the '
+      'last imported balance. Edit Starting balance if it has changed.',
+    );
+  }
+
   /// Connected and manual transactions, newest first. Built once per change
   /// so [detected]'s memo (keyed on this list) holds.
   List<Entry> get entries {
@@ -1507,7 +1540,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       final rules = await editBankAlertRules(
         context,
         rules: bankAlertRules,
-        accounts: manual.accounts,
+        accounts: entryAccounts,
         sources: {
           for (final source in current.apps)
             source: apps[source] ?? bankAppNames[source] ?? source,
@@ -1516,6 +1549,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         },
       );
       if (rules == null || !mounted) return;
+      ensureTracked([
+        for (final rule in rules)
+          if (!bankAlertRules.contains(rule)) rule.account,
+      ]);
       widget.database.setSetting(bankAlertRulesKey, jsonEncode(rules));
       bankAlertRules = rules;
       await refreshBankAlerts();
@@ -1668,6 +1705,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> openAppInfo() async {
+    try {
+      await widget.bankAlerts!.appInfo();
+    } on Exception {
+      if (mounted) showBankNotice('Couldn’t open Android app info.');
+    }
+  }
+
   Future<void> dismissAlert(BankAlert alert) async {
     try {
       await widget.bankAlerts!.dismiss(alert.id);
@@ -1693,7 +1738,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (reviewingAlert) return;
     reviewingAlert = true;
     try {
-      List<Account> alertAccounts() => manual.accounts
+      List<Account> alertAccounts() => entryAccounts
           .where(
             (account) =>
                 alert.currency == null || account.currency == alert.currency,
@@ -1745,6 +1790,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         ),
       );
       if (result == null || !mounted) return;
+      ensureTracked([result.account]);
       final db = widget.database;
       db.acceptBankAlert(alert.id, () {
         final id = db.saveManual(
@@ -3577,6 +3623,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             status: alertStatus,
             error: alertError,
             onAccess: openAlertAccess,
+            onAppInfo: openAppInfo,
             onSources: alertStatus == null ? null : chooseAlertSources,
             onRefresh: refreshBankAlerts,
             onReview: reviewBankAlert,
@@ -3771,12 +3818,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     return null;
   }
 
-  /// The + button: adds to a shown manual account. Bank transactions are
-  /// import-only, so without a manual account it offers to add one.
+  /// The + button: adds to a shown account, or offers to add one when there
+  /// are none.
   Future<void> addManualTransaction({Kind kind = Kind.expense}) async {
     final targets = [
       if (!sampleMode)
-        for (final account in manual.accounts)
+        for (final account in entryAccounts)
           if (!excluded.contains(account.key)) account,
     ];
     if (targets.isEmpty) {
@@ -3825,6 +3872,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       db.deleteManual(id!);
       entryTags = db.entryTags;
     } else {
+      ensureTracked([result.account, result.to]);
       bool isCard(String? key) =>
           manual.accounts.any((a) => a.key == key && a.isCard);
       final saved = db.saveManual(
@@ -3863,7 +3911,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final result = await showManualEntrySheet(
       context,
       accounts: [
-        for (final account in manual.accounts)
+        for (final account in entryAccounts)
           if (!excluded.contains(account.key) ||
               account.key == target.account.key)
             account,
