@@ -2,7 +2,8 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:material_ui/material_ui.dart' show TimeOfDay;
 import 'package:timezone/timezone.dart' as tz;
 
-/// The daily "review your transactions" notification and bill reminders.
+/// The daily "review your transactions" notification, bill reminders and
+/// budget warnings.
 class Reminder {
   Reminder(this.zone);
 
@@ -107,6 +108,26 @@ class Reminder {
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       );
     }
+  }
+
+  /// Says now that budget [id] reached [level] percent, replacing its earlier
+  /// warning. No amounts, since the lock screen may show it.
+  Future<void> warnBudget(int id, String name, int level) async {
+    await _android();
+    await _plugin.show(
+      id: 1000000 + id,
+      title: level >= 100
+          ? '$name budget is used up'
+          : '$name budget is over 80% used',
+      body: 'Open Margin to see this month’s spending.',
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'budget_warnings',
+          'Budget warnings',
+          channelDescription: 'When a budget reaches 80% or its limit',
+        ),
+      ),
+    );
   }
 
   Future<void> cancel() async {

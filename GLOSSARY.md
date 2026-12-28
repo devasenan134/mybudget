@@ -171,6 +171,10 @@ _Avoid_: daily reminder (the nudge to check transactions), alert
 A monthly limit on **Spending** in one currency, for chosen **Categories** or for all of them.
 _Avoid_: limit, envelope
 
+**Budget warning**:
+A phone notification that a **Budget** reached 80% of its limit or all of it. Each comes once a month per budget, and again only if spending drops back below that level first.
+_Avoid_: alert, bill reminder
+
 **Savings goal**:
 A monthly target for **Net cash flow** in one currency.
 _Avoid_: savings account, budget

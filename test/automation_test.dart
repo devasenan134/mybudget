@@ -8,7 +8,9 @@ import 'package:mybudget/auto_backup.dart';
 import 'package:mybudget/bank_alert_rules.dart';
 import 'package:mybudget/bank_alerts.dart';
 import 'package:mybudget/budget_db.dart';
+import 'package:mybudget/budgets.dart';
 import 'package:mybudget/main.dart';
+import 'package:mybudget/manual_entry_sheet.dart';
 import 'package:mybudget/planned.dart';
 import 'package:mybudget/reminder.dart';
 import 'package:mybudget/wallet_models.dart';
@@ -46,10 +48,15 @@ class FakeBackup extends AutoBackup {
 
 class FakeReminder extends Reminder {
   FakeReminder() : super(tz.UTC);
+  final warnings = <(String, int)>[];
   final scheduled = <List<({DateTime due, List<String> names})>>[];
 
   @override
   Future<bool> allow() async => true;
+
+  @override
+  Future<void> warnBudget(int id, String name, int level) async =>
+      warnings.add((name, level));
 
   @override
   Future<void> scheduleBills(
@@ -254,6 +261,71 @@ void main() {
     await tapSetting(tester, 'Bill reminders');
     expect(db.setting('billReminders'), isNull);
     expect(reminder.scheduled.last, isEmpty);
+  });
+
+  test('budget levels start exactly at 80% and the limit', () {
+    expect(budgetLevel(7999, 10000), 0);
+    expect(budgetLevel(8000, 10000), 80);
+    expect(budgetLevel(9999, 10000), 80);
+    expect(budgetLevel(10000, 10000), 100);
+    expect(budgetLevel(-500, 10000), 0);
+  });
+
+  testWidgets('a budget warns once at 80% and once at its limit', (
+    tester,
+  ) async {
+    final card = addCard(0);
+    void spend(int cents, {DateTime? date}) => db.saveManual(
+      account: card,
+      date: date ?? today,
+      name: 'Market',
+      cents: cents,
+      kind: Kind.expense,
+      category: 'Groceries',
+    );
+    db.saveBudget(
+      const Budget(
+        name: 'Food',
+        cents: 10000,
+        currency: 'CAD',
+        categories: ['Groceries'],
+      ),
+    );
+    // Last month's spending doesn't count.
+    spend(50000, date: DateTime(today.year, today.month, 0));
+    spend(8000);
+    final reminder = FakeReminder();
+    await open(tester, reminder: reminder);
+    expect(reminder.warnings, isEmpty);
+    await tapSetting(tester, 'Budget warnings');
+    expect(reminder.warnings, [('Food', 80)]);
+
+    final dynamic wallet = tester.state(find.byType(Wallet));
+    Future<void> add(int cents) async {
+      wallet.saveManual(
+        null,
+        ManualEdit(
+          kind: Kind.expense,
+          account: card,
+          date: today,
+          name: 'Market',
+          cents: cents,
+          category: 'Groceries',
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await add(500);
+    expect(reminder.warnings, hasLength(1));
+    await add(2000);
+    expect(reminder.warnings.last, ('Food', 100));
+
+    // Reopening says nothing new.
+    await tester.pumpWidget(const SizedBox.shrink());
+    final again = FakeReminder();
+    await open(tester, reminder: again);
+    expect(again.warnings, isEmpty);
   });
 
   testWidgets('the alert notification opens the inbox and can be turned on', (

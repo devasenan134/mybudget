@@ -1,6 +1,6 @@
 # Margin roadmap
 
-Phases 1 to 8 have shipped, except Loans, which was dropped, and the feature table marks the few parts still to do. [Next](#next) lists what may come after 2.0.0. The [changelog](../../CHANGELOG.md) says what each release changed, and the [decision records](../adr/) say why.
+Phases 1 to 8 have shipped, except Loans, which was dropped, and the feature table marks the few parts still to do. [Next](#next) lists what may come after 2.1.0. The [changelog](../../CHANGELOG.md) says what each release changed, and the [decision records](../adr/) say why.
 
 ## What Margin already has
 
@@ -17,12 +17,10 @@ Phases 1 to 8 have shipped, except Loans, which was dropped, and the feature tab
 
 ## Next
 
-These came from a review of the code on 2026-12-27. Categories on tracked accounts, subscription detection, transfer and payment alerts, Pay and Set balance came from the same review and shipped in 1.5.0. Alert notifications, automatic backup, matching totals, the duplicate check, bill reminders, credit card details and the wording cleanup shipped in 2.0.0. The rest are candidates, not commitments.
+These came from a review of the code on 2026-12-27. Categories on tracked accounts, subscription detection, transfer and payment alerts, Pay and Set balance came from the same review and shipped in 1.5.0. Alert notifications, automatic backup, matching totals, the duplicate check, bill reminders, credit card details and the wording cleanup shipped in 2.0.0. Budget warnings and faster entry shipped in 2.1.0. The rest are candidates, not commitments.
 
 | Candidate | Why |
 | --- | --- |
-| Budget warnings | Budgets send no notification near or over the limit |
-| Faster entry | Suggest past merchants with their category, and duplicate a transaction |
 | Safe to spend | Chequing minus upcoming payments and card balances |
 | Monthly trends | Compare spending by category with earlier months |
 | Split a transaction | One receipt across several categories |
@@ -40,7 +38,7 @@ These came from a review of the code on 2026-12-27. Categories on tracked accoun
 | Period selector: month, custom range, last N days, all time; start day of month | Done: last 30 and 90 days, all time, custom range; Settings › Month starts on (1st–28th) | 5 |
 | Manual accounts: name, currency, color, icon, starting balance, include in balance, reorder | Done in 0.7.0, except reorder. The starting balance is a balance adjustment; Show/Hide is the include switch | 2 |
 | Colored account cards with income and expenses this month; account detail screen | Done: every account picks its color and icon; a card opens its transactions | 2 |
-| + button: add income, expense or transfer, with amount keypad, title suggestions, description, date and time, duplicate, delete | Done in 0.7.0 for expense, income, transfer and balance adjustment, with date and delete. Still to do: keypad, title suggestions, time of day, duplicate. Saving to an archived account starts tracking it (see decision 2) | 2 |
+| + button: add income, expense or transfer, with amount keypad, title suggestions, description, date and time, duplicate, delete | Done in 0.7.0 for expense, income, transfer and balance adjustment, with date and delete. Merchant suggestions and duplicate came in 2.1.0. Still to do: keypad, time of day. Saving to an archived account starts tracking it (see decision 2) | 2 |
 | Tags on transactions | Done in 0.7.0: several per transaction, filter on Transactions, managed in Settings | 2 |
 | Planned payments, one-time and recurring, with Upcoming/Overdue on Overview and Pay, Skip, Skip all | Done. Pay adds the transaction, and starts tracking an archived account first | 3 |
 | Balance screen: current balance and balance after planned payments | Done as the top card of Settings › Planned payments, through the next 30 days | 3 |
@@ -87,4 +85,5 @@ These came from a review of the code on 2026-12-27. Categories on tracked accoun
 7. **Overview balances include archived accounts** at their last imported balance, with a note, so a panel is never blank just because an account isn't tracked.
 8. **Categories stay suggestions until saved.** See [categorization](categorization.md#order).
 9. **Automatic backup** rewrites one file the user picks, when Margin goes to the background with changed data. One file works with cloud apps, which Android's folder picker doesn't offer. The cost is that no older version is kept, so Margin never backs up when it has no accounts. The password is optional.
-10. **Notifications are opt-in and show no amounts**, because the lock screen can show them. Bill reminders name the bill.
+10. **Notifications are opt-in and show no amounts**, because the lock screen can show them. Bill reminders name the bill, and budget warnings name the budget.
+11. **Budget warnings are checked while Margin is open**, because spending changes only then. A bank alert waiting in the inbox isn't counted until it is saved.

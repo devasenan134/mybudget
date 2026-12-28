@@ -479,6 +479,71 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (mounted) setState(() => billReminders = on);
   }
 
+  late bool budgetWarnings =
+      widget.reminder != null &&
+      widget.database.setting('budgetWarnings') == 'true';
+
+  Future<void> setBudgetWarnings(bool on) async {
+    if (on && !await widget.reminder!.allow()) {
+      if (mounted) {
+        showBankNotice(
+          'Notifications are off for Margin. Allow them in Android '
+          'settings to get budget warnings.',
+        );
+      }
+      return;
+    }
+    widget.database.setSetting('budgetWarnings', on ? 'true' : null);
+    // Turning it on again warns about budgets already near their limit.
+    if (!on) widget.database.setSetting('budgetWarned', null);
+    _budgetsFor = null;
+    if (mounted) setState(() => budgetWarnings = on);
+  }
+
+  /// What [checkBudgets] last looked at.
+  Object? _budgetsFor;
+
+  /// Warns once when a budget reaches 80% and once at its limit, this
+  /// month. Spending only changes while Margin is open, so this runs after
+  /// frames and looks again only when something it depends on changed.
+  void checkBudgets() {
+    if (!budgetWarnings || sampleMode) return;
+    final month = currentMonth;
+    final basis = (entries, _editsVersion, rules, budgets, month, startDay);
+    if (basis == _budgetsFor) return;
+    _budgetsFor = basis;
+    final db = widget.database;
+    final saved =
+        jsonDecode(db.setting('budgetWarned') ?? '{}') as Map<String, dynamic>;
+    final since = '${month.year}-${month.month}';
+    final warned = saved['month'] == since ? saved : const {};
+    final levels = <String, Object>{'month': since};
+    final reports = <String, MonthlyReport>{};
+    final due = <(Budget, int)>[];
+    for (final budget in budgets) {
+      final report = reports[budget.currency] ??= MonthlyReport(
+        entries,
+        period: Period.month(month, startDay: startDay),
+        currency: budget.currency,
+        excluded: excluded,
+        classify: classification,
+      );
+      final level = budgetLevel(budget.spent(report), budget.cents);
+      levels['${budget.id}'] = level;
+      if (level > (warned['${budget.id}'] as int? ?? 0)) {
+        due.add((budget, level));
+      }
+    }
+    db.setSetting('budgetWarned', jsonEncode(levels));
+    for (final (budget, level) in due) {
+      unawaited(
+        widget.reminder!
+            .warnBudget(budget.id!, budget.name, level)
+            .catchError((Object _) {}),
+      );
+    }
+  }
+
   /// The bills last scheduled, as text; null before the first time.
   String? _scheduledBills;
   Future<void> _scheduling = Future.value();
@@ -2437,6 +2502,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       if (!mounted) return;
       updateHomeWidget();
       updateBillReminders();
+      checkBudgets();
     });
     final background = c.glass ? Colors.transparent : c.canvas;
     final foreground = c.ink;
@@ -4019,6 +4085,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onBillReminders: widget.reminder == null || sampleMode
         ? null
         : setBillReminders,
+    budgetWarnings: budgetWarnings,
+    onBudgetWarnings: widget.reminder == null || sampleMode
+        ? null
+        : setBudgetWarnings,
     autoBackupOn: backupStatus?.file != null,
     autoBackup: switch (backupStatus) {
       (file: _?, last: _, failed: true, encrypted: _) =>
@@ -4232,6 +4302,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       onCreateTag: createTag,
       today: reportingNow,
       initialKind: kind,
+      merchants: pastMerchants(
+        entries.where((entry) => !excluded.contains(entry.account.key)),
+        classification,
+      ),
       initialAccount: targets
           .where((a) => a.key == accountFilter?.key)
           .firstOrNull,
@@ -4315,22 +4389,28 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         category: value.category,
       );
     }
-    final result = await showManualEntrySheet(
-      context,
-      accounts: [
-        for (final account in entryAccounts)
-          if (!excluded.contains(account.key) ||
-              account.key == target.account.key)
-            account,
-      ],
-      categories: categories,
-      tags: tags.values.toList(),
-      onCreateTag: createTag,
-      today: reportingNow,
-      entry: target,
-      initialTags: {...?entryTags[target.id]},
-    );
-    if (result != null && mounted) saveManual(target.id, result);
+    Future<ManualEdit?> show({Entry? entry, Entry? template}) =>
+        showManualEntrySheet(
+          context,
+          accounts: [
+            for (final account in entryAccounts)
+              if (!excluded.contains(account.key) ||
+                  account.key == target.account.key)
+                account,
+          ],
+          categories: categories,
+          tags: tags.values.toList(),
+          onCreateTag: createTag,
+          today: reportingNow,
+          entry: entry,
+          template: template,
+          initialTags: {...?entryTags[target.id]},
+        );
+    final result = await show(entry: target);
+    if (result == null || !mounted) return;
+    if (!result.duplicate) return saveManual(target.id, result);
+    final copy = await show(template: target);
+    if (copy != null && mounted) saveManual(null, copy);
   }
 
   /// The manual side of a transfer with a bank account follows the bank's

@@ -115,6 +115,73 @@ Map<String, ({Classification value, int samples})> learnCategories(
   return learned;
 }
 
+/// A merchant to offer while typing a new transaction.
+typedef PastMerchant = ({String name, Kind kind, String? category});
+
+/// Merchants in [entries] (newest first), most used first, with the latest
+/// spelling and the latest category each was given.
+List<PastMerchant> pastMerchants(
+  Iterable<Entry> entries,
+  Classification Function(Entry) classify,
+) {
+  final found = <(String, Kind), ({PastMerchant merchant, int count})>{};
+  for (final entry in entries) {
+    final value = classify(entry);
+    // Without a description the name is only the category.
+    if (!_learnable.contains(value.kind) ||
+        !namesMerchant(entry.name) ||
+        entry.name == value.category) {
+      continue;
+    }
+    found.update(
+      (merchantKey(entry.name), value.kind),
+      (past) => (
+        merchant: (
+          name: past.merchant.name,
+          kind: value.kind,
+          category: past.merchant.category ?? value.category,
+        ),
+        count: past.count + 1,
+      ),
+      ifAbsent: () => (
+        merchant: (
+          name: entry.name,
+          kind: value.kind,
+          category: value.category,
+        ),
+        count: 1,
+      ),
+    );
+  }
+  // Ties keep the newest first; List.sort alone isn't stable.
+  final ranked = found.values.indexed.toList()
+    ..sort((a, b) {
+      final byCount = b.$2.count.compareTo(a.$2.count);
+      return byCount != 0 ? byCount : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, row) in ranked) row.merchant];
+}
+
+/// Up to four of [merchants] of [kind] containing [typed], those starting
+/// with it first; the most used when nothing is typed.
+List<PastMerchant> matchingMerchants(
+  List<PastMerchant> merchants,
+  Kind kind,
+  String typed,
+) {
+  final text = typed.toLowerCase();
+  final matches = [
+    for (final merchant in merchants)
+      if (merchant.kind == kind && merchant.name.toLowerCase().contains(text))
+        merchant,
+  ];
+  bool starts(PastMerchant m) => m.name.toLowerCase().startsWith(text);
+  return [
+    ...matches.where(starts),
+    ...matches.where((m) => !starts(m)),
+  ].take(4).toList();
+}
+
 /// A rule worth offering after the user saved [value] on [entry]: the
 /// merchant now has [minimum] matching edits, and the pattern wouldn't
 /// catch any edited transaction the user classified differently.

@@ -38,6 +38,8 @@ class SettingsPage extends StatelessWidget {
     this.onReminder,
     this.billReminders = false,
     this.onBillReminders,
+    this.budgetWarnings = false,
+    this.onBudgetWarnings,
     this.autoBackup,
     this.autoBackupOn = false,
     this.onAutoBackup,
@@ -102,6 +104,10 @@ class SettingsPage extends StatelessWidget {
   /// Null [onBillReminders] hides the switch.
   final bool billReminders;
   final ValueChanged<bool>? onBillReminders;
+
+  /// Null [onBudgetWarnings] hides the switch.
+  final bool budgetWarnings;
+  final ValueChanged<bool>? onBudgetWarnings;
 
   /// What automatic backup last did; null [onAutoBackup] hides it.
   final String? autoBackup;
@@ -203,6 +209,14 @@ class SettingsPage extends StatelessWidget {
               'Budgets',
               onManageBudgets,
               subtitle: 'Monthly limits by category or for all spending',
+            ),
+          if (onBudgetWarnings != null)
+            toggle(
+              Icons.warning_amber_outlined,
+              'Budget warnings',
+              budgetWarnings,
+              onBudgetWarnings,
+              subtitle: 'A notification when a budget reaches 80% and 100%',
             ),
           link(
             Icons.flag_outlined,

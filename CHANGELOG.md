@@ -2,6 +2,12 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## 2.1.0 (build 5034)
+
+- **Budget warnings** in Settings → Planning send a notification when a budget reaches 80% and when it is used up. Budget cards turn amber from 80%.
+- Add transaction suggests merchants you used before. Tap one to fill in the description and category.
+- **Duplicate** in the transaction editor starts a copy dated today.
+
 ## 2.0.0 (build 5033)
 
 - **Automatic backup** in Settings → Data keeps one backup file up to date, on the phone or in a cloud app you pick. An optional password encrypts it. Margin tells you if a backup fails.

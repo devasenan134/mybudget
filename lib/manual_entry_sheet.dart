@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'account_settings_page.dart' show isCurrencyCode;
 import 'bank_data.dart';
 import 'ivy_style.dart';
+import 'learning.dart';
 import 'tags.dart';
 import 'wallet_models.dart';
 
@@ -19,9 +20,15 @@ class ManualEdit {
     this.to,
     this.category,
     this.tags = const {},
-  }) : delete = false;
+  }) : delete = false,
+       duplicate = false;
 
-  const ManualEdit.delete()
+  const ManualEdit.delete() : this._(delete: true);
+
+  /// Asks the caller for a new transaction like this one.
+  const ManualEdit.duplicate() : this._(duplicate: true);
+
+  const ManualEdit._({this.delete = false, this.duplicate = false})
     : kind = Kind.expense,
       account = '',
       date = null,
@@ -30,8 +37,7 @@ class ManualEdit {
       outgoing = false,
       to = null,
       category = null,
-      tags = const {},
-      delete = true;
+      tags = const {};
 
   /// [Kind.expense], [Kind.income], [Kind.transfer] or [Kind.adjustment].
   /// A transfer to a credit card is saved as a card payment by the caller.
@@ -51,10 +57,12 @@ class ManualEdit {
   final String? category;
   final Set<int> tags;
   final bool delete;
+  final bool duplicate;
 }
 
 /// Adds or edits a transaction on one of [accounts]. [entry] is null for a
-/// new one.
+/// new one, which may start as a copy of [template] dated [today].
+/// [merchants] are offered as the description of a new one.
 Future<ManualEdit?> showManualEntrySheet(
   BuildContext context, {
   required List<Account> accounts,
@@ -63,6 +71,8 @@ Future<ManualEdit?> showManualEntrySheet(
   required Future<Tag?> Function() onCreateTag,
   required DateTime today,
   Entry? entry,
+  Entry? template,
+  List<PastMerchant> merchants = const [],
   ({
     String name,
     String amount,
@@ -81,24 +91,29 @@ Future<ManualEdit?> showManualEntrySheet(
 }) {
   final selectedTags = {...initialTags};
   final editing = entry != null;
+  final source = entry ?? template;
   final bankKinds =
-      alert != null || entry?.kind == Kind.inflow || entry?.kind == Kind.refund;
-  var kind = switch (entry?.kind) {
+      alert != null ||
+      source?.kind == Kind.inflow ||
+      source?.kind == Kind.refund;
+  var kind = switch (source?.kind) {
     null => initialKind,
     Kind.cardPayment => Kind.transfer,
     final kind => kind,
   };
-  var account = entry?.account.key ?? (initialAccount ?? accounts.first).key;
-  var to = entry?.counterpart ?? initialTo?.key;
+  var account = source?.account.key ?? (initialAccount ?? accounts.first).key;
+  var to = source?.counterpart ?? initialTo?.key;
   var date = entry?.date ?? alert?.date ?? today;
-  var name = entry?.name ?? alert?.name ?? '';
-  final digits = currencyDigits(entry?.account.currency ?? 'CAD');
-  var amountText = entry == null
+  var name = source?.name ?? alert?.name ?? '';
+  final digits = currencyDigits(source?.account.currency ?? 'CAD');
+  var amountText = source == null
       ? alert?.amount ?? ''
-      : '${entry.kind == Kind.adjustment && entry.outgoingTransfer ? '-' : ''}'
-            '${(entry.cents / _pow10(digits)).toStringAsFixed(digits)}';
-  var category = entry?.category ?? initialCategory;
+      : '${source.kind == Kind.adjustment && source.outgoingTransfer ? '-' : ''}'
+            '${(source.cents / _pow10(digits)).toStringAsFixed(digits)}';
+  var category = source?.category ?? initialCategory;
   String? problem;
+  // A picked merchant rebuilds the fields it fills in.
+  var picks = 0;
   Account byKey(String key) => accounts.firstWhere((a) => a.key == key);
   List<Account> targets() => [
     for (final other in accounts)
@@ -135,6 +150,13 @@ Future<ManualEdit?> showManualEntrySheet(
                           ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
+                  if (editing && kind != Kind.adjustment)
+                    IconButton(
+                      tooltip: 'Duplicate transaction',
+                      icon: const Icon(Icons.copy_outlined),
+                      onPressed: () =>
+                          Navigator.pop(sheet, const ManualEdit.duplicate()),
+                    ),
                   if (editing)
                     IconButton(
                       tooltip: 'Delete transaction',
@@ -229,7 +251,7 @@ Future<ManualEdit?> showManualEntrySheet(
               const SizedBox(height: 16),
               TextFormField(
                 initialValue: amountText,
-                autofocus: !editing && alert == null,
+                autofocus: source == null && alert == null,
                 keyboardType: TextInputType.numberWithOptions(
                   decimal: true,
                   signed: kind == Kind.adjustment,
@@ -245,10 +267,34 @@ Future<ManualEdit?> showManualEntrySheet(
               ),
               const SizedBox(height: 12),
               TextFormField(
+                key: ValueKey('name-$picks'),
                 initialValue: name,
                 decoration: const InputDecoration(labelText: 'Description'),
-                onChanged: (value) => name = value.trim(),
+                onChanged: (value) => update(() => name = value.trim()),
               ),
+              if (matchingMerchants(merchants, kind, name) case final matches
+                  when matches.isNotEmpty &&
+                      !matches.any((merchant) => merchant.name == name))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final merchant in matches)
+                        ActionChip(
+                          label: Text(
+                            [merchant.name, ?merchant.category].join(' · '),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onPressed: () => update(() {
+                            name = merchant.name;
+                            category = merchant.category ?? category;
+                            picks++;
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: ValueKey('account-$kind'),
@@ -294,6 +340,7 @@ Future<ManualEdit?> showManualEntrySheet(
               if (kind == Kind.expense || kind == Kind.refund) ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  key: ValueKey('category-$picks'),
                   initialValue: categories.contains(category) ? category : '',
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: [

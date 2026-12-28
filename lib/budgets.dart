@@ -37,6 +37,13 @@ class Budget {
   };
 }
 
+/// 100 once [spent] reaches the limit, 80 from 80% of it, otherwise 0.
+int budgetLevel(int spent, int limit) => spent >= limit
+    ? 100
+    : spent * 100 >= limit * 80
+    ? 80
+    : 0;
+
 /// What is left of [budgets] this month: the total budget's remainder when
 /// there is one, otherwise the category budgets' remainders added up.
 int leftToSpend(List<Budget> budgets, MonthlyReport report) {
@@ -68,6 +75,7 @@ class BudgetCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.ivy;
     final over = spent > budget.cents;
+    final near = budgetLevel(spent, budget.cents) >= 80;
     final share = budget.cents == 0 ? 1.0 : spent / budget.cents;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -108,12 +116,17 @@ class BudgetCard extends StatelessWidget {
                 const SizedBox(height: 12),
                 FillingBar(
                   value: share,
-                  color: over ? ivyRed : color,
+                  color: over
+                      ? ivyRed
+                      : near
+                      ? const Color(0xffe08a00)
+                      : color,
                   background: c.surface,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '${money(spent)} of ${money(budget.cents)}',
+                  '${money(spent)} of ${money(budget.cents)}'
+                  '${near ? ' · ${spent * 100 ~/ budget.cents}% used' : ''}',
                   style: TextStyle(color: c.muted, fontSize: 13),
                 ),
               ],
