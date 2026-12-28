@@ -12,21 +12,24 @@ From top to bottom:
 | Balances slide | Chequing and Credit tiles, a Safe to spend row, and a Savings row when there is a savings account. Each tile and Savings adds up shown accounts of that type in the selected currency. They open Accounts. A tile with no matching account says Set up and opens Settings › Accounts. A note gives the import date when an archived account is included. |
 | Safe to spend | Needs a shown chequing account. Shows the amount and the day it covers to, or “Short by” when it is below zero. Opens the calculation. |
 | Income & spending slide | Swipe or tap to reach it. Net cash flow, then Income and Spending tiles, and Unclassified inflows when there are any. Income, Spending and Unclassified inflows open the transactions behind them. |
-| Savings goal | Appears when a goal is set for the currency. |
 | Coverage notes | Say when an archived account's imported history starts partway through the period. |
-| Planned payments | Current month only: overdue payments, then those due in the next 30 days, with Pay and Skip. A payment with a likely match among saved transactions asks about it instead. |
-| Budgets | One bar per budget in the selected currency. |
-| Spending breakdown | A ring and the top three categories. It opens the Spending chart, which lists them all. |
+| Needs attention | Current month only, and only when there is something: payments that are overdue or due today, with Pay and Skip, and payments with a likely match among saved transactions, which ask about it instead. |
+| Spending so far | Named Spending breakdown outside the current month. The total and, for a month, how it compares with usual spending. A line adds up the month day by day, over the usual one in gray. A dashed line marks a budget for all spending, unless it is more than twice the highest point. Then a bar and the four largest categories. It opens the Spending chart, which lists them all. |
+| Budgets | A dropdown. Closed, it says what is left and whether a budget is over, in red, or close to its limit. Open, it lists the budgets in the selected currency: one for all spending first, then those closest to their limit. In the current month a mark shows today's place in the month, and each budget says about how much a day is left. |
+| Savings goal | Appears for a month when a goal is set for the currency. |
+| Upcoming payments | Current month only: a dropdown that names the next payment while closed. Open, it lists the payments due within 30 days, one line each. Tap one for Pay and Skip. A detected subscription opens its editor. |
 | Recent activity | Collapsed. Opens to the five latest transactions of the period and See all. |
 | Set up more | Collapsed. Offers planned payments and budgets while Overview has none to show. |
 
-Tiles sit side by side and stack when large text needs the room. Every color comes with a label or icon. With Android animations removed, slides and totals change without motion.
+The dropdowns stay open or closed as the user left them. Tiles sit side by side and stack when large text needs the room. Every color comes with a label or icon. With Android animations removed, slides and totals change without motion.
 
 ## Where the numbers come from
 
 `MonthlyReport` in `lib/monthly_report.dart` works out each total and the transactions behind it with one rule, so an amount always equals the list it opens. Balances don't depend on the period: they are the latest tracked or last imported ones.
 
 `safeToSpend` in `lib/safe_to_spend.dart` works out Safe to spend: chequing, minus card debt, minus bills on chequing and cards. It leaves out bills that pay a shown card and the next date of any planned payment waiting for a match answer.
+
+`spendingPace` in `lib/trends.dart` adds up the month for the line. Its last point is the total above it, and its usual amount equals the one on the Spending chart.
 
 ## Checks when changing this page
 

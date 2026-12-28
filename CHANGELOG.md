@@ -2,6 +2,13 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## 2.3.0 (build 5036)
+
+- Overview's spending card draws this month day by day against your usual spending and your budget for all spending. Below it, a bar and amounts show the largest categories.
+- Budgets and upcoming payments on Overview are dropdowns that stay open or closed as you left them. Closed, they say what is left, which budget is over and which payment is next. Each budget's bar marks today, with about how much a day is left.
+- Overdue payments, payments due today and “Is this your payment?” questions moved to **Needs attention** near the top of Overview. Upcoming payments take one line each; tap one to pay or skip it.
+- **Find duplicates** in Settings → Data lists saved transactions that may be the same money: the same account, amount and direction within seven days. Delete one, with Undo, or choose **Keep both** and Margin won't ask about that pair again. Transfers, card payments and imported transactions aren't checked.
+
 ## 2.2.0 (build 5035)
 
 - **Safe to spend** on Overview shows what is left in chequing after card debt and the bills due before your next planned income. Tap it for the calculation.

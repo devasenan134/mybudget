@@ -175,7 +175,7 @@ void main() {
     );
     await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Overdue'), 200);
+    await tester.scrollUntilVisible(find.text('Needs attention'), 200);
     expect(find.textContaining('Overdue since'), findsOneWidget);
     await Scrollable.ensureVisible(
       tester.element(find.text('Pay')),
@@ -191,6 +191,6 @@ void main() {
       (100000, Kind.expense, 'Rent'),
     );
     expect(db.planned.single.done, 1);
-    expect(find.text('Overdue'), findsNothing);
+    expect(find.text('Needs attention'), findsNothing);
   });
 }

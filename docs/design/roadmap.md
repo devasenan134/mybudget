@@ -44,3 +44,5 @@ Nothing is chosen yet. Ideas with no order: an amount keypad and a time of day i
 17. **A planned payment can name the card it pays**, so the card's debt isn't subtracted twice.
 18. **Usual spending is the average of up to three full months before.** A month under way is compared with the same number of days, so it doesn't look low just because it isn't over.
 19. **A split keeps one transaction.** Splits hold only the parts that go elsewhere, so balances, duplicate checks and transfers still see one amount.
+20. **Margin never deletes a duplicate by itself.** Two equal purchases in a week can both be real, so Find duplicates lists pairs and the user decides. Transfers and card payments are left out, because deleting one side also changes the other account.
+21. **Overview is ordered by urgency.** What needs an answer comes first, then this month's spending, then budgets, then what is coming. Budgets and upcoming payments are dropdowns whose closed line says what matters, so a budget that is over is never hidden.

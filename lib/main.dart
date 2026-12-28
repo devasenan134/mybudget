@@ -34,6 +34,7 @@ import 'bank_alert_rules.dart';
 import 'budget_db.dart';
 import 'categories_page.dart';
 import 'csv_transfer.dart';
+import 'duplicates.dart';
 import 'ivy_style.dart';
 import 'learning.dart';
 import 'manual_entry_sheet.dart';
@@ -79,6 +80,7 @@ enum Screen {
   budgets,
   reports,
   safeToSpend,
+  duplicates,
 }
 
 const accounts = [
@@ -809,7 +811,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (goal == null || period.month == null) return null;
     final saved = report.netCashFlow;
     return Padding(
-      padding: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.only(top: 12),
       child: Material(
         color: c.card,
         borderRadius: BorderRadius.circular(16),
@@ -1024,30 +1026,81 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     budget: budget,
     spent: budget.spent(report),
     money: (cents) => money(cents, budget.currency),
-    color: budget.categories?.length == 1
-        ? styles.of(budget.categories!.single).color
-        : ivyGreen,
+    color: budgetStyleColor(budget),
     onTap: () => editBudget(budget),
   );
 
-  /// Overview: each budget in the selected currency for the selected month.
+  Color budgetStyleColor(Budget budget) => budget.categories?.length == 1
+      ? styles.of(budget.categories!.single).color
+      : ivyGreen;
+
+  /// Overview: the budgets closest to their limit for the selected month, a
+  /// budget for all spending first.
   List<Widget> budgetSection(MonthlyReport report) {
     if (sampleMode || period.month == null) return const [];
-    final shown = shownBudgets;
+    double used(Budget budget) => budget.spent(report) / budget.cents;
+    final shown = shownBudgets
+      ..sort(
+        (a, b) => a.total != b.total
+            ? (a.total ? -1 : 1)
+            : used(b).compareTo(used(a)),
+      );
     // Empty sections hide; the Set up more card offers to add one.
     if (shown.isEmpty) return const [];
+    final now = period.contains(today);
+    final days = period.indexOf(period.to);
+    final day = period.indexOf(today) + 1;
+    final left = leftToSpend(shown, report);
+    final over = [
+      for (final budget in shown)
+        if (budget.spent(report) > budget.cents) budget.name,
+    ];
+    final near = shown
+        .where((b) => budgetLevel(b.spent(report), b.cents) >= 80)
+        .length;
     return [
       const SizedBox(height: 24),
-      sectionHeader(
-        'Budgets',
-        action: 'See all',
-        onAction: () => navigate(Screen.budgets),
+      collapsibleCard(
+        key: 'budgets',
+        title: 'Budgets',
+        // Says what the closed card would hide.
+        subtitle: [
+          left < 0 ? 'Over by ${money(-left)}' : '${money(left)} left',
+          if (over.length == 1)
+            '${over.single} is over'
+          else if (over.isNotEmpty)
+            '${over.length} are over'
+          else if (near > 0)
+            '$near close to the limit',
+        ].join(' · '),
+        alert: over.isNotEmpty,
+        children: [
+          for (final budget in shown)
+            BudgetRow(
+              key: Key('budget-${budget.id}'),
+              budget: budget,
+              spent: budget.spent(report),
+              money: (cents) => money(cents, budget.currency),
+              color: budgetStyleColor(budget),
+              onTap: () => editBudget(budget),
+              elapsed: now ? day / days : null,
+              daysLeft: now ? days - day + 1 : null,
+            ),
+          if (now)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+              child: Text(
+                'The mark on each bar is today. Past it, you are spending '
+                'faster than the month is passing.',
+                style: TextStyle(color: c.muted, fontSize: 12.5),
+              ),
+            ),
+          seeAllTile(() => navigate(Screen.budgets)),
+        ],
       ),
-      for (final budget in shown) budgetCard(budget, report),
     ];
   }
 
-  /// Settings › Budgets: what's left this month, then every budget.
   List<Widget> budgetList() {
     final budgetPeriod = Period.month(month, startDay: startDay);
     final report = MonthlyReport(
@@ -1352,6 +1405,90 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     setState(() => planned = db.planned);
   }
 
+  static const keptDuplicatesKey = 'duplicates.kept';
+
+  List<dynamic> get keptDuplicates =>
+      jsonDecode(widget.database.setting(keptDuplicatesKey) ?? '[]')
+          as List<dynamic>;
+
+  List<DuplicatePair> duplicatePairs() => findDuplicates(
+    manual.entries.where((entry) => !excluded.contains(entry.account.key)),
+    receipts: widget.database.alertReceipts,
+    kept: {...keptDuplicates.cast<String>()},
+  );
+
+  Widget duplicateList() => DuplicatesPage(
+    pairs: duplicatePairs(),
+    receipts: widget.database.alertReceipts,
+    // Only what the user saved: a guessed category isn't lost by deleting.
+    details: (entry) => [
+      ?entry.category,
+      for (final split in splits[entry.id] ?? const <CategorySplit>[])
+        split.category ?? 'Uncategorized',
+      for (final tag in tagsOf(entry)) '#${tag.name}',
+    ],
+    money: money,
+    onDelete: deleteDuplicate,
+    onKeepBoth: (pair) => setState(
+      () => widget.database.setSetting(
+        keptDuplicatesKey,
+        jsonEncode([...keptDuplicates, duplicateKey(pair)]),
+      ),
+    ),
+  );
+
+  void reloadTracked() => setState(() {
+    final db = widget.database;
+    manual = db.manualData;
+    entryTags = db.entryTags;
+    splits = db.splits;
+  });
+
+  /// Deletes [gone] and offers Undo. If it had paid a planned payment, [kept]
+  /// takes that over so it can't settle another date.
+  void deleteDuplicate(Entry gone, Entry kept) {
+    final db = widget.database;
+    final paid = {...paidEntries};
+    final moved = paid.contains(gone.id) && !paid.contains(kept.id);
+    final putBack = db.deleteWithUndo(gone.id);
+    if (moved) {
+      db.setSetting(paidEntriesKey, jsonEncode([...paid, kept.id]));
+    }
+    reloadTracked();
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          persist: false,
+          content: Text('Deleted ${gone.name}.'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () {
+              if (!mounted) return;
+              try {
+                putBack();
+              } on Object {
+                // Its account or tag was deleted meanwhile.
+                showBankNotice('Couldn’t bring ${gone.name} back.');
+                return;
+              }
+              if (moved) {
+                db.setSetting(
+                  paidEntriesKey,
+                  jsonEncode([
+                    for (final id in paidEntries)
+                      if (id != kept.id) id,
+                  ]),
+                );
+              }
+              reloadTracked();
+            },
+          ),
+        ),
+      );
+  }
+
   void skipPlanned(PlannedPayment payment, [int count = 1]) {
     advancePlanned(payment, count);
     setState(() => planned = widget.database.planned);
@@ -1391,59 +1528,82 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     );
   }
 
-  /// Overview cards: overdue payments, then those due in the next 30 days.
-  List<Widget> plannedSection() {
-    if (sampleMode || period.month != currentMonth) return const [];
-    final shown = shownPlanned;
+  /// The upcoming payment opened on Overview to pay or skip it.
+  int? openPlanned;
+
+  /// Overview's payments: those that need an answer now, and the rest of the
+  /// next 30 days on one line each.
+  ({List<Widget> now, List<Widget> later}) plannedSections() {
+    if (sampleMode || period.month != currentMonth) {
+      return (now: const [], later: const []);
+    }
     final horizon = DateTime(today.year, today.month, today.day + 30);
-    final overdue = [
-      for (final p in shown)
-        if (p.next.isBefore(today)) p,
-    ];
-    final upcoming = [
-      for (final p in shown)
-        if (!p.next.isBefore(today) && !p.next.isAfter(horizon)) p,
-    ];
-    Widget label(String text, {Widget? trailing}) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
-            ),
+    final now = <PlannedPayment>[];
+    final later = <PlannedPayment>[];
+    for (final payment in shownPlanned) {
+      if (!payment.next.isAfter(today) || matchFor(payment) != null) {
+        now.add(payment);
+      } else if (!payment.next.isAfter(horizon)) {
+        later.add(payment);
+      }
+    }
+    final overdue = now.fold(0, (sum, p) => sum + overdueCount(p, today));
+    void seeAll() => navigate(Screen.planned);
+    return (
+      now: [
+        if (now.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          sectionHeader(
+            'Needs attention',
+            action: overdue > 1
+                ? 'Skip all overdue'
+                : later.isEmpty
+                ? 'See all'
+                : null,
+            onAction: overdue > 1 ? skipAllOverdue : seeAll,
           ),
-          ?trailing,
+          for (final payment in now) plannedTile(payment),
         ],
-      ),
+      ],
+      later: [
+        if (later.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          collapsibleCard(
+            key: 'upcoming',
+            title: 'Upcoming payments',
+            subtitle: [
+              'Next: ${later.first.name}, '
+                  '${DateFormat.MMMd().format(later.first.next)}',
+              later.any((p) => newSubscriptions.contains(p.id))
+                  ? 'new subscription to check'
+                  : '${later.length} in 30 days',
+            ].join(' · '),
+            children: [
+              for (final payment in later)
+                if (payment.id == openPlanned)
+                  plannedTile(payment)
+                else
+                  PlannedRow(
+                    key: Key('upcoming-${payment.id}'),
+                    payment: payment,
+                    amount: money(
+                      payment.cents,
+                      plannedAccount(payment)!.currency,
+                    ),
+                    style: styles.of(payment.category),
+                    today: today,
+                    detected: newSubscriptions.contains(payment.id),
+                    // The editor is where a detected one is checked.
+                    onTap: newSubscriptions.contains(payment.id)
+                        ? () => editPlanned(payment)
+                        : () => setState(() => openPlanned = payment.id),
+                  ),
+              seeAllTile(seeAll),
+            ],
+          ),
+        ],
+      ],
     );
-    if (overdue.isEmpty && upcoming.isEmpty) return const [];
-    return [
-      const SizedBox(height: 24),
-      sectionHeader(
-        'Planned payments',
-        action: 'See all',
-        onAction: () => navigate(Screen.planned),
-      ),
-      if (overdue.isNotEmpty) ...[
-        label(
-          'Overdue',
-          trailing:
-              overdue.length > 1 || overdueCount(overdue.single, today) > 1
-              ? TextButton(
-                  onPressed: skipAllOverdue,
-                  child: const Text('Skip all'),
-                )
-              : null,
-        ),
-        for (final payment in overdue) plannedTile(payment),
-      ],
-      if (upcoming.isNotEmpty) ...[
-        label('Upcoming'),
-        for (final payment in upcoming) plannedTile(payment),
-      ],
-    ];
   }
 
   /// Settings › Planned payments: the balance after them, then every one.
@@ -2687,6 +2847,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                   Screen.budgets => 'Budgets',
                   Screen.reports => 'Reports',
                   Screen.safeToSpend => 'Safe to spend',
+                  Screen.duplicates => 'Find duplicates',
                   _ => 'Margin',
                 },
                 style: TextStyle(
@@ -2734,6 +2895,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     Screen.budgets => budgetList(),
                     Screen.reports => reportList(),
                     Screen.safeToSpend => safeToSpendPage(),
+                    Screen.duplicates => [duplicateList()],
                     _ => accountList(),
                   },
                 ),
@@ -3066,6 +3228,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   Widget overview() {
     final report = monthReport;
+    final payments = plannedSections();
     final safe = this.safe;
     final categories = report.categories;
     final balanceAccounts = activeAccounts
@@ -3149,7 +3312,6 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           ),
         ),
       ),
-      ?savingsCard(report),
       if (sampleMode &&
           customPeriod == null &&
           currency == 'USD' &&
@@ -3167,16 +3329,20 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           child: Text(historyError!),
         ),
       if (!sampleMode) ...coverageNotes(),
-      ...plannedSection(),
-      ...budgetSection(report),
+      ...payments.now,
       const SizedBox(height: 24),
-      // The full category list lives on the chart page, one tap away.
-      sectionHeader('Spending breakdown'),
+      sectionHeader(
+        period.month == currentMonth ? 'Spending so far' : 'Spending breakdown',
+      ),
       if (categories.isEmpty)
         const Text('No posted spending for the selected accounts.')
       else
-        spendingPreview(report),
-      const SizedBox(height: 24),
+        // The full category list lives on the chart page, one tap away.
+        Pressable(child: spendingCard(report)),
+      ...budgetSection(report),
+      ?savingsCard(report),
+      ...payments.later,
+      const SizedBox(height: 12),
       recentActivity(recent),
       if (setUpMore() case final card?) ...[const SizedBox(height: 12), card],
     ];
@@ -3241,14 +3407,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         : 'Latest ${recent.length} transactions',
     children: [
       for (final entry in recent) transactionTile(entry, showDate: true),
-      ListTile(
-        title: const Text(
-          'See all',
-          style: TextStyle(fontWeight: FontWeight.w600),
-        ),
-        trailing: Icon(Icons.chevron_right_rounded, color: c.muted),
-        onTap: () => navigate(Screen.transactions),
-      ),
+      seeAllTile(() => navigate(Screen.transactions)),
     ],
   );
 
@@ -3287,17 +3446,29 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// A card that starts closed and remembers open or closed across tab
   /// switches under [key].
+  Widget seeAllTile(VoidCallback onTap) => ListTile(
+    title: const Text('See all', style: TextStyle(fontWeight: FontWeight.w600)),
+    trailing: Icon(Icons.chevron_right_rounded, color: c.muted),
+    onTap: onTap,
+  );
+
+  /// Stays open or closed as the user left it, across restarts too. [alert]
+  /// shows [subtitle] in red.
   Widget collapsibleCard({
     required String key,
     required String title,
     required String subtitle,
     required List<Widget> children,
+    bool alert = false,
   }) => Material(
     color: c.card,
     borderRadius: BorderRadius.circular(16),
     clipBehavior: Clip.antiAlias,
     child: ExpansionTile(
       key: PageStorageKey(key),
+      initiallyExpanded: widget.database.setting('open.$key') != null,
+      onExpansionChanged: (open) =>
+          widget.database.setSetting('open.$key', open ? 'true' : null),
       shape: const Border(),
       collapsedShape: const Border(),
       iconColor: c.ink,
@@ -3311,7 +3482,10 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
           fontWeight: FontWeight.w600,
         ),
       ),
-      subtitle: Text(subtitle, style: TextStyle(color: c.muted)),
+      subtitle: Text(
+        subtitle,
+        style: TextStyle(color: alert ? ivyRed : c.muted),
+      ),
       children: children,
     ),
   );
@@ -3342,13 +3516,23 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       ChartSlice(item.key, item.value, styles.of(item.key)),
   ];
 
-  /// Dark card with a small ring and the top categories; opens the chart.
-  Widget spendingPreview(MonthlyReport report) {
-    final all = slices(report);
-    return Pressable(child: spendingCard(all));
-  }
+  MonthlyReport reportFor(Period period) => MonthlyReport(
+    entries,
+    period: period,
+    currency: currency,
+    excluded: excluded,
+    classify: counted,
+  );
 
-  Widget spendingCard(List<ChartSlice> all) {
+  /// The period's spending, how a month compares with usual day by day, and
+  /// its largest categories. Opens the chart page.
+  Widget spendingCard(MonthlyReport report) {
+    final all = slices(report);
+    final top = all.take(4).toList();
+    final spent = report.spending;
+    final pace = customPeriod == null
+        ? spendingPace(month, today, firstDay, startDay, reportFor)
+        : null;
     return Material(
       color: c.card,
       borderRadius: BorderRadius.circular(16),
@@ -3356,67 +3540,85 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       child: InkWell(
         onTap: () => navigate(Screen.chart),
         child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SpendingDonut(slices: all, size: 104, stroke: 18),
-              const SizedBox(width: 20),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final slice in all.take(3))
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 5,
-                              backgroundColor: slice.style.color,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                slice.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: c.ink,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              '${slicePercent(slice, all)}%',
-                              style: TextStyle(
-                                color: c.muted,
+              MoneyText(money(spent), size: 28),
+              if (pace?.usualSoFar case final usual?)
+                Text(
+                  UsualSpending.compare(spent, usual, money),
+                  style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
+                ),
+              const SizedBox(height: 12),
+              if (pace != null) ...[
+                PaceChart(
+                  pace: pace,
+                  label: month == currentMonth
+                      ? 'This month'
+                      : DateFormat.MMMM().format(month),
+                  money: money,
+                  budget: sampleMode
+                      ? null
+                      : shownBudgets.where((b) => b.total).firstOrNull?.cents,
+                ),
+                const SizedBox(height: 20),
+              ],
+              CategoryBar(
+                top: top,
+                rest: all
+                    .skip(top.length)
+                    .fold(0, (sum, s) => sum + math.max(0, s.amount)),
+              ),
+              const SizedBox(height: 12),
+              for (final slice in top)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CircleAvatar(
+                            radius: 5,
+                            backgroundColor: slice.style.color,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              slice.name,
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w600,
-                                fontFeatures: moneyFigures,
                               ),
                             ),
-                          ],
+                          ),
+                        ],
+                      ),
+                      Text(
+                        '${money(slice.amount)} · ${slicePercent(slice, all)}%',
+                        style: TextStyle(
+                          color: c.muted,
+                          fontFeatures: moneyFigures,
                         ),
                       ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            all.length > 3
-                                ? 'All ${all.length} categories'
-                                : 'All categories',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: c.muted,
-                          size: 20,
-                        ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      all.length > top.length
+                          ? 'All ${all.length} categories'
+                          : 'All categories',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: c.muted, size: 20),
+                ],
               ),
             ],
           ),
@@ -3439,13 +3641,6 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   Widget chart() {
     final report = monthReport;
     final first = customPeriod == null ? firstDay : null;
-    MonthlyReport reportFor(Period period) => MonthlyReport(
-      entries,
-      period: period,
-      currency: currency,
-      excluded: excluded,
-      classify: counted,
-    );
     final months = [
       if (first != null)
         for (var back = 5; back >= 0; back--)
@@ -4279,6 +4474,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onManageRules: () => navigate(Screen.rules),
     onManagePlanned: sampleMode ? null : () => navigate(Screen.planned),
     onManageBudgets: sampleMode ? null : () => navigate(Screen.budgets),
+    onDuplicates: sampleMode ? null : () => navigate(Screen.duplicates),
+    duplicates: sampleMode ? 0 : duplicatePairs().length,
     onExport: sampleMode ? null : exportTransactions,
     onImport: sampleMode ? null : importCategories,
     onBackup: sampleMode ? null : backupData,

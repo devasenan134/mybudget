@@ -670,6 +670,42 @@ class BudgetDb {
     database.execute('delete from splits where entry_id = ?', [id]);
   }
 
+  /// Deletes transaction [id] alone and returns what puts it back under the
+  /// same id, which receipts and answers refer to.
+  void Function() deleteWithUndo(String id) {
+    final saved = [
+      for (final (table, column, key) in [
+        ('transactions', 'id', rowId(id)),
+        ('entry_tags', 'entry_id', id),
+        ('splits', 'entry_id', id),
+      ])
+        (
+          table: table,
+          rows: [
+            for (final row in database.select(
+              'select * from $table where $column = ? order by rowid',
+              [key],
+            ))
+              {for (final name in row.keys) name: row[name]},
+          ],
+        ),
+    ];
+    _transaction(() => deleteTransaction(id));
+    return () => _transaction(() {
+      for (final (:table, :rows) in saved) {
+        for (final row in rows) {
+          // A split's own id may have been reused since.
+          if (table == 'splits') row.remove('id');
+          database.execute(
+            'insert into $table(${row.keys.join(', ')}) '
+            'values (${List.filled(row.length, '?').join(', ')})',
+            [...row.values],
+          );
+        }
+      }
+    });
+  }
+
   /// Saves a manual transaction, inserting when [id] is null, and returns
   /// its id. A transfer or card payment to manual account [to] keeps a
   /// partner row there in step; changing it to anything else deletes the

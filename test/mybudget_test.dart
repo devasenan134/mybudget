@@ -108,8 +108,8 @@ void main() {
     await tester.pumpAndSettle();
     final cad = NumberFormat.simpleCurrency(name: 'CAD');
     expect(find.text(cad.format(375.73)), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Spending breakdown'), 100);
-    expect(find.text('Spending breakdown'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Spending so far'), 100);
+    expect(find.text('Spending so far'), findsOneWidget);
 
     await openTransactions(tester);
     await tester.tap(find.text('Needs review'));

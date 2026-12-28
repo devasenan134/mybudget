@@ -25,26 +25,14 @@ int slicePercent(ChartSlice slice, Iterable<ChartSlice> all) {
 
 /// A ring split by category color. Non-positive slices are left out.
 class SpendingDonut extends StatelessWidget {
-  const SpendingDonut({
-    super.key,
-    required this.slices,
-    this.size = 220,
-    this.stroke = 34,
-    this.track,
-    this.center,
-  });
+  const SpendingDonut({super.key, required this.slices, this.center});
 
   final List<ChartSlice> slices;
-  final double size;
-  final double stroke;
-
-  /// Null uses the theme surface.
-  final Color? track;
   final Widget? center;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
+    dimension: 220,
     // Sweeps in again whenever the numbers change.
     child: TweenAnimationBuilder<double>(
       key: ValueKey(Object.hashAll([for (final s in slices) s.amount])),
@@ -54,12 +42,7 @@ class SpendingDonut extends StatelessWidget {
           : const Duration(milliseconds: 700),
       curve: Curves.easeOutCubic,
       builder: (context, progress, child) => CustomPaint(
-        painter: _DonutPainter(
-          slices,
-          stroke,
-          track ?? context.ivy.surface,
-          progress,
-        ),
+        painter: _DonutPainter(slices, 34, context.ivy.surface, progress),
         child: child,
       ),
       child: Center(child: center),
@@ -110,6 +93,42 @@ class _DonutPainter extends CustomPainter {
   @override
   bool shouldRepaint(_DonutPainter old) =>
       old.slices != slices || old.track != track || old.progress != progress;
+}
+
+/// How spending splits: the largest categories, then the rest in gray. The
+/// list beside it carries the names and amounts.
+class CategoryBar extends StatelessWidget {
+  const CategoryBar({super.key, required this.top, required this.rest});
+
+  final List<ChartSlice> top;
+
+  /// The other categories' total in minor units.
+  final int rest;
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = [
+      for (final slice in top)
+        if (slice.amount > 0) (slice.amount, slice.style.color),
+      if (rest > 0) (rest, context.ivy.muted),
+    ];
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: SizedBox(
+        height: 8,
+        child: Row(
+          spacing: 2,
+          children: [
+            for (final (amount, color) in parts)
+              Expanded(
+                flex: amount,
+                child: SizedBox.expand(child: ColoredBox(color: color)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Full-screen spending view: total, ring, then each category with its

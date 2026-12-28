@@ -540,6 +540,80 @@ Future<PlannedEdit?> showPlannedEditor(
 }
 
 /// One planned payment's next date, with Pay and Skip when [onPay] is set.
+/// One upcoming payment on a single line; tapping it shows its actions.
+class PlannedRow extends StatelessWidget {
+  const PlannedRow({
+    super.key,
+    required this.payment,
+    required this.amount,
+    required this.style,
+    required this.today,
+    required this.onTap,
+    this.detected = false,
+  });
+
+  /// Added from the Subscriptions category and not yet opened.
+  final bool detected;
+
+  final PlannedPayment payment;
+  final String amount;
+  final CategoryStyle style;
+  final DateTime today;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ivy;
+    final income = payment.kind == Kind.income;
+    final color = income ? ivyGreen : style.color;
+    final days = dayGap(today, payment.next);
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundColor: color,
+              child: Icon(
+                income ? Icons.south_west_rounded : style.icon,
+                color: onColor(color),
+                size: 17,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    payment.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  if (detected) const DetectedLabel(),
+                  Text(
+                    '${DateFormat.MMMEd().format(payment.next)} · '
+                    '${days == 1 ? 'tomorrow' : 'in $days days'}',
+                    style: TextStyle(color: c.muted, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            MoneyText(
+              '${income ? '+' : '-'}$amount',
+              size: 15,
+              color: income ? ivyGreen : null,
+            ),
+            Icon(Icons.expand_more_rounded, color: c.muted, size: 20),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class PlannedTile extends StatelessWidget {
   const PlannedTile({
     super.key,
@@ -612,15 +686,7 @@ class PlannedTile extends StatelessWidget {
                             payment.name,
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                          if (detected)
-                            const Text(
-                              'Detected subscription · tap to check',
-                              style: TextStyle(
-                                color: Color(0xffe08a00),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                          if (detected) const DetectedLabel(),
                           Text(
                             [
                               late == 0
@@ -770,4 +836,18 @@ class PlannedBalance extends StatelessWidget {
       ),
     );
   }
+}
+
+class DetectedLabel extends StatelessWidget {
+  const DetectedLabel({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Text(
+    'Detected subscription · tap to check',
+    style: TextStyle(
+      color: Color(0xffe08a00),
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    ),
+  );
 }

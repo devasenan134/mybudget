@@ -36,6 +36,14 @@ class Period {
 
   bool contains(DateTime day) => !day.isBefore(from) && day.isBefore(to);
 
+  /// Days from [from] to [day]. In UTC, so a daylight saving change can't
+  /// shave a day off.
+  int indexOf(DateTime day) => DateTime.utc(
+    day.year,
+    day.month,
+    day.day,
+  ).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
+
   /// The last day included.
   DateTime get last => DateTime(to.year, to.month, to.day - 1);
 

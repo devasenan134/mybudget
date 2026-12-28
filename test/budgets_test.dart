@@ -109,8 +109,13 @@ void main() {
     );
     await tester.pumpWidget(MyBudget(preferences: preferences, database: db));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text(r'$60.00 left'), 200);
-    expect(find.text(r'$40.00 of $100.00'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Budgets'), 200);
+    await tester.ensureVisible(find.text('Budgets'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(r'$40.00 of'), findsNothing);
+    await tester.tap(find.text('Budgets'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(r'$40.00 of $100.00'), findsOneWidget);
   });
 
   testWidgets('Overview hides empty sections behind Set up more', (

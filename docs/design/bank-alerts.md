@@ -39,7 +39,7 @@ A match needs the same account, amount and direction within seven days. Each sav
 | Another source | Both purchases, over 12 hours apart | Separate |
 | Another source | Anything else | Possible duplicate |
 
-A bank that sends two alerts for one purchase without the word "posted" in the second would be counted twice by an auto-add rule. Bank apps and SMS can report the same purchase, so use one delivery channel per account where possible.
+A bank that sends two alerts for one purchase without the word "posted" in the second would be counted twice by an auto-add rule. **Settings → Find duplicates** lists such pairs, because it checks every saved pair within seven days, including those this table calls separate. It skips only two merchants named by one source. Bank apps and SMS can report the same purchase, so use one delivery channel per account where possible.
 
 ### Google Wallet
 

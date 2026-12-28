@@ -112,6 +112,10 @@ _Avoid_: connected bank
 A **Bank alert** that may report money already recorded: the same account, amount and direction within a week. Two purchase alerts from one **Alert source** more than ten minutes apart are separate purchases, not duplicates.
 _Avoid_: repeat, copy
 
+**Likely duplicate**:
+Two saved transactions that may be the same money: the same account, amount and direction within a week. Margin lists them for the user, who deletes one or keeps both.
+_Avoid_: possible duplicate (about a **Bank alert** not saved yet)
+
 **Auto-add rule**:
 The user's link from an **Alert source** and the last four digits in its alerts to one **Tracked account**, which lets matching alerts save without review. Transfers and payments always wait for review.
 _Avoid_: alert rule, category rule

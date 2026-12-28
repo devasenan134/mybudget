@@ -116,6 +116,21 @@ class MonthlyReport {
   int get unclassified => total(ReportLine.unclassified);
   int get netCashFlow => income + unclassified - spending;
 
+  /// Spending on each day of [period] that has any, by [Period.indexOf].
+  Map<int, int> daily(Period period) {
+    final days = <int, int>{};
+    for (final (:entry, :value) in _rows) {
+      final cents = contribution(entry, value, ReportLine.spending, only: only);
+      if (cents == null) continue;
+      days.update(
+        period.indexOf(entry.date),
+        (sum) => sum + cents,
+        ifAbsent: () => cents,
+      );
+    }
+    return days;
+  }
+
   /// Category spending, largest first.
   List<MapEntry<String, int>> get categories {
     final totals = <String, int>{};

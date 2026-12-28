@@ -15,6 +15,8 @@ class SettingsPage extends StatelessWidget {
     this.onManageRules,
     this.onManagePlanned,
     this.onManageBudgets,
+    this.onDuplicates,
+    this.duplicates = 0,
     this.onExport,
     this.onImport,
     this.onBackup,
@@ -66,6 +68,10 @@ class SettingsPage extends StatelessWidget {
   /// Null hides Planned payments (sample data).
   final VoidCallback? onManagePlanned;
   final VoidCallback? onManageBudgets;
+
+  /// Opens Find duplicates, with [duplicates] pairs to check; null hides it.
+  final VoidCallback? onDuplicates;
+  final int duplicates;
 
   /// Share transactions as CSV, and read categories back from one.
   final VoidCallback? onExport;
@@ -324,6 +330,15 @@ class SettingsPage extends StatelessWidget {
             ),
         ]),
         ...group('Data', [
+          if (onDuplicates != null)
+            link(
+              Icons.content_copy_outlined,
+              'Find duplicates',
+              onDuplicates,
+              subtitle: duplicates == 0
+                  ? 'Check for transactions saved twice'
+                  : '$duplicates to check',
+            ),
           if (onExport != null)
             link(
               Icons.ios_share,

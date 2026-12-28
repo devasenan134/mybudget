@@ -126,7 +126,7 @@ void main() {
     expect(payment.category, 'Subscriptions');
     expect(payment.next, DateTime(latest.year, latest.month + 1, latest.day));
     await tester.scrollUntilVisible(
-      find.text('Detected subscription · tap to check'),
+      find.textContaining('new subscription to check'),
       200,
     );
 
