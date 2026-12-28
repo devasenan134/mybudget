@@ -138,6 +138,15 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     await openApp(tester);
     expect(compactLine(tester).duration, Duration.zero);
+
+    // The slides differ in height; switching must not throw or animate.
+    await tester.tap(find.text('Balances'));
+    await tester.pumpAndSettle();
+    expect(find.text('Credit'), findsOneWidget);
+    await tester.tap(find.text('Income & spending'));
+    await tester.pumpAndSettle();
+    expect(find.text('Income'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('large text keeps the header and summary laid out', (

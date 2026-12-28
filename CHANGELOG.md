@@ -2,6 +2,11 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## 1.4.3 (build 5031)
+
+- Overview shows chequing and credit balances side by side on the first slide, in the same panels as Income and Spending on the second. The slides move sideways.
+- With Android animations removed, switching slides no longer causes a layout error.
+
 ## 1.4.2 (build 5030)
 
 - Add transaction, alert review and auto-add rules list restored bank accounts, not only local ones. Saving to one starts tracking it from its last imported balance.

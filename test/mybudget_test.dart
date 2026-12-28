@@ -17,12 +17,13 @@ void main() {
     await tester.pumpWidget(MyBudget(preferences: preferences));
     await tester.pumpAndSettle();
 
-    expect(find.text('Chequing balance'), findsOneWidget);
-    expect(find.text('Credit card balance'), findsNothing);
-    await tester.drag(find.text('Chequing balance'), const Offset(-220, 0));
+    expect(find.text('Chequing'), findsOneWidget);
+    expect(find.text('Credit'), findsOneWidget);
+    expect(find.text('Income'), findsNothing);
+    await tester.drag(find.text('Chequing'), const Offset(-220, 0));
     await tester.pumpAndSettle();
-    expect(find.text('Chequing balance'), findsNothing);
-    expect(find.text('Credit card balance'), findsOneWidget);
+    expect(find.text('Chequing'), findsNothing);
+    expect(find.text('Credit'), findsNothing);
     expect(find.text('Spending'), findsOneWidget);
     await tester.tap(find.text('Income'));
     await tester.pumpAndSettle();
@@ -38,7 +39,7 @@ void main() {
     await openTab(tester, 'Overview');
     await tester.tap(find.text('Balances'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Chequing balance'));
+    await tester.tap(find.text('Chequing'));
     await tester.pumpAndSettle();
     expect(find.text('Everyday chequing'), findsOneWidget);
   });

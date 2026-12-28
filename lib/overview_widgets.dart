@@ -27,6 +27,28 @@ class OverviewSlides extends StatelessWidget {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 220);
+    final slides = AnimatedSwitcher(
+      duration: duration,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [...previous, ?current],
+      ),
+      // Balances sits to the left of Income & spending.
+      transitionBuilder: (child, animation) => SlideTransition(
+        textDirection: Directionality.of(context),
+        position: Tween(
+          begin: Offset(child.key == const ValueKey(true) ? 1 : -1, 0),
+          end: Offset.zero,
+        ).animate(animation),
+        child: child,
+      ),
+      child: KeyedSubtree(
+        key: ValueKey(showCashFlow),
+        child: showCashFlow ? cashFlow : balances,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -55,51 +77,82 @@ class OverviewSlides extends StatelessWidget {
                 : direction > 0;
             onSelect(forward);
           },
-          child: AnimatedSize(
-            duration: duration,
-            alignment: Alignment.topCenter,
-            child: AnimatedSwitcher(
-              duration: duration,
-              child: KeyedSubtree(
-                key: ValueKey(showCashFlow),
-                child: showCashFlow ? cashFlow : balances,
-              ),
-            ),
-          ),
+          // A zero-duration AnimatedSize throws when its child resizes.
+          child: duration == Duration.zero
+              ? slides
+              : AnimatedSize(
+                  duration: duration,
+                  alignment: Alignment.topCenter,
+                  child: slides,
+                ),
         ),
       ],
     );
   }
 }
 
-class OverviewBalanceCard extends StatelessWidget {
-  const OverviewBalanceCard({
+class BalanceSummary extends StatelessWidget {
+  const BalanceSummary({
     super.key,
-    required this.label,
-    required this.icon,
-    required this.amount,
+    required this.chequing,
+    required this.credit,
     required this.onAccounts,
   });
 
-  final String label;
-  final IconData icon;
-  final String? amount;
+  /// Null when no tracked account of that type uses the selected currency.
+  final String? chequing;
+  final String? credit;
   final VoidCallback onAccounts;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: ListTile(
-      leading: Icon(icon),
-      title: Text(label),
-      subtitle: amount == null
-          ? const Text('—')
-          : Hideable(
-              Secret.balance,
-              size: 22,
-              child: MoneyText(amount!, size: 22),
-            ),
+  Widget build(BuildContext context) => _TilePair(
+    _FlowTile(
+      label: 'Chequing',
+      amount: chequing ?? '—',
+      icon: Icons.account_balance_outlined,
+      color: ivyGreen,
       onTap: onAccounts,
+      secret: chequing == null ? null : Secret.balance,
     ),
+    _FlowTile(
+      label: 'Credit',
+      amount: credit ?? '—',
+      icon: Icons.credit_card_outlined,
+      color: context.ivy.inverse,
+      foreground: context.ivy.onInverse,
+      onTap: onAccounts,
+      secret: credit == null ? null : Secret.balance,
+    ),
+  );
+}
+
+/// Two tiles side by side, stacked when large text leaves too little room.
+class _TilePair extends StatelessWidget {
+  const _TilePair(this.first, this.second);
+
+  final Widget first;
+  final Widget second;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final effectiveWidth =
+          constraints.maxWidth / MediaQuery.textScalerOf(context).scale(1);
+      if (effectiveWidth < 290) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [first, const SizedBox(height: 12), second],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: first),
+          const SizedBox(width: 12),
+          Expanded(child: second),
+        ],
+      );
+    },
   );
 }
 
@@ -129,7 +182,7 @@ class CashFlowSummary extends StatelessWidget {
       label: 'Income',
       amount: income,
       icon: Icons.south_west_rounded,
-      gradient: const [ivyGreen, ivyGreenLight],
+      color: ivyGreen,
       onTap: onIncome,
       secret: Secret.income,
     );
@@ -137,10 +190,7 @@ class CashFlowSummary extends StatelessWidget {
       label: 'Spending',
       amount: spending,
       icon: Icons.north_east_rounded,
-      gradient: [
-        context.ivy.inverse,
-        Color.lerp(context.ivy.inverse, ivyMuted, 0.35)!,
-      ],
+      color: context.ivy.inverse,
       foreground: context.ivy.onInverse,
       onTap: onSpending,
     );
@@ -148,31 +198,7 @@ class CashFlowSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final effectiveWidth =
-                constraints.maxWidth /
-                MediaQuery.textScalerOf(context).scale(1);
-            if (effectiveWidth < 290) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  incomeTile,
-                  const SizedBox(height: 12),
-                  spendingTile,
-                ],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: incomeTile),
-                const SizedBox(width: 12),
-                Expanded(child: spendingTile),
-              ],
-            );
-          },
-        ),
+        _TilePair(incomeTile, spendingTile),
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
@@ -218,7 +244,7 @@ class _FlowTile extends StatelessWidget {
     required this.label,
     required this.amount,
     required this.icon,
-    required this.gradient,
+    required this.color,
     required this.onTap,
     this.foreground = Colors.white,
     this.secret,
@@ -232,16 +258,16 @@ class _FlowTile extends StatelessWidget {
   final String label;
   final String amount;
   final IconData icon;
-  final List<Color> gradient;
+  final Color color;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Pressable(child: _tile(context));
 
   Widget _tile(BuildContext context) => DecoratedBox(
-    // One flat fill: color says income or spending, not decoration.
+    // One flat fill: color tells the two tiles apart, not decoration.
     decoration: BoxDecoration(
-      color: gradient.first,
+      color: color,
       borderRadius: BorderRadius.circular(16),
     ),
     child: Material(
