@@ -4,14 +4,14 @@ How MyBudget decides a transaction's type and category, and what Needs review sh
 
 ## Order
 
-A **manual transaction** is classified by its own row. It can be edited freely, and nothing below applies to it.
+A transaction on a **tracked account**, whether typed in or saved from an alert, is classified by its own row. An expense without a category or an unclassified deposit is still open (`Entry.open`), and steps 3 and 4 below apply to it. Saving it in the editor stores the choice in the row.
 
-For a **bank transaction**, the first of these that applies wins:
+For an **imported bank transaction**, the first of these that applies wins:
 
 1. **The user's edit**, saved in the `edits` table.
 2. **A detected transfer or card payment**: the same amount leaving one connected account and arriving in another within 5 days. Pending transactions are never matched.
 3. **A category rule**: the first rule whose text is in the description, and whose type fits the direction. Expense rules match money out; income and refund rules match money in.
-4. **A learned category**: at least 2 edited transactions from the same merchant with the same direction, all with the same type and category. Merchants split across categories teach nothing.
+4. **A learned category**: at least 2 transactions the user decided (edited imports, or tracked rows with a category) from the same merchant with the same direction, all with the same type and category. Merchants split across categories teach nothing. Neither do generic names such as Card purchase or E-transfer.
 5. **The import**: money out is an Uncategorized expense, and money in is an Unclassified inflow.
 
 ## Needs review
@@ -34,7 +34,7 @@ Known weakness: a merchant name glued to digits loses the merchant. For example,
 ## Make rule
 
 After a save, `ruleToOffer` suggests a rule in these cases:
-- the merchant has 2 or more matching edits;
+- the merchant has 2 or more matching choices;
 - the pattern (the leading words before any digit or comma) is at least 4 characters;
 - the pattern wouldn't match an edited transaction the user classified differently.
 

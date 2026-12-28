@@ -79,7 +79,7 @@ class AccountSettingsPage extends StatelessWidget {
                   ),
                   subtitle: Text(
                     [
-                      account.isCard ? 'Credit card' : 'Bank account',
+                      account.type.label,
                       account.manual ? 'Manual' : account.institution,
                       account.currency,
                     ].nonNulls.join(' · '),
@@ -116,8 +116,7 @@ class AccountSettingsPage extends StatelessWidget {
 class AccountEdit {
   const AccountEdit({
     this.name,
-    required this.isCard,
-    this.chequing,
+    required this.type,
     required this.color,
     required this.iconKey,
     this.currency,
@@ -126,8 +125,7 @@ class AccountEdit {
 
   const AccountEdit.delete()
     : name = null,
-      isCard = false,
-      chequing = null,
+      type = AccountType.other,
       color = const Color(0x00000000),
       iconKey = '',
       currency = null,
@@ -136,8 +134,7 @@ class AccountEdit {
 
   /// Null keeps the bank's name.
   final String? name;
-  final bool isCard;
-  final bool? chequing;
+  final AccountType type;
   final Color color;
   final String iconKey;
 
@@ -160,18 +157,19 @@ Future<AccountEdit?> showAccountEditor(
 }) {
   final adding = account == null;
   var name = account?.name ?? '';
-  var isCard = account?.isCard ?? false;
-  var chequing = account?.chequing;
+  var type = account?.type; // null follows the name and icon
   var color = account == null ? categoryColors.first : accountColor(account);
   var iconKey =
       accountIcons.entries
           .where((icon) => icon.value == account?.icon)
           .firstOrNull
           ?.key ??
-      (isCard ? 'card' : (adding ? 'wallet' : 'bank'));
+      (type == AccountType.card ? 'card' : 'bank');
   var currency = defaultCurrency;
   var balanceText = '';
   String? problem;
+  AccountType shownType() =>
+      type ?? guessAccountType(name, accountIcons[iconKey]);
   return showModalBottomSheet<AccountEdit>(
     context: context,
     showDragHandle: true,
@@ -278,36 +276,29 @@ Future<AccountEdit?> showAccountEditor(
                 ),
               ],
               const SizedBox(height: 16),
-              const Text(
-                'Account type',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 8),
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Bank account')),
-                  ButtonSegment(value: true, label: Text('Credit card')),
-                ],
-                selected: {isCard},
-                showSelectedIcon: false,
-                onSelectionChanged: (picked) =>
-                    update(() => isCard = picked.single),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Paying a credit card from another account counts as a card '
-                'payment, not spending.',
-                style: TextStyle(color: context.ivy.muted, fontSize: 12.5),
-              ),
-              if (!isCard)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Include in chequing balance'),
-                  value:
-                      chequing ??
-                      looksLikeChequing(name, accountIcons[iconKey]),
-                  onChanged: (value) => update(() => chequing = value),
+              DropdownButtonFormField<AccountType>(
+                key: ValueKey(shownType()),
+                initialValue: shownType(),
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Account type',
+                  helperText: switch (shownType()) {
+                    AccountType.card =>
+                      'Counts toward Credit on Overview. Paying it from '
+                          'another account is a card payment, not spending.',
+                    AccountType.other =>
+                      'For cash, loans and investments. Not shown in the '
+                          'Overview balances.',
+                    final type => 'Counts toward ${type.label} on Overview.',
+                  },
+                  helperMaxLines: 3,
                 ),
+                items: [
+                  for (final option in AccountType.values)
+                    DropdownMenuItem(value: option, child: Text(option.label)),
+                ],
+                onChanged: (value) => update(() => type = value),
+              ),
               const SizedBox(height: 20),
               const Text(
                 'Color',
@@ -365,8 +356,7 @@ Future<AccountEdit?> showAccountEditor(
                     sheet,
                     AccountEdit(
                       name: name.isNotEmpty ? name : null,
-                      isCard: isCard,
-                      chequing: chequing,
+                      type: shownType(),
                       color: color,
                       iconKey: iconKey,
                       currency: adding ? currency : null,

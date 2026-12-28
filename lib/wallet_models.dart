@@ -6,6 +6,21 @@ import 'package:material_ui/material_ui.dart';
 /// manual account's balance and is never income or spending.
 enum Kind { expense, income, transfer, refund, inflow, cardPayment, adjustment }
 
+/// What an account is, chosen in Settings › Accounts. Overview totals each
+/// type; [other] covers cash, loans and investments. Saved by name.
+enum AccountType {
+  chequing('Chequing'),
+  savings('Savings'),
+  card('Credit card'),
+  other('Other');
+
+  const AccountType(this.label);
+  final String label;
+
+  /// Null for an account without a chosen type, including the older `bank`.
+  static AccountType? parse(Object? saved) => values.asNameMap()[saved];
+}
+
 class Account {
   const Account(
     this.name,
@@ -14,8 +29,7 @@ class Account {
     this.icon, {
     this.bankId,
     this.institution,
-    this.isCard = false,
-    this.chequing,
+    this._type,
     this.importedName,
     this.manualId,
     this.color,
@@ -30,11 +44,11 @@ class Account {
   final Color? color;
 
   /// A credit card: paying it from another account is a card payment.
-  final bool isCard;
-  final bool? chequing;
+  bool get isCard => type == AccountType.card;
 
-  /// Older accounts use their name or bank icon until explicitly classified.
-  bool get isChequing => !isCard && (chequing ?? looksLikeChequing(name, icon));
+  /// Accounts use their name or icon until a type is chosen.
+  AccountType get type => _type ?? guessAccountType(name, icon);
+  final AccountType? _type;
 
   /// The bank's own name when the user renamed the account.
   final String? importedName;
@@ -46,26 +60,19 @@ class Account {
   final IconData icon;
 }
 
-bool looksLikeChequing(String name, IconData? icon) =>
-    RegExp(r'chequing|checking', caseSensitive: false).hasMatch(name) ||
-    (icon == Icons.account_balance_outlined &&
-        !RegExp(
-          r'savings|investment|loan|mortgage|line of credit|cash|wallet',
-          caseSensitive: false,
-        ).hasMatch(name));
-
-String accountType(bool isCard, bool? chequing) => switch ((isCard, chequing)) {
-  (true, _) => 'card',
-  (false, true) => 'chequing',
-  (false, false) => 'other',
-  _ => 'bank',
-};
-
-bool? chequingOverride(Object? type) => switch (type) {
-  'chequing' => true,
-  'other' => false,
-  _ => null,
-};
+AccountType guessAccountType(String name, IconData? icon) {
+  bool named(String pattern) =>
+      RegExp(pattern, caseSensitive: false).hasMatch(name);
+  if (named('chequing|checking')) return AccountType.chequing;
+  if (named('savings')) return AccountType.savings;
+  if (named('investment|loan|mortgage|line of credit|cash|wallet')) {
+    return AccountType.other;
+  }
+  if (icon == Icons.savings_outlined) return AccountType.savings;
+  return icon == Icons.account_balance_outlined
+      ? AccountType.chequing
+      : AccountType.other;
+}
 
 /// Icons an account can use, stored by key (see categoryIcons).
 const accountIcons = <String, IconData>{
@@ -113,6 +120,14 @@ class Entry {
   final String? counterpart;
   final String? pair;
   final Kind? suggestion;
+
+  /// Whether rules and learned categories may classify this. On a tracked
+  /// account the row holds the user's choice, so only an expense without a
+  /// category or an unclassified deposit is open.
+  bool get open =>
+      !account.manual ||
+      kind == Kind.inflow ||
+      (kind == Kind.expense && category == null);
 }
 
 /// A label on transactions, alongside the category. Never affects totals.

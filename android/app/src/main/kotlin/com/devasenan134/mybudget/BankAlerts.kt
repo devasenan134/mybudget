@@ -75,7 +75,8 @@ class BankAlerts : NotificationListenerService() {
                 .put("description", alert.description)
                 .put("kind", alert.kind)
                 .put("accountSuffix", alert.accountSuffix)
-                .put("postedDate", alert.postedDate))
+                .put("postedDate", alert.postedDate)
+                .put("movement", alert.movement))
             prefs.edit().putString("queue", queue.toString())
                 .putString("seen", seen.toString()).apply()
         }

@@ -33,7 +33,7 @@ Build an installable APK with `flutter build apk --debug`. Run the widget checks
 3. Tap **Enable notification access** and allow Margin in Android Settings. If Android shows **Restricted setting**, close the message, tap **Open app info** in Margin, choose **⋮ → Allow restricted settings**, then enable access again. Return to Margin or tap **Check inbox** to process new alerts.
 4. Open **Auto-add rules** if you want Margin to save matching alerts automatically. Link the alert source and the last four digits shown in its notifications to a tracked account. For alerts in **Needs review**, confirm the account, amount, classification and date before saving, or dismiss a transaction you already recorded.
 
-Capture depends on what the bank puts in the notification. It can miss activity, including transactions below a threshold and alerts that require signing in to see their details. A tracked balance is calculated from its starting balance and saved activity. Use a balance adjustment to reconcile it with the bank.
+Capture depends on what the bank puts in the notification. It can miss activity, including transactions below a threshold and alerts that require signing in to see their details. A tracked balance is calculated from its starting balance and saved activity. Use **Set balance** on the account page to match it to the bank.
 
 Existing imported history, account settings, category edits and tags carry over on upgrade. Archived accounts show their last imported balance separately from tracked balance totals. To keep using the same account, choose it when you add a transaction. Margin starts tracking it from its last imported balance. To set a different opening balance, open the account under **Accounts** and tap **Track this account** first.
 

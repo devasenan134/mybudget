@@ -14,6 +14,27 @@ String merchantKey(String description) => description
     .where((token) => token.isNotEmpty && !token.contains(RegExp(r'\d')))
     .join(' ');
 
+/// Descriptions that name no merchant: what an alert or an entry without a
+/// description is called. They say nothing about the next one.
+const _generic = {
+  'card payment',
+  'card purchase',
+  'deposit',
+  'e-transfer',
+  'expense',
+  'income',
+  'payment',
+  'refund',
+  'transfer',
+  'withdrawal',
+};
+
+/// Whether [description] names a merchant to learn from.
+bool namesMerchant(String description) {
+  final key = merchantKey(description);
+  return key.isNotEmpty && !_generic.contains(key);
+}
+
 /// The leading words of [description] before any digit or comma, for a
 /// "description contains" rule. "MAXI 9596 MONTREAL, QC" gives "maxi".
 String rulePattern(String description) {
@@ -33,23 +54,28 @@ String rulePattern(String description) {
 /// Types learning copies; transfers need the other account.
 const _learnable = {Kind.expense, Kind.income, Kind.refund};
 
-/// Past choices per merchant and direction: the classifications the user
-/// saved on bank transactions.
+/// What the user chose for [entry]: an edit of an imported transaction, or
+/// the row itself on a tracked account. Null while it is undecided.
+Classification? _chosen(Entry entry, Map<String, Classification> edits) =>
+    entry.account.manual
+    ? (entry.open ? null : Classification(entry.kind, entry.category))
+    : edits[entry.id];
+
+/// Past choices per merchant and direction.
 Map<(String, bool), List<Classification>> _history(
   Iterable<Entry> entries,
   Map<String, Classification> edits,
 ) {
   final history = <(String, bool), List<Classification>>{};
   for (final entry in entries) {
-    final value = edits[entry.id];
+    final value = _chosen(entry, edits);
     if (value == null ||
-        entry.account.manual ||
         !_learnable.contains(value.kind) ||
         (value.kind != Kind.income && value.category == null)) {
       continue;
     }
     final key = merchantKey(entry.name);
-    if (key.isEmpty) continue;
+    if (!namesMerchant(entry.name)) continue;
     history.putIfAbsent((key, signedAmount(entry) > 0), () => []).add(value);
   }
   return history;
@@ -58,8 +84,8 @@ Map<(String, bool), List<Classification>> _history(
 bool _same(Classification a, Classification b) =>
     a.kind == b.kind && a.category == b.category;
 
-/// Classifications learned from the user's edits for bank transactions
-/// they haven't edited: when at least [minimum] edited transactions from
+/// Classifications learned from the user's choices for transactions they
+/// haven't decided: when at least [minimum] decided transactions from
 /// the same merchant, with money moving the same way, all got the same
 /// type and category. A merchant the user splits (say Food and Groceries)
 /// teaches nothing. Entries for which [skip] is true are left alone.
@@ -73,7 +99,7 @@ Map<String, ({Classification value, int samples})> learnCategories(
   final learned = <String, ({Classification value, int samples})>{};
   for (final entry in entries) {
     if (edits.containsKey(entry.id) ||
-        entry.account.manual ||
+        !entry.open ||
         (skip?.call(entry) ?? false)) {
       continue;
     }
@@ -99,8 +125,7 @@ String? ruleToOffer(
   Map<String, Classification> edits, {
   int minimum = 2,
 }) {
-  if (entry.account.manual ||
-      !_learnable.contains(value.kind) ||
+  if (!_learnable.contains(value.kind) ||
       (value.kind != Kind.income && value.category == null)) {
     return null;
   }
@@ -117,13 +142,14 @@ String? ruleToOffer(
   if (pattern.length < 4) return null;
   final incoming = signedAmount(entry) > 0;
   for (final other in entries) {
-    final saved = edits[other.id];
+    final saved = _chosen(other, edits);
     if (saved != null &&
         (signedAmount(other) > 0) == incoming &&
         other.name.toLowerCase().contains(pattern) &&
         !_same(saved, value) &&
         saved.kind != Kind.transfer &&
-        saved.kind != Kind.cardPayment) {
+        saved.kind != Kind.cardPayment &&
+        saved.kind != Kind.adjustment) {
       return null;
     }
   }

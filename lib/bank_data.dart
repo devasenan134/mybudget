@@ -51,8 +51,8 @@ bool looksLikeCard(String name, int balance) =>
     ).hasMatch(name);
 
 /// Reads historic accounts and transactions from an older installation. [overrides] holds the user's account
-/// settings by [Account.key]: `name` (a rename), `type` (`card` or
-/// `bank`), `color` (ARGB) and `icon` (an [accountIcons] key). They are applied here, not saved into the snapshot, because
+/// settings by [Account.key]: `name` (a rename), `type` (an
+/// [AccountType] name), `color` (ARGB) and `icon` (an [accountIcons] key). They are applied here, not saved into the snapshot, because
 /// imported names are stored with the archive.
 BankData readBankData(
   Map<String, dynamic> snapshot,
@@ -69,17 +69,17 @@ BankData readBankData(
     final balance = minorUnits(record['balance'] as String, currency);
     final settings = overrides[id] as Map? ?? const {};
     final rename = (settings['name'] as String?)?.trim();
-    final isCard = switch (settings['type']) {
-      'card' => true,
-      'bank' || 'chequing' || 'other' => false,
-      _ => looksLikeCard(imported, balance),
-    };
+    final type =
+        AccountType.parse(settings['type']) ??
+        (settings['type'] == null && looksLikeCard(imported, balance)
+            ? AccountType.card
+            : null);
     final account = Account(
       rename == null || rename.isEmpty ? imported : rename,
       currency,
       balance,
       accountIcons[settings['icon']] ??
-          (isCard
+          (type == AccountType.card
               ? Icons.credit_card_outlined
               : Icons.account_balance_outlined),
       color: settings['color'] == null ? null : Color(settings['color'] as int),
@@ -87,8 +87,7 @@ BankData readBankData(
       institution:
           record['conn_name'] as String? ??
           (record['org'] as Map?)?['name'] as String?,
-      isCard: isCard,
-      chequing: chequingOverride(settings['type']),
+      type: type,
       importedName: rename == null || rename.isEmpty ? null : imported,
     );
     accounts.add(account);

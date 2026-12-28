@@ -17,6 +17,7 @@ class BankAlert {
     this.currency,
     this.accountSuffix,
     this.postedDate,
+    this.movement,
   });
 
   factory BankAlert.fromJson(Map<String, dynamic> json) => BankAlert(
@@ -27,6 +28,7 @@ class BankAlert {
     currency: json['currency'] as String?,
     accountSuffix: json['accountSuffix'] as String?,
     postedDate: DateTime.tryParse(json['postedDate'] as String? ?? ''),
+    movement: json['movement'] as String?,
     description: json['description'] as String,
     kind: Kind.values.byName(json['kind'] as String),
   );
@@ -40,6 +42,11 @@ class BankAlert {
   final DateTime? postedDate;
   final String description;
   final Kind kind;
+
+  /// Set for a transfer or payment, which is never saved without review:
+  /// `card` pays a credit card, `own` moves money between accounts, and
+  /// `other` is an e-transfer or a bill. [kind] gives the direction.
+  final String? movement;
 }
 
 typedef BankAlertStatus = ({

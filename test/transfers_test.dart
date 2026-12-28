@@ -12,7 +12,14 @@ import 'support/navigation.dart';
 
 const chequing = Account('Chequing', 'CAD', 0, Icons.abc, bankId: 'chq');
 const savings = Account('Savings', 'CAD', 0, Icons.abc, bankId: 'sav');
-const card = Account('Card', 'CAD', 0, Icons.abc, bankId: 'card', isCard: true);
+const card = Account(
+  'Card',
+  'CAD',
+  0,
+  Icons.abc,
+  bankId: 'card',
+  type: AccountType.card,
+);
 const usd = Account('USD', 'USD', 0, Icons.abc, bankId: 'usd');
 const other = Account('Other', 'CAD', 0, Icons.abc, bankId: 'oth');
 

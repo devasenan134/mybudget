@@ -2,6 +2,16 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## 1.5.0 (build 5032)
+
+- Choose an account type in Settings → Accounts: Chequing, Savings, Credit card, or Other for cash, loans and investments.
+- Overview balances follow those types and include restored accounts at their last imported balance. Savings has its own total. A panel with no matching account says Set up and opens account settings.
+- Rules and learned categories now apply to transactions you add and alerts you save, not only imported history. Learned categories stay in Needs review until you save them. Two matching choices for a merchant offer a rule.
+- Subscriptions are detected on tracked accounts, and a new charge marks its planned payment paid.
+- Alerts for e-transfers, transfers, bill payments and card payments now appear in Needs review. A card payment starts as a transfer to the card. Margin warns when an alert looks already recorded.
+- **Pay** always adds the transaction. On a restored account it starts tracking first.
+- **Set balance** on an account page matches it to your bank with one adjustment. Credit cards ask for the amount owed.
+
 ## 1.4.3 (build 5031)
 
 - Overview shows chequing and credit balances side by side on the first slide, in the same panels as Income and Spending on the second. The slides move sideways.

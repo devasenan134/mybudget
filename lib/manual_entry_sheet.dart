@@ -63,8 +63,17 @@ Future<ManualEdit?> showManualEntrySheet(
   required Future<Tag?> Function() onCreateTag,
   required DateTime today,
   Entry? entry,
-  ({String name, String amount, DateTime date, String? currency})? alert,
+  ({
+    String name,
+    String amount,
+    DateTime date,
+    String? currency,
+    bool movement,
+  })?
+  alert,
   Account? initialAccount,
+  Account? initialTo,
+  String? initialCategory,
   Set<int> initialTags = const {},
 
   /// The type a new transaction starts as.
@@ -80,7 +89,7 @@ Future<ManualEdit?> showManualEntrySheet(
     final kind => kind,
   };
   var account = entry?.account.key ?? (initialAccount ?? accounts.first).key;
-  var to = entry?.counterpart;
+  var to = entry?.counterpart ?? initialTo?.key;
   var date = entry?.date ?? alert?.date ?? today;
   var name = entry?.name ?? alert?.name ?? '';
   final digits = currencyDigits(entry?.account.currency ?? 'CAD');
@@ -88,7 +97,7 @@ Future<ManualEdit?> showManualEntrySheet(
       ? alert?.amount ?? ''
       : '${entry.kind == Kind.adjustment && entry.outgoingTransfer ? '-' : ''}'
             '${(entry.cents / _pow10(digits)).toStringAsFixed(digits)}';
-  var category = entry?.category;
+  var category = entry?.category ?? initialCategory;
   String? problem;
   Account byKey(String key) => accounts.firstWhere((a) => a.key == key);
   List<Account> targets() => [
@@ -169,9 +178,25 @@ Future<ManualEdit?> showManualEntrySheet(
               ],
               SegmentedButton<Kind>(
                 segments: [
-                  ButtonSegment(value: Kind.expense, label: Text('Expense')),
-                  ButtonSegment(value: Kind.income, label: Text('Income')),
-                  if (!bankKinds) ...[
+                  const ButtonSegment(
+                    value: Kind.expense,
+                    label: Text('Expense'),
+                  ),
+                  if (!(alert?.movement ?? false))
+                    const ButtonSegment(
+                      value: Kind.income,
+                      label: Text('Income'),
+                    ),
+                  if (alert?.movement ?? false) ...[
+                    const ButtonSegment(
+                      value: Kind.inflow,
+                      label: Text('Deposit'),
+                    ),
+                    const ButtonSegment(
+                      value: Kind.transfer,
+                      label: Text('Transfer'),
+                    ),
+                  ] else if (!bankKinds) ...[
                     const ButtonSegment(
                       value: Kind.transfer,
                       label: Text('Transfer'),
@@ -332,7 +357,9 @@ Future<ManualEdit?> showManualEntrySheet(
                     null || 0 => 'Enter an amount.',
                     < 0 when kind != Kind.adjustment =>
                       'Enter the amount without a minus sign.',
-                    _ when kind == Kind.transfer && to == null =>
+                    _
+                        when kind == Kind.transfer &&
+                            !targets().any((a) => a.key == to) =>
                       'Choose the account the money went to.',
                     _ => null,
                   };

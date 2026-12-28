@@ -16,7 +16,6 @@ void main() {
     final wallet = db.addManualAccount(
       name: 'Wallet',
       currency: 'CAD',
-      isCard: false,
       color: 0xff13b886,
       icon: 'cash',
       balance: 5000,
@@ -25,7 +24,7 @@ void main() {
     final card = db.addManualAccount(
       name: 'Store card',
       currency: 'CAD',
-      isCard: true,
+      type: AccountType.card,
       color: 0xff6a4cf5,
       icon: 'card',
       balance: -2500,
@@ -145,7 +144,6 @@ void main() {
     final cash = db.addManualAccount(
       name: 'Cash',
       currency: 'CAD',
-      isCard: false,
       color: 0xff13b886,
       icon: 'cash',
       balance: 0,

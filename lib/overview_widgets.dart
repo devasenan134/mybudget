@@ -95,33 +95,114 @@ class BalanceSummary extends StatelessWidget {
   const BalanceSummary({
     super.key,
     required this.chequing,
+    required this.savings,
     required this.credit,
+    required this.imported,
     required this.onAccounts,
+    required this.onSetUp,
   });
 
-  /// Null when no tracked account of that type uses the selected currency.
+  /// Null when no shown account of that type uses the selected currency.
   final String? chequing;
+  final String? savings;
   final String? credit;
+
+  /// Some of the totals hold a last imported balance.
+  final bool imported;
   final VoidCallback onAccounts;
 
+  /// Opens account settings, to give an account the missing type.
+  final VoidCallback onSetUp;
+
   @override
-  Widget build(BuildContext context) => _TilePair(
-    _FlowTile(
-      label: 'Chequing',
-      amount: chequing ?? '—',
-      icon: Icons.account_balance_outlined,
-      color: ivyGreen,
-      onTap: onAccounts,
-      secret: chequing == null ? null : Secret.balance,
-    ),
-    _FlowTile(
-      label: 'Credit',
-      amount: credit ?? '—',
-      icon: Icons.credit_card_outlined,
-      color: context.ivy.inverse,
-      foreground: context.ivy.onInverse,
-      onTap: onAccounts,
-      secret: credit == null ? null : Secret.balance,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _TilePair(
+        _FlowTile(
+          label: 'Chequing',
+          amount: chequing ?? 'Set up',
+          icon: Icons.account_balance_outlined,
+          color: ivyGreen,
+          onTap: chequing == null ? onSetUp : onAccounts,
+          secret: chequing == null ? null : Secret.balance,
+        ),
+        _FlowTile(
+          label: 'Credit',
+          amount: credit ?? 'Set up',
+          icon: Icons.credit_card_outlined,
+          color: context.ivy.inverse,
+          foreground: context.ivy.onInverse,
+          onTap: credit == null ? onSetUp : onAccounts,
+          secret: credit == null ? null : Secret.balance,
+        ),
+      ),
+      if (savings case final savings?) ...[
+        const SizedBox(height: 12),
+        _TotalRow(
+          label: 'Savings',
+          amount: savings,
+          secret: Secret.balance,
+          onTap: onAccounts,
+        ),
+      ],
+      if (imported)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            'Includes last imported balances. Track an account to keep its '
+            'balance current.',
+            style: TextStyle(color: context.ivy.muted, fontSize: 12.5),
+          ),
+        ),
+    ],
+  );
+}
+
+/// A full-width total under a [_TilePair].
+class _TotalRow extends StatelessWidget {
+  const _TotalRow({
+    required this.label,
+    required this.amount,
+    this.secret,
+    this.onTap,
+  });
+
+  final String label;
+  final String amount;
+  final Secret? secret;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.ivy.surface,
+    borderRadius: BorderRadius.circular(16),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            Flexible(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Hideable(
+                  secret,
+                  size: 22,
+                  child: MoneyText(amount, size: 22),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     ),
   );
 }
@@ -200,29 +281,7 @@ class CashFlowSummary extends StatelessWidget {
       children: [
         _TilePair(incomeTile, spendingTile),
         const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-          decoration: BoxDecoration(
-            color: context.ivy.surface,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Net cash flow',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              Flexible(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: MoneyText(cashFlow, size: 22),
-                ),
-              ),
-            ],
-          ),
-        ),
+        _TotalRow(label: 'Net cash flow', amount: cashFlow),
         if (unclassified case final amount?)
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),

@@ -142,7 +142,7 @@ class SettingsPage extends StatelessWidget {
               Icons.account_balance_outlined,
               'Accounts',
               onAccounts,
-              subtitle: 'Show, hide, rename and set card type',
+              subtitle: 'Show, hide, rename and set account type',
             ),
           link(
             Icons.category_outlined,

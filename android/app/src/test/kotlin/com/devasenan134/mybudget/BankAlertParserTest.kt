@@ -88,6 +88,67 @@ class BankAlertParserTest {
     }
 
     @Test
+    fun readsTransfersAndPaymentsForReview() {
+        fun read(body: String) = parseBankAlert("Account alert", body)
+            ?.let { listOf(it.description, it.kind, it.movement) }
+        assertEquals(
+            listOf("E-transfer from Sam Lee", "inflow", "other"),
+            read("Your Interac e-Transfer of $50.00 from Sam Lee has been deposited."),
+        )
+        assertEquals(
+            listOf("E-transfer to Sam Lee", "expense", "other"),
+            read("You sent an INTERAC e-Transfer to Sam Lee for $50.00."),
+        )
+        assertEquals(
+            listOf("Card payment", "inflow", "card"),
+            read("Credit card payment of $25.00 was received."),
+        )
+        assertEquals(
+            listOf("Card payment", "inflow", "card"),
+            read("Thank you for your payment of $25.00."),
+        )
+        assertEquals(
+            listOf("Card payment", "expense", "card"),
+            read("A payment of $25.00 was made to your Visa ending in 0123."),
+        )
+        assertEquals(
+            listOf("Payment to Fixture Hydro", "expense", "other"),
+            read("A payment of $25.00 to Fixture Hydro was made from account ending in 5678."),
+        )
+        assertEquals(
+            listOf("E-transfer to Sam Lee", "expense", "other"),
+            read("Your Interac e-Transfer to Sam Lee for $50.00 has been deposited."),
+        )
+        assertEquals(
+            listOf("Payment to Netflix", "expense", "other"),
+            read("A payment of $25.00 to Netflix was made using your Visa ending in 0123."),
+        )
+        assertEquals(
+            listOf("Card payment", "inflow", "card"),
+            read("Your payment of $25.00 to your CIBC Visa was received."),
+        )
+        assertEquals(
+            listOf("Transfer", "expense", "own"),
+            read("$25.00 was transferred from your chequing to your savings."),
+        )
+    }
+
+    @Test
+    fun skipsMoneyThatHasNotMoved() {
+        for (preview in listOf(
+            "Sam Lee sent you an e-Transfer of $50.00. Accept it by Friday.",
+            "Sam Lee requested an e-Transfer of $50.00.",
+            "Your payment of $25.00 is scheduled for Friday.",
+            "Your minimum payment of $25.00 is due.",
+            "A transfer of $25.00 was cancelled.",
+            "An e-Transfer of $25.00 failed to send.",
+            "Payment of $25.00 received. Balance $100.00.",
+        )) {
+            assertNull(preview, parseBankAlert("Account alert", preview))
+        }
+    }
+
+    @Test
     fun skipsAmbiguousOrNonTransactionPreviews() {
         for (preview in listOf(
             "A purchase of $12.34 was declined.",
@@ -97,7 +158,6 @@ class BankAlertParserTest {
             "A purchase of $0.00.",
             "A purchase of $1.234.",
             "Sign-in code 828218 for $15.00.",
-            "Credit card payment of $25.00 was received.",
             "A purchase of US$12.34 CAD.",
         )) {
             assertNull(preview, parseBankAlert("Card alert", preview))

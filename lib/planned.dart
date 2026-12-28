@@ -398,7 +398,6 @@ class PlannedTile extends StatelessWidget {
     required this.style,
     required this.today,
     required this.onTap,
-    this.payLabel = 'Pay',
     this.onPay,
     this.onSkip,
     this.detected = false,
@@ -413,7 +412,6 @@ class PlannedTile extends StatelessWidget {
   final CategoryStyle style;
   final DateTime today;
   final VoidCallback onTap;
-  final String payLabel;
   final VoidCallback? onPay;
   final VoidCallback? onSkip;
 
@@ -504,7 +502,7 @@ class PlannedTile extends StatelessWidget {
                           foregroundColor: c.onInverse,
                         ),
                         onPressed: onPay,
-                        child: Text(payLabel),
+                        child: const Text('Pay'),
                       ),
                     ],
                   ),

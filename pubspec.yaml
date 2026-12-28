@@ -1,7 +1,7 @@
 name: mybudget
 description: A personal money manager with on-device bank alert import.
 publish_to: none
-version: 1.4.3+5031
+version: 1.5.0+5032
 
 environment:
   sdk: ^3.14.3

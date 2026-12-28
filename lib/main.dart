@@ -83,7 +83,7 @@ const accounts = [
     'CAD',
     -64219,
     Icons.credit_card_outlined,
-    isCard: true,
+    type: AccountType.card,
   ),
   Account('Travel savings', 'USD', 68000, Icons.savings_outlined),
 ];
@@ -955,6 +955,13 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     setState(() => planned = db.planned);
   }
 
+  static const paidEntriesKey = 'planned.paid';
+
+  /// Transactions the Pay button added, by [Entry.id].
+  Iterable<String> get paidEntries =>
+      (jsonDecode(widget.database.setting(paidEntriesKey) ?? '[]') as List)
+          .cast<String>();
+
   /// Adds a planned payment for each new subscription in the Subscriptions
   /// category and moves known ones past charges that have posted. A
   /// merchant is added once: deleting its planned payment keeps it away.
@@ -967,9 +974,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     };
     final charges = <(Entry, String)>[];
     for (final entry in entries) {
-      if (entry.pending ||
-          entry.account.manual ||
-          excluded.contains(entry.account.key)) {
+      if (entry.pending || excluded.contains(entry.account.key)) {
         continue;
       }
       final value = classification(entry);
@@ -981,7 +986,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     var changed = false;
     // Latest charge per merchant, to mark planned dates paid.
     final latest = <String, DateTime>{};
+    final paid = {...paidEntries};
     for (final (entry, _) in charges) {
+      if (paid.contains(entry.id)) continue; // Pay already moved it on
       final key = subscriptionKey(entry.account.key, entry.name);
       if (latest[key] case final date? when !entry.date.isAfter(date)) {
         continue;
@@ -1048,33 +1055,28 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     }
   }
 
-  /// A manual account gets the transaction now; a bank account's comes
-  /// with the next sync, so paying there only moves the schedule on.
+  /// Adds the transaction dated today and moves the schedule on. An
+  /// untracked account starts being tracked.
   void payPlanned(PlannedPayment payment) {
     final account = plannedAccount(payment)!;
     final db = widget.database;
-    if (account.manual) {
-      db.addTransaction(
-        account: account.key,
-        date: today,
-        name: payment.name,
-        cents: payment.cents,
-        outgoing: payment.kind == Kind.expense,
-        kind: payment.kind,
-        category: payment.category,
-      );
-    }
+    ensureTracked([account.key]);
+    final id = db.addTransaction(
+      account: account.key,
+      date: today,
+      name: payment.name,
+      cents: payment.cents,
+      outgoing: payment.kind == Kind.expense,
+      kind: payment.kind,
+      category: payment.category,
+    );
+    db.setSetting(paidEntriesKey, jsonEncode([...paidEntries, id]));
     advancePlanned(payment, 1);
     setState(() {
       manual = db.manualData;
       planned = db.planned;
     });
-    showBankNotice(
-      account.manual
-          ? 'Added ${payment.name} to ${account.name}.'
-          : 'Marked ${payment.name} paid. ${account.name} adds the '
-                'transaction when it syncs.',
-    );
+    showBankNotice('Added ${payment.name} to ${account.name}.');
   }
 
   void skipPlanned(PlannedPayment payment, [int count = 1]) {
@@ -1101,7 +1103,6 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       today: today,
       onTap: () => editPlanned(payment),
       detected: newSubscriptions.contains(payment.id),
-      payLabel: account.manual ? 'Pay' : 'Mark paid',
       onPay: actions ? () => payPlanned(payment) : null,
       onSkip: actions ? () => skipPlanned(payment) : null,
     );
@@ -1210,7 +1211,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   }
 
   Classification? ruleClassification(Entry entry) =>
-      switch (matchRule(entry, rules)) {
+      switch (entry.open ? matchRule(entry, rules) : null) {
         final rule? => Classification(rule.kind, rule.category),
         null => null,
       };
@@ -1234,7 +1235,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
   Widget ruleList() {
     final matches = <int, int>{};
     for (final entry in entries) {
-      if (entry.account.manual ||
+      if (!entry.open ||
           edits.containsKey(entry.id) ||
           detected.containsKey(entry.id)) {
         continue;
@@ -1565,6 +1566,67 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       ? time
       : tz.TZDateTime.from(time, widget.reportingZone!);
 
+  /// A transaction in [existing] that may be the same one: the same amount
+  /// and direction on [account] within a week.
+  Entry? recorded(
+    Iterable<Entry> existing,
+    String account,
+    int cents,
+    DateTime date, {
+    required bool outgoing,
+  }) => existing
+      .where(
+        (entry) =>
+            entry.account.key == account &&
+            entry.kind != Kind.adjustment &&
+            entry.cents == cents &&
+            signedAmount(entry).isNegative == outgoing &&
+            dayGap(entry.date, date) <= 7,
+      )
+      .firstOrNull;
+
+  /// Asks before saving an alert that looks already recorded, such as the
+  /// second alert for a transfer whose two sides were saved together.
+  Future<bool> confirmNotRecorded(ManualEdit result) async {
+    Entry? find(String account, bool outgoing) => recorded(
+      entries,
+      account,
+      result.cents,
+      result.date!,
+      outgoing: outgoing,
+    );
+    final match =
+        find(
+          result.account,
+          result.kind == Kind.expense || result.kind == Kind.transfer,
+        ) ??
+        (result.to == null ? null : find(result.to!, false));
+    if (match == null) return true;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Already recorded?'),
+        content: Text(
+          '${match.account.name} has ${match.name} for '
+          '${money(match.cents, match.account.currency)} on '
+          '${DateFormat.MMMd().format(match.date)}. If this is the same one, '
+          'cancel and dismiss the alert.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Add anyway'),
+          ),
+        ],
+      ),
+    );
+    return sure ?? false;
+  }
+
   bool autoAddBankAlert(
     BankAlert alert,
     BankAlertStatus current,
@@ -1577,7 +1639,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       return false;
     }
     final matches = bankAlertRules.where((rule) => rule.recognizes(alert));
-    if (matches.length != 1) return false;
+    if (matches.length != 1 || alert.movement != null) return false;
     final rule = matches.single;
     final account = manual.accounts
         .where((a) => a.key == rule.account)
@@ -1598,14 +1660,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     }
     final cents = minorUnits(alert.amount, account.currency);
     if (cents <= 0 ||
-        existing.any(
-          (entry) =>
-              entry.account.key == account.key &&
-              entry.kind != Kind.adjustment &&
-              entry.cents == cents &&
-              signedAmount(entry).isNegative == (alert.kind == Kind.expense) &&
-              dayGap(entry.date, date) <= 7,
-        )) {
+        recorded(
+              existing,
+              account.key,
+              cents,
+              date,
+              outgoing: alert.kind == Kind.expense,
+            ) !=
+            null) {
       return false;
     }
     final db = widget.database;
@@ -1774,6 +1836,46 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         if (targets.isEmpty) return;
       }
       final date = alert.postedDate ?? alertReportingDate(alert.time);
+      // The account an auto-add rule links to these digits, if any.
+      final linked = targets
+          .where(
+            (account) => bankAlertRules.any(
+              (rule) =>
+                  rule.account == account.key &&
+                  rule.source == alert.source &&
+                  rule.suffix == alert.accountSuffix,
+            ),
+          )
+          .firstOrNull;
+      final incoming = alert.kind != Kind.expense;
+      final moving = alert.movement == 'card' || alert.movement == 'own';
+      Account? from = linked;
+      Account? to;
+      if (moving) {
+        // A payment always ends on the card, whichever bank reports it.
+        final linkedIsTo = alert.movement == 'card'
+            ? linked?.isCard ?? false
+            : incoming;
+        to = linkedIsTo ? linked : null;
+        from = linkedIsTo ? null : linked;
+        final shown = targets.where((a) => !excluded.contains(a.key));
+        final cards = shown.where((a) => a.isCard);
+        if (alert.movement == 'card' && cards.length == 1) {
+          to ??= cards.single;
+        }
+        final senders = shown.where(
+          (a) =>
+              a.key != to?.key &&
+              !a.isCard &&
+              (to == null || a.currency == to.currency),
+        );
+        from ??=
+            senders.where((a) => a.type == AccountType.chequing).firstOrNull ??
+            senders.where((a) => a.type != AccountType.other).firstOrNull;
+      }
+      final suggested = moving
+          ? null
+          : suggestFor(alert.description, alert.kind);
       final result = await showManualEntrySheet(
         context,
         accounts: targets,
@@ -1781,8 +1883,17 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         tags: tags.values.toList(),
         onCreateTag: createTag,
         today: reportingNow,
-        initialKind: alert.kind,
+        initialKind: moving
+            ? Kind.transfer
+            // A transfer or payment has no Income or Refund choice.
+            : alert.movement != null
+            ? alert.kind
+            : suggested?.kind ?? alert.kind,
+        initialCategory: suggested?.category,
+        initialAccount: from,
+        initialTo: to,
         alert: (
+          movement: alert.movement != null,
           name: alert.description,
           amount: alert.amount,
           date: date,
@@ -1790,24 +1901,17 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         ),
       );
       if (result == null || !mounted) return;
-      ensureTracked([result.account]);
+      if (!await confirmNotRecorded(result) || !mounted) return;
+      ensureTracked([result.account, result.to]);
       final db = widget.database;
-      db.acceptBankAlert(alert.id, () {
-        final id = db.saveManual(
-          account: result.account,
-          date: result.date!,
-          name: result.name,
-          cents: result.cents,
-          kind: result.kind,
-          category: result.category,
-        );
-        db.setEntryTags(id, result.tags);
-      });
+      var id = '';
+      db.acceptBankAlert(alert.id, () => id = writeManual(null, result));
       setState(() {
         manual = db.manualData;
         entryTags = db.entryTags;
         if (sampleMode) setWorkspace(false);
       });
+      offerRuleFor(id);
       await dismissAlert(alert);
     } on Exception {
       if (mounted) {
@@ -1862,8 +1966,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     return _detected;
   }
 
-  /// Categories learned from the user's edits per merchant, for bank
-  /// transactions no edit, detected transfer or rule covers. They count
+  /// Categories learned from the user's choices per merchant, for
+  /// transactions no choice, detected transfer or rule covers. They count
   /// right away and stay in Needs review until confirmed.
   Map<String, ({Classification value, int samples})> get learned {
     if (!identical(_learnedFor, entries) ||
@@ -1923,23 +2027,34 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
 
   /// A manual transaction's own row is its classification; bank
   /// transactions use the user's edit, then detection, then the import.
-  Classification classification(Entry entry) => entry.account.manual
-      ? Classification(
-          entry.kind,
-          entry.category,
-          counterpart: entry.counterpart,
-          pair: entry.pair,
-        )
-      : edits[entry.id] ??
-            detected[entry.id] ??
-            ruleClassification(entry) ??
-            learned[entry.id]?.value ??
-            Classification(
-              entry.kind,
-              entry.suggestion == Kind.refund ? null : entry.category,
-              counterpart: entry.counterpart,
-              pair: entry.pair,
-            );
+  /// The row itself decides on a tracked account, unless it is still
+  /// [Entry.open].
+  Classification classification(Entry entry) =>
+      edits[entry.id] ??
+      detected[entry.id] ??
+      ruleClassification(entry) ??
+      learned[entry.id]?.value ??
+      Classification(
+        entry.kind,
+        entry.suggestion == Kind.refund ? null : entry.category,
+        counterpart: entry.counterpart,
+        pair: entry.pair,
+      );
+
+  /// The type and category rules or past choices give a transaction that
+  /// isn't saved yet.
+  Classification? suggestFor(String name, Kind kind) {
+    final probe = Entry(
+      'new',
+      const Account('', '', 0, Icons.abc, manualId: 'new'),
+      today,
+      name,
+      1,
+      kind,
+    );
+    return ruleClassification(probe) ??
+        learnCategories([...entries, probe], edits)[probe.id]?.value;
+  }
 
   bool needsReview(Entry entry) {
     final value = classification(entry);
@@ -2106,6 +2221,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (linked case final partner? when mounted) {
       showBankNotice('Also linked ${partner.name} on ${partner.account.name}.');
     }
+    offerRule(entry, saved);
+  }
+
+  /// Offers a rule once the user has made the same choice for a merchant twice.
+  void offerRule(Entry entry, Classification saved) {
     final pattern = ruleToOffer(entry, saved, entries, edits);
     if (pattern != null &&
         mounted &&
@@ -2571,13 +2691,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     final balanceAccounts = activeAccounts
         .where(
           (account) =>
-              account.bankId == null &&
-              account.currency == currency &&
-              !excluded.contains(account.key),
+              account.currency == currency && !excluded.contains(account.key),
         )
         .toList();
-    String? balanceTotal(bool Function(Account) include) {
-      final matching = balanceAccounts.where(include);
+    String? balanceTotal(AccountType type) {
+      final matching = balanceAccounts.where((a) => a.type == type);
       if (matching.isEmpty) return null;
       return money(
         matching.fold<int>(0, (sum, account) => sum + account.balance),
@@ -2593,8 +2711,14 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         showCashFlow: showOverviewCashFlow,
         onSelect: (show) => setState(() => showOverviewCashFlow = show),
         balances: BalanceSummary(
-          chequing: balanceTotal((account) => account.isChequing),
-          credit: balanceTotal((account) => account.isCard),
+          chequing: balanceTotal(AccountType.chequing),
+          savings: balanceTotal(AccountType.savings),
+          credit: balanceTotal(AccountType.card),
+          // Untracked accounts count at the balance they were imported with.
+          imported: balanceAccounts.any(
+            (a) => a.bankId != null && a.type != AccountType.other,
+          ),
+          onSetUp: () => navigate(Screen.accountSettings),
           onAccounts: () => navigate(Screen.accounts),
         ),
         // New period totals arrive from the side the month moved to.
@@ -3139,14 +3263,27 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
               if (!sampleMode)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: FilledButton.tonalIcon(
-                    onPressed: account.manual
-                        ? addManualTransaction
-                        : () => trackArchivedAccount(account),
-                    icon: const Icon(Icons.add),
-                    label: Text(
-                      account.manual ? 'Add transaction' : 'Track this account',
-                    ),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: account.manual
+                            ? addManualTransaction
+                            : () => trackArchivedAccount(account),
+                        icon: const Icon(Icons.add),
+                        label: Text(
+                          account.manual
+                              ? 'Add transaction'
+                              : 'Track this account',
+                        ),
+                      ),
+                      if (account.manual)
+                        FilledButton.tonalIcon(
+                          onPressed: () => setBalance(account),
+                          icon: const Icon(Icons.tune_rounded),
+                          label: const Text('Set balance'),
+                        ),
+                    ],
                   ),
                 ),
             ],
@@ -3395,34 +3532,40 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     onAdd: addAccount,
   );
 
-  Future<void> trackArchivedAccount(Account account) async {
-    final digits = currencyDigits(account.currency);
-    var text = (account.balance / math.pow(10, digits)).toStringAsFixed(digits);
+  /// Asks for a balance in [currency], starting from [initial]; null when
+  /// cancelled.
+  Future<int?> askBalance({
+    required String title,
+    required String message,
+    required String label,
+    required String action,
+    required String currency,
+    required int initial,
+  }) {
+    final digits = currencyDigits(currency);
+    var text = (initial / math.pow(10, digits)).toStringAsFixed(digits);
     String? error;
-    final balance = await showDialog<int>(
+    return showDialog<int>(
       context: context,
       builder: (dialog) => StatefulBuilder(
         builder: (dialog, update) => AlertDialog(
-          title: Text('Track ${account.name}'),
+          title: Text(title),
           scrollable: true,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Keep your imported history and add new transactions '
-                'to this account. Set the balance before the new activity you plan to record.',
-              ),
+              Text(message),
               TextFormField(
                 initialValue: text,
                 decoration: InputDecoration(
-                  labelText: 'Opening balance · ${account.currency}',
+                  labelText: '$label · $currency',
                   errorText: error,
                 ),
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                   signed: true,
                 ),
-                onChanged: (value) => text = value.trim(),
+                onChanged: (value) => text = value,
               ),
             ],
           ),
@@ -3434,16 +3577,72 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             FilledButton(
               onPressed: () {
                 try {
-                  Navigator.pop(dialog, minorUnits(text, account.currency));
+                  // Accepts a pasted "$1,234.56".
+                  final cleaned = text.replaceAll(RegExp(r'[\s,$]'), '');
+                  Navigator.pop(dialog, minorUnits(cleaned, currency));
                 } on FormatException {
                   update(() => error = 'Enter a balance as a number.');
                 }
               },
-              child: const Text('Start tracking'),
+              child: Text(action),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// Matches a tracked account to the bank with one balance adjustment. A
+  /// credit card asks for the amount owed, as statements show it.
+  Future<void> setBalance(Account account) async {
+    final sign = account.isCard ? -1 : 1;
+    final entered = await askBalance(
+      title: 'Set ${account.name} balance',
+      message:
+          'Enter what your bank shows now. Margin adds an adjustment for the '
+          'difference, which isn’t income or spending.'
+          '${account.isCard ? ' Use a minus sign if the card owes you.' : ''}',
+      label: account.isCard ? 'Amount owed' : 'Balance',
+      action: 'Set balance',
+      currency: account.currency,
+      initial: sign * account.balance,
+    );
+    if (entered == null || !mounted) return;
+    final db = widget.database;
+    // An alert may have been saved while the dialog was open.
+    final current = manual.accounts
+        .where((a) => a.key == account.key)
+        .firstOrNull;
+    if (current == null) return;
+    final difference = sign * entered - current.balance;
+    if (difference == 0) {
+      showBankNotice('${account.name} already matches.');
+      return;
+    }
+    db.saveManual(
+      kind: Kind.adjustment,
+      account: account.key,
+      date: today,
+      name: 'Balance adjustment',
+      cents: difference.abs(),
+      outgoing: difference < 0,
+    );
+    setState(() => manual = db.manualData);
+    showBankNotice(
+      'Adjusted ${account.name} by ${money(difference, account.currency)}.',
+    );
+  }
+
+  Future<void> trackArchivedAccount(Account account) async {
+    final balance = await askBalance(
+      title: 'Track ${account.name}',
+      message:
+          'Keep your imported history and add new transactions '
+          'to this account. Set the balance before the new activity you plan to record.',
+      label: 'Opening balance',
+      action: 'Start tracking',
+      currency: account.currency,
+      initial: account.balance,
     );
     if (balance == null || !mounted) return;
     final db = widget.database;
@@ -3479,8 +3678,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         db.updateManualAccount(
           account.key,
           name: result.name ?? account.name,
-          isCard: result.isCard,
-          chequing: result.chequing,
+          type: result.type,
           color: result.color.toARGB32(),
           icon: result.iconKey,
         );
@@ -3505,7 +3703,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       if (result.name != null &&
           result.name != (account.importedName ?? account.name))
         'name': result.name,
-      'type': accountType(result.isCard, result.chequing),
+      'type': result.type.name,
       'color': result.color.toARGB32(),
       'icon': result.iconKey,
     };
@@ -3561,8 +3759,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     widget.database.addManualAccount(
       name: result.name!,
       currency: result.currency!,
-      isCard: result.isCard,
-      chequing: result.chequing,
+      type: result.type,
       color: result.color.toARGB32(),
       icon: result.iconKey,
       balance: result.balance,
@@ -3845,8 +4042,33 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     if (result != null && mounted) saveManual(null, result);
   }
 
-  /// Saves the sheet's result. A transfer from a bank account to a credit
-  /// card is saved as a card payment.
+  /// Writes the sheet's result, whose accounts must be tracked already, and
+  /// returns its id. A transfer from a bank account to a credit card is
+  /// saved as a card payment.
+  String writeManual(String? id, ManualEdit result) {
+    bool isCard(String? key) =>
+        manual.accounts.any((a) => a.key == key && a.isCard);
+    final saved = widget.database.saveManual(
+      id: id,
+      kind:
+          result.kind == Kind.transfer &&
+              isCard(result.to) &&
+              !isCard(result.account)
+          ? Kind.cardPayment
+          : result.kind,
+      account: result.account,
+      date: result.date!,
+      name: result.name,
+      cents: result.cents,
+      outgoing: result.outgoing,
+      category: result.category,
+      to: result.to,
+    );
+    saveTags(saved, result.tags);
+    return saved;
+  }
+
+  /// Saves the sheet's result.
   void saveManual(String? id, ManualEdit result) {
     final db = widget.database;
     if (result.delete) {
@@ -3854,27 +4076,21 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       entryTags = db.entryTags;
     } else {
       ensureTracked([result.account, result.to]);
-      bool isCard(String? key) =>
-          manual.accounts.any((a) => a.key == key && a.isCard);
-      final saved = db.saveManual(
-        id: id,
-        kind:
-            result.kind == Kind.transfer &&
-                isCard(result.to) &&
-                !isCard(result.account)
-            ? Kind.cardPayment
-            : result.kind,
-        account: result.account,
-        date: result.date!,
-        name: result.name,
-        cents: result.cents,
-        outgoing: result.outgoing,
-        category: result.category,
-        to: result.to,
-      );
-      saveTags(saved, result.tags);
+      final saved = writeManual(id, result);
+      setState(() => manual = db.manualData);
+      offerRuleFor(saved);
+      return;
     }
     setState(() => manual = db.manualData);
+  }
+
+  /// [offerRule] for a tracked account's transaction just saved as [id].
+  void offerRuleFor(String id) {
+    final entry = manual.entries.where((e) => e.id == id).firstOrNull;
+    // Without a description the name is only the category.
+    if (entry != null && entry.name != entry.category) {
+      offerRule(entry, Classification(entry.kind, entry.category));
+    }
   }
 
   /// Manual transactions are fully editable; a manual transfer is edited
@@ -3888,6 +4104,19 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         !entry.outgoingTransfer) {
       target =
           manual.entries.where((e) => e.id == entry.pair).firstOrNull ?? entry;
+    }
+    if (target.open) {
+      // Show what a rule or past choices made of it; saving confirms that.
+      final value = classification(target);
+      target = Entry(
+        target.id,
+        target.account,
+        target.date,
+        target.name,
+        target.cents,
+        value.kind,
+        category: value.category,
+      );
     }
     final result = await showManualEntrySheet(
       context,

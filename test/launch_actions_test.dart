@@ -38,7 +38,6 @@ void main() {
     db.addManualAccount(
       name: 'Cash',
       currency: 'CAD',
-      isCard: false,
       color: 0xff13b886,
       icon: 'cash',
       balance: 0,

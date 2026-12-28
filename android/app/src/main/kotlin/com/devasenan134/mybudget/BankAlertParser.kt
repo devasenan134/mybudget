@@ -12,6 +12,8 @@ internal data class ParsedBankAlert(
     val kind: String,
     val accountSuffix: String? = null,
     val postedDate: String? = null,
+    /** card, own or other for a transfer or payment; see parseMovement. */
+    val movement: String? = null,
 )
 
 private val unrelated = Regex(
@@ -27,7 +29,7 @@ private val activity = Regex(
     RegexOption.IGNORE_CASE,
 )
 private val transferOrPayment = Regex(
-    """\b(?:transfer|e-transfer|payment)\b""", RegexOption.IGNORE_CASE,
+    """\b(?:e-?transfer|transfer(?:red)?|payment)\b""", RegexOption.IGNORE_CASE,
 )
 private val merchant = Regex(
     """^\s+(?:at|from)\s+([^\r\n]+?)(?=\s+(?:on|using|with|to)\s|[.!?](?:\s|$)|$)""",
@@ -71,12 +73,62 @@ private val walletExclusion = Regex(
     RegexOption.IGNORE_CASE,
 )
 
+// Transfers and payments. Banks word these many ways, so they need a word that
+// says the money moved, and Margin always asks before saving them.
+private val notMovedYet = Regex(
+    """\b(?:request(?:ed|s)?|remind(?:er)?|schedul(?:ed|e)|will be|upcoming|cancel(?:l?ed)?|expire[sd]?|pending|(?:a)?waiting|to be deposited|accept|set up|register(?:ed)?|due|minimum)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val movedIn = Regex(
+    """\b(?:received|deposit(?:ed)?|credited|sent you|thank you for your)\b""", RegexOption.IGNORE_CASE,
+)
+private val movedOut = Regex(
+    """\b(?:sent|made|completed|transferred|posted|withdrawn|debited)\b""", RegexOption.IGNORE_CASE,
+)
+private val eTransfer = Regex("""\be-?transfer\b""", RegexOption.IGNORE_CASE)
+private val cardPayment = Regex(
+    """\b(?:thank you for your payment|(?:card|visa|mastercard|amex) payment|payment\b[^\r\n]*\b(?:to|for)\s+(?:(?!(?:from|using|with|by|on|was|is)\b)[\w-]+\s+){0,4}(?:card|visa|mastercard|amex))\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val counterparty = Regex(
+    """\b(from|to)\s+(?!(?:your|my|the|an?|account|card|visa|mastercard|amex|chequing|checking|savings|credit)\b)([^\r\n$]+?)(?=\s+(?:on|using|with|to|from|for|of|has|have|was|is|and|in|made)\b|[.!?,:](?:\s|$)|\s*$)""",
+    RegexOption.IGNORE_CASE,
+)
+
+/** The label, direction and movement of a transfer or payment, or null. */
+private fun parseMovement(text: String): Triple<String, String, String>? {
+    if (notMovedYet.containsMatchIn(text)) return null
+    val incoming = movedIn.containsMatchIn(text)
+    if (!incoming && !movedOut.containsMatchIn(text)) return null
+    val match = counterparty.find(text)
+    val party = match?.groupValues?.get(2)?.trim()
+    val word = match?.groupValues?.get(1)?.lowercase()
+    // Who it went to or came from outranks the verb: a sent e-transfer is also
+    // "deposited" once the other person accepts it.
+    val kind = when (word) {
+        "from" -> "inflow"
+        "to" -> "expense"
+        else -> if (incoming) "inflow" else "expense"
+    }
+    fun label(name: String) = if (party == null) name else "$name $word $party"
+    return when {
+        eTransfer.containsMatchIn(text) -> Triple(label("E-transfer"), kind, "other")
+        cardPayment.containsMatchIn(text) -> 
+            Triple("Card payment", if (incoming) "inflow" else "expense", "card")
+        Regex("""\btransfer(?:red)?\b""", RegexOption.IGNORE_CASE).containsMatchIn(text) ->
+            Triple(label("Transfer"), kind, if (party == null) "own" else "other")
+        else -> Triple(label("Payment"), kind, "other")
+    }
+}
+
 internal fun parseBankAlert(title: String, body: String, source: String? = null): ParsedBankAlert? {
     val text = if (body.startsWith(title, ignoreCase = true)) body else "$title\n$body"
     if (text.length > 1000 || unrelated.containsMatchIn(text)) return null
     val wallet = source == GOOGLE_WALLET_PACKAGE
-    if ((if (wallet) walletExclusion else transferOrPayment).containsMatchIn(text)) return null
-    val event = activity.find(text)?.value?.lowercase()
+    if (wallet && walletExclusion.containsMatchIn(text)) return null
+    val movement = if (!wallet && transferOrPayment.containsMatchIn(text))
+        parseMovement(text) ?: return null else null
+    val event = if (movement != null) "" else activity.find(text)?.value?.lowercase()
         ?: if (wallet && walletPurchase.containsMatchIn(text)) "purchase" else return null
     val value = money.findAll(text).singleOrNull() ?: return null
     val amount = (value.groups[2]?.value ?: value.groups[4]?.value ?: return null)
@@ -105,5 +157,11 @@ internal fun parseBankAlert(title: String, body: String, source: String? = null)
     val date = if (unposted.containsMatchIn(text)) null else
         postedDate.findAll(text).map { it.groupValues[1] }.distinct().singleOrNull()
             ?.let(::parsePostedDate)
+    if (movement != null) {
+        val (label, direction, type) = movement
+        return ParsedBankAlert(
+            amount, suffix ?: prefix, label.take(80), direction, account, date, type,
+        )
+    }
     return ParsedBankAlert(amount, suffix ?: prefix, name?.take(80) ?: label, kind, account, date)
 }

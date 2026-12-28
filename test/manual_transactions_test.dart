@@ -11,7 +11,7 @@ String account(BudgetDb db, String name, {bool card = false}) =>
     db.addManualAccount(
       name: name,
       currency: 'CAD',
-      isCard: card,
+      type: card ? AccountType.card : null,
       color: 0xff13b886,
       icon: card ? 'card' : 'cash',
       balance: 0,

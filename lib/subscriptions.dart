@@ -1,4 +1,4 @@
-import 'learning.dart' show merchantKey;
+import 'learning.dart' show merchantKey, namesMerchant;
 import 'planned.dart';
 import 'wallet_models.dart';
 
@@ -21,7 +21,7 @@ String subscriptionKey(String account, String name) =>
   _ => null,
 };
 
-/// Planned payments for subscription charges ([charges]: posted bank
+/// Planned payments for subscription charges ([charges]: posted
 /// expenses with the subscriptions category they are classified under),
 /// one per merchant and account
 /// whose key is not in [known]. A merchant needs two charges to show its
@@ -35,7 +35,7 @@ List<({String key, PlannedPayment payment})> findSubscriptions(
   final categories = <String, String>{};
   for (final (entry, category) in charges) {
     final key = subscriptionKey(entry.account.key, entry.name);
-    if (known.contains(key) || merchantKey(entry.name).isEmpty) continue;
+    if (known.contains(key) || !namesMerchant(entry.name)) continue;
     groups.putIfAbsent(key, () => []).add(entry);
     categories[key] = category;
   }

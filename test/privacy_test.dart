@@ -15,8 +15,7 @@ void main() {
     final cash = db.addManualAccount(
       name: 'Cash',
       currency: 'CAD',
-      isCard: false,
-      chequing: true,
+      type: AccountType.chequing,
       color: 0xff13b886,
       icon: 'cash',
       balance: 123456,

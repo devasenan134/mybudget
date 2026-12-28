@@ -27,7 +27,7 @@ Each phase below ships as its own Android release.
 | Colored account cards with income and expenses this month; account detail screen | Done: every account picks its color and icon; a card opens its transactions | 2 |
 | + button: add income, expense or transfer, with amount keypad, title suggestions, description, date and time, duplicate, delete | Done in 0.7.0 for expense, income, transfer and balance adjustment, with date and delete. Still to do: keypad, title suggestions, time of day, duplicate. Manual transactions go on manual accounts only (see decision 2) | 2 |
 | Tags on transactions | Done in 0.7.0: several per transaction, filter on Transactions, managed in Settings | 2 |
-| Planned payments, one-time and recurring, with Upcoming/Overdue on Overview and Pay, Skip, Skip all | Done. Pay on an archived account marks the date paid. Use a local account for new activity | 3 |
+| Planned payments, one-time and recurring, with Upcoming/Overdue on Overview and Pay, Skip, Skip all | Done. Pay adds the transaction, and starts tracking an archived account first | 3 |
 | Balance screen: current balance and balance after planned payments | Done as the top card of Settings › Planned payments, through the next 30 days | 3 |
 | Budgets: category, multi-category or total; spent-versus-limit bar; remaining total | Done. Monthly only, one currency each | 4 |
 | Search | Done on the Transactions tab, across all periods and currencies | 5 |

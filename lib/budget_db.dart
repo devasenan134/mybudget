@@ -373,8 +373,7 @@ class BudgetDb {
   String addManualAccount({
     required String name,
     required String currency,
-    required bool isCard,
-    bool? chequing,
+    AccountType? type,
     required int color,
     required String icon,
     required int balance,
@@ -385,15 +384,7 @@ class BudgetDb {
       database.execute(
         'insert into accounts(key, manual, name, currency, type, color, icon, '
         'created) values (?, 1, ?, ?, ?, ?, ?, ?)',
-        [
-          key,
-          name,
-          currency,
-          accountType(isCard, chequing),
-          color,
-          icon,
-          _date(today),
-        ],
+        [key, name, currency, type?.name, color, icon, _date(today)],
       );
       if (balance != 0) {
         addTransaction(
@@ -433,7 +424,7 @@ class BudgetDb {
           account.key,
           account.name,
           account.currency,
-          accountType(account.isCard, account.chequing),
+          account.type.name,
           account.color?.toARGB32(),
           icon,
           _date(today),
@@ -455,14 +446,13 @@ class BudgetDb {
   void updateManualAccount(
     String key, {
     required String name,
-    required bool isCard,
-    bool? chequing,
+    AccountType? type,
     required int color,
     required String icon,
   }) => database.execute(
     'update accounts set name = ?, type = ?, color = ?, icon = ? '
     'where key = ? and manual = 1',
-    [name, accountType(isCard, chequing), color, icon, key],
+    [name, type?.name, color, icon, key],
   );
 
   /// Deletes a manual account and its transactions. Their manual partners
@@ -933,8 +923,7 @@ class BudgetDb {
         balances[key] ?? 0,
         accountIcons[row['icon']] ?? Icons.account_balance_wallet_outlined,
         manualId: key,
-        isCard: row['type'] == 'card',
-        chequing: chequingOverride(row['type']),
+        type: AccountType.parse(row['type']),
         color: row['color'] == null ? null : Color(row['color'] as int),
       );
     }

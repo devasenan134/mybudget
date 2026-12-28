@@ -99,7 +99,7 @@ void main() {
     db.addManualAccount(
       name: 'My Visa',
       currency: 'CAD',
-      isCard: true,
+      type: AccountType.card,
       color: 0xff009977,
       icon: 'card',
       balance: 0,
@@ -159,7 +159,7 @@ void main() {
       String add(String name, bool card) => db.addManualAccount(
         name: name,
         currency: 'CAD',
-        isCard: card,
+        type: card ? AccountType.card : null,
         color: 0xff009977,
         icon: card ? 'card' : 'bank',
         balance: 0,
@@ -285,7 +285,7 @@ void main() {
     final account = db.addManualAccount(
       name: 'My Visa',
       currency: 'CAD',
-      isCard: true,
+      type: AccountType.card,
       color: 0xff009977,
       icon: 'card',
       balance: 0,
