@@ -2,7 +2,7 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
-## Unreleased
+## 2.6.0 (build 5039)
 
 - Amounts in the transaction editor and its splits accept simple math, such as 12.50 × 3 + 2. Buttons for +, −, × and ÷ show below the field, with the result.
 - Card purchase alerts from the CIBC app are recognized, with the merchant and card digits.
