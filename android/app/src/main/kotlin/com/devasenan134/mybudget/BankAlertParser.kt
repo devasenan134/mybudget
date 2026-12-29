@@ -66,13 +66,23 @@ private fun parsePostedDate(value: String): String? {
     }
 }
 
+internal const val CIBC_PACKAGE = "com.cibc.android.mobi"
+// "CIBC … Visa card, 1234 MERCHANT $12.34" says nothing else, not even "purchase".
+private val cibcPurchase = Regex(
+    """^\s*CIBC\b[^\r\n,]*\bcard,\s*([0-9]{4})\s+([^\r\n]+?)\s+\$[0-9,]+\.[0-9]{2}\s*$""",
+    RegexOption.IGNORE_CASE,
+)
 internal const val GOOGLE_WALLET_PACKAGE = "com.google.android.apps.walletnfcrel"
 private val walletPurchase = Regex(
     """\b(?:you paid|paid|contactless payment|tap.to.pay|payment (?:made|successful|complete))\b""",
     RegexOption.IGNORE_CASE,
 )
+// Wallet can put the merchant in the title and "$12.34 with Visa ••1234" below.
+private val walletCard = Regex(
+    """^\s+with\s+[^\r\n]*?[*•·]{2,}\s*([0-9]{4})[ \t]*\.?[ \t]*(?=[\r\n]|$)""", RegexOption.IGNORE_CASE,
+)
 private val walletExclusion = Regex(
-    """\b(?:transfer|e-transfer|card payment|credit card payment|sent money|payment (?:request|reminder))\b""",
+    """\b(?:transfer|e-transfer|card payment|credit card payment|sent money|payment (?:request|reminder)|unsuccessful|not completed|cancel(?:l?ed)?|couldn['’]t|didn['’]t|try again)\b""",
     RegexOption.IGNORE_CASE,
 )
 
@@ -131,9 +141,12 @@ internal fun parseBankAlert(title: String, body: String, source: String? = null)
     if (wallet && walletExclusion.containsMatchIn(text)) return null
     val movement = if (!wallet && transferOrPayment.containsMatchIn(text))
         parseMovement(text) ?: return null else null
-    val event = if (movement != null) "" else activity.find(text)?.value?.lowercase()
-        ?: if (wallet && walletPurchase.containsMatchIn(text)) "purchase" else return null
     val value = money.findAll(text).singleOrNull() ?: return null
+    val paidWith = if (wallet) walletCard.find(text.substring(value.range.last + 1)) else null
+    val cibc = if (source == CIBC_PACKAGE) cibcPurchase.find(body) else null
+    val event = if (movement != null) "" else if (cibc != null) "purchase" else activity.find(text)?.value?.lowercase()
+        ?: if (paidWith != null || wallet && walletPurchase.containsMatchIn(text)) "purchase"
+        else return null
     val amount = (value.groups[2]?.value ?: value.groups[4]?.value ?: return null)
         .replace(",", "")
     if (amount.toBigDecimalOrNull()?.signum() != 1) return null
@@ -152,11 +165,16 @@ internal fun parseBankAlert(title: String, body: String, source: String? = null)
         "withdrawal" -> "expense" to "Withdrawal"
         else -> "expense" to "Card purchase"
     }
-    val name = if (event == "deposit" || event == "withdrawal") null else
+    val name = cibc?.groupValues?.get(2) ?: if (event == "deposit" || event == "withdrawal") null else
         (merchant.find(text.substring(value.range.last + 1))
             ?: merchantBeforeAmount.find(text.substring(0, value.range.first)))
             ?.groupValues?.get(1)?.trim()
-    val account = accountSuffix.findAll(text).map { it.groupValues[1] }.distinct().singleOrNull()
+            ?: title.trim().takeIf {
+                paidWith != null && it.isNotEmpty() && it.lowercase() !in setOf("google wallet", "google pay") &&
+                    listOf(money, activity, walletPurchase).none { word -> word.containsMatchIn(it) }
+            }
+    val account = (cibc ?: paidWith)?.groupValues?.get(1)
+        ?: accountSuffix.findAll(text).map { it.groupValues[1] }.distinct().singleOrNull()
     val date = if (unposted.containsMatchIn(text)) null else
         postedDate.findAll(text).map { it.groupValues[1] }.distinct().singleOrNull()
             ?.let(::parsePostedDate)

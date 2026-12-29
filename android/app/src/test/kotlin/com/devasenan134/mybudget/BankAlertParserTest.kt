@@ -87,6 +87,53 @@ class BankAlertParserTest {
         assertNull(parseBankAlert("Credit card payment", "You paid $12.34.", GOOGLE_WALLET_PACKAGE))
     }
 
+    /** The layout of a real alert from 2026-12-28, with the details changed. */
+    @Test
+    fun readsCibcCardPurchases() {
+        val title = "Custom app notification"
+        val body = "CIBC Dividend Platinum Visa card, 1234 DOORDASHFIXTURE $23.45"
+        assertEquals(
+            ParsedBankAlert("23.45", null, "DOORDASHFIXTURE", "expense", "1234"),
+            parseBankAlert(title, body, CIBC_PACKAGE),
+        )
+        assertEquals(
+            ParsedBankAlert("1023.45", null, "BOTTLE DEPOSIT 12", "expense", "1234"),
+            parseBankAlert(
+                title, "CIBC Visa card, 1234 BOTTLE DEPOSIT 12 $1,023.45", CIBC_PACKAGE),
+        )
+        assertNull(parseBankAlert(title, body, "com.bank.example"))
+        assertNull(parseBankAlert(title, "$body was declined", CIBC_PACKAGE))
+        assertNull(parseBankAlert(
+            title, "CIBC Visa card, 1234 FIXTURE -$23.45", CIBC_PACKAGE))
+        assertNull(parseBankAlert("Currently signed in", "CIBC Mobile Banking", CIBC_PACKAGE))
+    }
+
+    /** This layout is assumed, not copied from a real alert. */
+    @Test
+    fun readsWalletPurchasesTitledWithTheMerchant() {
+        for (card in listOf("Visa ••1234", "CIBC Visa Infinite •••• 1234")) {
+            assertEquals(
+                ParsedBankAlert("23.45", "CAD", "DoorDash", "expense", "1234"),
+                parseBankAlert("DoorDash", "CA$23.45 with $card", GOOGLE_WALLET_PACKAGE),
+            )
+        }
+        assertEquals(
+            "Card purchase",
+            parseBankAlert("Payment successful", "$23.45 with Visa ••1234", GOOGLE_WALLET_PACKAGE)
+                ?.description,
+        )
+        assertNull(parseBankAlert("DoorDash", "$23.45 with Visa ••1234", "com.bank.example"))
+        assertNull(parseBankAlert("DoorDash", "Save $5.00 with Wallet", GOOGLE_WALLET_PACKAGE))
+        for ((title, body) in listOf(
+            "DoorDash" to "$23.45 with Visa ••1234 was declined",
+            "DoorDash" to "$23.45 with Visa ••1234 didn't go through",
+            "DoorDash" to "$23.45 with Visa ••1234\nPayment didn’t go through",
+            "Payment unsuccessful" to "$23.45 with Visa ••1234",
+        )) {
+            assertNull(body, parseBankAlert(title, body, GOOGLE_WALLET_PACKAGE))
+        }
+    }
+
     @Test
     fun readsTransfersAndPaymentsForReview() {
         fun read(body: String) = parseBankAlert("Account alert", body)

@@ -163,8 +163,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Amount'),
-      '12.50',
+      '6.25',
     );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Multiply'));
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '6.25×2',
+        selection: TextSelection.collapsed(offset: 6),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('= '), findsOneWidget);
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Description'),
       'Farmers market',

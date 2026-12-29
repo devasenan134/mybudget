@@ -73,7 +73,10 @@ void main() {
     await tester.enterText(field('Amount'), '0');
     await tap(tester, find.text('Save transaction'));
     expect(find.text('Enter a description and amount.'), findsOneWidget);
-    await tester.enterText(field('Amount'), '60');
+    await tester.enterText(field('Amount'), '20*');
+    await tap(tester, find.text('Save transaction'));
+    expect(find.text('Enter a description and amount.'), findsOneWidget);
+    await tester.enterText(field('Amount'), '20*3');
     await tap(tester, find.text('Save transaction'));
     expect(state.monthReport.spending, 6000);
 

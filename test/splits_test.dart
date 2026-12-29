@@ -79,6 +79,10 @@ void main() {
     expect(readSplits([SplitDraft('A', '9.99')], 1000, 'CAD').splits, [
       (category: 'A', cents: 999),
     ]);
+    expect(
+      readSplits([SplitDraft('A', '9.99/3')], 1000, 'CAD').splits.single.cents,
+      333,
+    );
     expect(problem([]), isNull);
     expect(problem([SplitDraft(null, '1')]), isNotNull);
     expect(problem([SplitDraft('A', '')]), isNotNull);

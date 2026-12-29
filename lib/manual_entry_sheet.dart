@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'account_settings_page.dart' show isCurrencyCode;
+import 'amount_field.dart';
 import 'bank_data.dart';
 import 'ivy_style.dart';
 import 'learning.dart';
@@ -257,20 +258,16 @@ Future<ManualEdit?> showManualEntrySheet(
                 }),
               ),
               const SizedBox(height: 16),
-              TextFormField(
+              AmountField(
+                label: 'Amount',
                 initialValue: amountText,
+                currency: byKey(account).currency,
                 autofocus: source == null && alert == null,
-                keyboardType: TextInputType.numberWithOptions(
-                  decimal: true,
-                  signed: kind == Kind.adjustment,
-                ),
-                decoration: InputDecoration(
-                  labelText: 'Amount',
-                  helperText: kind == Kind.adjustment
-                      ? 'Use a minus sign to lower the balance. Not counted '
-                            'as income or spending.'
-                      : alert?.currency,
-                ),
+                signed: kind == Kind.adjustment,
+                helperText: kind == Kind.adjustment
+                    ? 'Use a minus sign to lower the balance. Not counted '
+                          'as income or spending.'
+                    : alert?.currency,
                 onChanged: (value) => update(() => amountText = value),
               ),
               const SizedBox(height: 12),
@@ -404,18 +401,9 @@ Future<ManualEdit?> showManualEntrySheet(
                 ),
                 onPressed: () {
                   final currency = byKey(account).currency;
-                  final cleaned = amountText.replaceAll(
-                    RegExp(r'[^0-9.\-]'),
-                    '',
-                  );
-                  int? cents;
-                  if (isCurrencyCode(currency) && cleaned.isNotEmpty) {
-                    try {
-                      cents = minorUnits(cleaned, currency);
-                    } on FormatException {
-                      cents = null;
-                    }
-                  }
+                  final cents = isCurrencyCode(currency)
+                      ? typedAmount(amountText, currency)
+                      : null;
                   final parts = kind == Kind.expense || kind == Kind.refund
                       ? readSplits(drafts, cents ?? 0, currency)
                       : (splits: const <CategorySplit>[], problem: null);

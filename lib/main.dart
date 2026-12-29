@@ -23,6 +23,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'account_settings_page.dart';
 import 'app_lock.dart';
 import 'accounts_page.dart';
+import 'amount_field.dart';
 import 'android_extras.dart';
 import 'app_updates.dart';
 import 'appearance.dart';
@@ -5353,16 +5354,12 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                     onChanged: (value) => name = value.trim(),
                   ),
                   const SizedBox(height: 8),
-                  TextFormField(
+                  AmountField(
                     key: ValueKey('amount-$resets'),
+                    label: 'Amount',
                     initialValue: amountText,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Amount',
-                      suffixText: currency,
-                    ),
+                    currency: currency,
+                    suffixText: currency,
                     onChanged: (value) => update(() => amountText = value),
                   ),
                   ListTile(

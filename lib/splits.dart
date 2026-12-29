@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'accounts_page.dart' show formatMoney;
+import 'amount_field.dart';
 import 'bank_data.dart';
 import 'wallet_models.dart';
 
@@ -22,15 +23,6 @@ List<SplitDraft> splitDrafts(List<CategorySplit> splits, String currency) {
         (split.cents / math.pow(10, digits)).toStringAsFixed(digits),
       ),
   ];
-}
-
-/// A typed amount in minor units, or null when it isn't one.
-int? typedAmount(String text, String currency) {
-  try {
-    return minorUnits(text.replaceAll(RegExp(r'[^0-9.\-]'), ''), currency);
-  } on FormatException {
-    return null;
-  }
 }
 
 /// The splits typed in [drafts] of a transaction of [total], or what is wrong
@@ -123,14 +115,10 @@ class SplitEditor extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   flex: 2,
-                  child: TextFormField(
+                  child: AmountField(
+                    label: 'Split amount',
                     initialValue: draft.text,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Split amount',
-                    ),
+                    currency: currency,
                     onChanged: (value) {
                       draft.text = value;
                       onChanged();

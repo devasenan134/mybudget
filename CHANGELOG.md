@@ -2,6 +2,12 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## Unreleased
+
+- Amounts in the transaction editor and its splits accept simple math, such as 12.50 × 3 + 2. Buttons for +, −, × and ÷ show below the field, with the result.
+- Card purchase alerts from the CIBC app are recognized, with the merchant and card digits.
+- Google Wallet alerts that show the merchant as the title and only an amount and card below it are recognized.
+
 ## 2.5.0 (build 5038)
 
 - **Liquid Glass** is redesigned. The tab bar, month bar and + button float over the page, and cards behind them are solid, so amounts stay easy to read. The background is one light tint of your accent colour instead of three colours.
