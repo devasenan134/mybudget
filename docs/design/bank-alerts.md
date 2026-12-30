@@ -4,11 +4,13 @@ Margin captures new notifications through an Android notification listener. It p
 
 ## Capture and review
 
-The on-device parser recognizes explicit card purchases, withdrawals, deposits and refunds in English when the text contains one unambiguous monetary amount. It also recognizes some purchase wording specific to Google Wallet, including the merchant as the title above an amount and card, such as `$12.34 with Visa ••1234`. That layout is assumed and hasn't been checked against a real alert. CIBC's app words a card purchase as `CIBC … Visa card, 1234 MERCHANT $12.34`, with no word for what happened, so that layout is accepted from the CIBC app only and read as a purchase. How CIBC words a refund isn't known. The inbox keeps the source, amount, timestamp, transaction type and short description, with the card or account suffix and posting date when available. Generic notices, declines, security alerts, and alerts with multiple amounts are skipped. Dollar amounts without an explicit currency use the currency of the account selected during review.
+The on-device parser recognizes explicit card purchases, withdrawals, deposits and refunds in English when the text contains one unambiguous monetary amount. It also recognizes some purchase wording specific to Google Wallet, including the merchant as the title above an amount and card, such as `$12.34 with Visa ••1234`. That layout is assumed and hasn't been checked against a real alert. CIBC's app words a card purchase as `CIBC … Visa card, 1234 MERCHANT $12.34`, with no word for what happened, so that layout is accepted from the CIBC app only and read as a purchase. How CIBC words a refund isn't known. The inbox keeps the source, amount, timestamp, transaction type and short description, with the card or account suffix and posting date when available. Generic notices, declines, security alerts and advertising are skipped.
+
+An alert that has an amount but no wording the parser knows becomes a guess: the first amount that isn't a balance or limit, with the merchant when the text names one. A guess is marked **Check the details** and always waits for review, even when an auto-add rule matches its digits. The inbox keeps each waiting alert's text, shown during review, and deletes it when the alert is saved or dismissed. If an alert is read wrongly, that text is what the parser needs as a new test case. Dollar amounts without an explicit currency use the currency of the account selected during review.
 
 Transfers, e-transfers, bill payments and card payments are recognized when the text says the money moved. Requests, reminders, and scheduled, pending or cancelled payments are skipped. These alerts always wait for review because banks word them in many ways. A card payment or a transfer between accounts opens as a Transfer with the likely accounts chosen. An e-transfer or bill opens as a Deposit or Expense. Saving a transfer records both accounts, so dismiss the second bank's alert. Margin asks before saving a reviewed alert that is a possible duplicate (see below).
 
-The queue holds the 500 newest drafts. Reposts with the same Android notification identity and event timestamp are ignored. A bank that sends the same purchase by app notification and text can produce two drafts. Enable one delivery channel per account or dismiss the second draft during review.
+The queue holds the 500 newest drafts. Reposts with the same Android notification identity and event timestamp are ignored. A bank that sends the same purchase by app notification and text can produce two drafts when neither is linked by a rule. Enable one delivery channel per account or dismiss the second draft during review.
 
 Drafts awaiting review have no effect on balances or reports. Reviewers choose an account and verify the posted details, including the date. Deposits remain unclassified inflows until identified as income. Saving creates a ledger entry, and Margin writes the entry and its acceptance record together to prevent a retry from saving it twice. The inbox refreshes when Margin opens, resumes, or enters Settings. Check inbox also refreshes it on demand.
 
@@ -18,9 +20,11 @@ A saved alert can be a planned payment. When it is on the same account and withi
 
 ## Automatically save matching alerts
 
-Open **Settings → Bank alerts → Auto-add rules** and link a selected app or bank text sender and the last four digits displayed in its alerts to a tracked account. Keep the rule disabled for that combination if the same suffix is used by more than one account. Margin checks for new alerts when it opens, resumes, enters Settings, or you tap **Check inbox**.
+After you save a reviewed purchase that shows card digits, **Automate** links that source and those digits to the account and includes alerts before posting. Later alerts already waiting are saved too. To set it up by hand, open **Settings → Bank alerts → Auto-add rules** and link a selected app or bank text sender and the last four digits displayed in its alerts to a tracked account. Keep the rule disabled for that combination if the same suffix is used by more than one account. Margin checks for new alerts when it opens, resumes, enters Settings, or you tap **Check inbox**.
 
 Rules use the date when an alert explicitly says the transaction posted and includes its posting date in ISO or English month-day-year format. **Include alerts before posting** lets a rule use the alert date and count the transaction immediately. Banks can change authorization amounts and dates. An unspecified currency uses the linked account currency. Rules apply to notifications received after setup.
+
+The saved name is the one you last gave that merchant, or a tidied form of the bank's text (`tidyMerchant` in `lib/learning.dart`).
 
 Alerts with no exact rule, a conflicting currency, or a hidden or unavailable account stay in **Needs review**. Margin also sends possible duplicates to review.
 
@@ -36,8 +40,11 @@ A match needs the same account, amount and direction within seven days. Each sav
 | The same source | A different merchant | Separate |
 | The same source | Both purchases, or both postings | Separate, such as a daily coffee |
 | The same source | One purchase and one posting | Possible duplicate |
+| Another source | Both purchases, within 10 minutes | Merged: the second alert is dropped |
 | Another source | Both purchases, over 12 hours apart | Separate |
 | Another source | Anything else | Possible duplicate |
+
+Merging needs a rule for the second alert's digits, except for Google Wallet, whose digits can differ from the card's. Each saved purchase takes one merged alert per source, so two equal purchases stay two.
 
 A bank that sends two alerts for one purchase without the word "posted" in the second would be counted twice by an auto-add rule. **Settings → Find duplicates** lists such pairs, because it checks every saved pair within seven days, including those this table calls separate. It skips only two merchants named by one source. Bank apps and SMS can report the same purchase, so use one delivery channel per account where possible.
 

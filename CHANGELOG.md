@@ -2,6 +2,15 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
+## Unreleased
+
+- An alert from a selected source that has an amount but unknown wording now waits in **Needs review** with Margin's best guess, instead of being lost. A guess is never saved by itself.
+- Reviewing an alert shows what the notification said. The text stays on the phone and is deleted when you save or dismiss the alert.
+- After you save a purchase alert with card digits, **Automate** saves the next ones from that card without review.
+- Google Wallet and bank alerts for the same purchase within 10 minutes are saved once.
+- Merchant names are tidied, such as DoorDash instead of DOORDASH run together with a restaurant. When you rename one, later alerts from that merchant use your name.
+- CIBC purchases at merchants with names such as “Transfer Cafe” are read as purchases.
+
 ## 2.6.0 (build 5039)
 
 - Amounts in the transaction editor and its splits accept simple math, such as 12.50 × 3 + 2. Buttons for +, −, × and ÷ show below the field, with the result.

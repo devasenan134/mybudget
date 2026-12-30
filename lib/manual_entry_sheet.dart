@@ -86,6 +86,8 @@ Future<ManualEdit?> showManualEntrySheet(
     DateTime date,
     String? currency,
     bool movement,
+    bool certain,
+    String? text,
   })?
   alert,
   Account? initialAccount,
@@ -205,6 +207,20 @@ Future<ManualEdit?> showManualEntrySheet(
                   'Check your bank activity before saving. Confirm the amount, '
                   'account and posting date. Skip a transaction you already recorded.',
                 ),
+                if (!alert.certain) ...[
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Margin doesn’t know this wording, so these details are a '
+                    'guess.',
+                  ),
+                ],
+                if (alert.text case final text?) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'The alert said: $text',
+                    style: TextStyle(color: context.ivy.muted),
+                  ),
+                ],
                 const SizedBox(height: 12),
               ],
               SegmentedButton<Kind>(

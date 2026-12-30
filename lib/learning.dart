@@ -14,9 +14,32 @@ String merchantKey(String description) => description
     .where((token) => token.isNotEmpty && !token.contains(RegExp(r'\d')))
     .join(' ');
 
+/// Card networks run these names together with a restaurant or an order.
+final _knownMerchants = {
+  RegExp(r'^(?:DD\s*\*?\s*)?DOOR\s?DASH', caseSensitive: false): 'DoorDash',
+  RegExp(r'^UBER\W*EATS', caseSensitive: false): 'Uber Eats',
+  RegExp(r'^UBER\W*TRIP', caseSensitive: false): 'Uber',
+  RegExp(r'^SKIP\s?THE\s?DISHES', caseSensitive: false): 'SkipTheDishes',
+  RegExp(r'^(?:AMZN|AMAZON)\W*(?:MKTP|CA\b)', caseSensitive: false): 'Amazon',
+};
+
+/// The merchant in a bank's [description], without the name of the company
+/// that processed the payment. "DOORDASHTHAIPLACE" gives "DoorDash".
+String tidyMerchant(String description) {
+  for (final MapEntry(:key, :value) in _knownMerchants.entries) {
+    if (key.hasMatch(description)) return value;
+  }
+  final name = description.replaceFirst(
+    RegExp(r'^(?:SQ|TST|SP|PAYPAL)\s*\*\s*', caseSensitive: false),
+    '',
+  );
+  return name.isEmpty ? description : name;
+}
+
 /// Descriptions that name no merchant: what an alert or an entry without a
 /// description is called. They say nothing about the next one.
 const _generic = {
+  'bank alert',
   'card payment',
   'card purchase',
   'deposit',

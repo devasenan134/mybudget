@@ -108,6 +108,54 @@ class BankAlertParserTest {
         assertNull(parseBankAlert("Currently signed in", "CIBC Mobile Banking", CIBC_PACKAGE))
     }
 
+    @Test
+    fun cibcMerchantNamesDoNotDecideWhatHappened() {
+        fun read(merchant: String) = parseBankAlert(
+            "Custom app notification", "CIBC Visa card, 1234 $merchant $23.45", CIBC_PACKAGE)
+        for (merchant in listOf("TRANSFER CAFE", "REWARD BOOKS", "LIMITLESS OFFER CO")) {
+            assertEquals(merchant, read(merchant)?.description)
+            assertEquals("expense", read(merchant)?.kind)
+        }
+        for (other in listOf("PAYMENT THANK YOU", "FIXTURE REFUND", "FIXTURE DECLINED")) {
+            assertNull(other, read(other))
+        }
+    }
+
+    @Test
+    fun guessesUnknownWordingForReview() {
+        fun guess(title: String, body: String, source: String? = null): ParsedBankAlert? {
+            assertNull(body, parseBankAlert(title, body, source))
+            return guessBankAlert(title, body, source)
+        }
+        assertEquals(
+            ParsedBankAlert("23.45", null, "Fixture Market", "expense", "1234", certain = false),
+            guess("Alert", "You spent $23.45 at Fixture Market on card ending in 1234. " +
+                "If you don't recognize this, call us."),
+        )
+        assertEquals("80.00", guess("Alert", "Purchase over your $50 limit: $80.00")?.amount)
+        assertEquals("12.34", guess("Alert", "A purchase of $12.34, balance $120.00.")?.amount)
+        assertEquals("CAD", guess("Alert", "Charged CA$5.00")?.currency)
+        assertEquals(
+            ParsedBankAlert("4.50", null, "Bean Bar", "expense", certain = false),
+            guess("Bean Bar", "$4.50 with Everyday Card", GOOGLE_WALLET_PACKAGE),
+        )
+        assertEquals("other", guess("Alert", "Payment $25.00 Fixture Hydro")?.movement)
+        val refund = guess(
+            "Alert", "CIBC Visa card, 1234 FIXTURE REFUND $23.45", CIBC_PACKAGE)
+        assertEquals("refund", refund?.kind)
+        for (body in listOf(
+            "A purchase of $12.34 was declined.",
+            "Your code is 482915 to approve $50.00.",
+            "Your minimum payment of $25.00 is due.",
+            "Sam Lee requested an e-Transfer of $50.00.",
+            "Chequing 5678 balance: $500.00",
+            "Earn $5.00 on your next order.",
+            "Sign in to see the details.",
+        )) {
+            assertNull(body, guess("Alert", body))
+        }
+    }
+
     /** This layout is assumed, not copied from a real alert. */
     @Test
     fun readsWalletPurchasesTitledWithTheMerchant() {

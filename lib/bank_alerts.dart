@@ -21,6 +21,8 @@ class BankAlert {
     this.postedDate,
     this.movement,
     this._posted = false,
+    this.certain = true,
+    this.text,
   });
 
   factory BankAlert.fromJson(Map<String, dynamic> json) => BankAlert(
@@ -34,6 +36,9 @@ class BankAlert {
     movement: json['movement'] as String?,
     posted: json['posted'] == true,
     description: json['description'] as String,
+    // Alerts captured before 2.7.0 have neither.
+    certain: json['certain'] != false,
+    text: json['text'] as String?,
     kind: Kind.values.byName(json['kind'] as String),
   );
 
@@ -51,6 +56,13 @@ class BankAlert {
   /// `card` pays a credit card, `own` moves money between accounts, and
   /// `other` is an e-transfer or a bill. [kind] gives the direction.
   final String? movement;
+
+  /// False when Margin guessed at wording it doesn't know. A guess always
+  /// waits for review.
+  final bool certain;
+
+  /// What the notification said, kept only until it is saved or dismissed.
+  final String? text;
 
   /// Reports that the bank posted it, rather than the purchase itself.
   bool get posted => _posted || postedDate != null;
@@ -101,6 +113,25 @@ bool mayRepeat(
   }
   return alert.posted != receipt['posted'];
 }
+
+/// Whether [alert] is another app's report of the purchase saved from
+/// [receipt], such as Google Wallet and the bank for one tap. Closer in time
+/// than [mayRepeat] asks, because nobody checks this one.
+bool samePurchase(BankAlert alert, Map<String, dynamic> receipt) =>
+    alert.certain &&
+    alert.movement == null &&
+    alert.kind == Kind.expense &&
+    !alert.posted &&
+    receipt['posted'] == false &&
+    receipt['source'] != alert.source &&
+    alert.time
+            .difference(
+              DateTime.fromMillisecondsSinceEpoch(receipt['time'] as int),
+            )
+            .abs() <=
+        const Duration(minutes: 10);
+
+const googleWallet = 'com.google.android.apps.walletnfcrel';
 
 typedef BankAlertStatus = ({
   bool allowed,
@@ -157,7 +188,7 @@ const bankAppNames = {
   'com.rbc.mobile.android': 'RBC Mobile',
   'com.cibc.android.mobi': 'CIBC Mobile Banking',
   'com.bmo.mobile': 'BMO Canada',
-  'com.google.android.apps.walletnfcrel': 'Google Wallet',
+  googleWallet: 'Google Wallet',
 };
 
 Future<({Set<String> apps, String smsSender})?> pickBankAlertSources(
@@ -285,7 +316,8 @@ class BankAlertsCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 const Text(
                   'Android notification access can see other alerts. Margin '
-                  'filters on this phone and saves only recognized transaction details.',
+                  'reads your selected sources on this phone. It keeps the text of an '
+                  'alert with an amount until you save or dismiss it.',
                 ),
                 if (current?.allowed == false) ...[
                   const SizedBox(height: 8),
@@ -357,11 +389,12 @@ class BankAlertsCard extends StatelessWidget {
                 for (final alert in alerts)
                   ListTile(
                     key: ValueKey(alert.id),
-                    title: Text(alert.description),
+                    title: Text(tidyMerchant(alert.description)),
                     subtitle: Text(
                       '${bankAppNames[alert.source] ?? alert.source} · '
                       '${alert.accountSuffix == null ? '' : '••${alert.accountSuffix} · '}'
-                      '${formatWhen(alert.time)}',
+                      '${formatWhen(alert.time)}'
+                      '${alert.certain ? '' : ' · Check the details'}',
                     ),
                     onTap: () => onReview(alert),
                     trailing: IconButton(

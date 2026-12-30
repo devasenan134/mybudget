@@ -55,7 +55,8 @@ class BankAlerts : NotificationListenerService() {
                 ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
             timestamp = notification.`when`.takeIf { it > 0 } ?: posted.postTime
         }
-        val alert = parseBankAlert(title, body, source) ?: return
+        val alert = parseBankAlert(title, body, source)
+            ?: guessBankAlert(title, body, source) ?: return
         val key = if (fromSms) source else posted.key
         synchronized(queueLock) {
             val queue = queue(this)
@@ -79,7 +80,9 @@ class BankAlerts : NotificationListenerService() {
                 .put("accountSuffix", alert.accountSuffix)
                 .put("postedDate", alert.postedDate)
                 .put("posted", alert.posted)
-                .put("movement", alert.movement))
+                .put("movement", alert.movement)
+                .put("certain", alert.certain)
+                .put("text", alertText(title, body).trim()))
             prefs.edit().putString("queue", queue.toString())
                 .putString("seen", seen.toString()).apply()
             if (prefs.getBoolean("notify", false)) notifyWaiting(this, queue.length())

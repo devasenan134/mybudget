@@ -390,6 +390,25 @@ class BudgetDb {
     _setValue('acceptedAlert:$id', jsonEncode({...receipt, 'entry': entry}));
   });
 
+  /// Marks an alert as another report of [entry], which stays as it is.
+  void mergeBankAlert(String id, String source, String entry) => _setValue(
+    'acceptedAlert:$id',
+    jsonEncode({'source': source, 'mergedInto': entry}),
+  );
+
+  /// The sources whose alerts were merged into each [Entry.id].
+  Set<(String entry, String source)> get mergedAlerts => {
+    for (final row in database.select(
+      "select value from kv where key like 'acceptedAlert:%' "
+      "and value like '{%'",
+    ))
+      if (jsonDecode(row['value'] as String) case {
+        'mergedInto': final String entry,
+        'source': final String source,
+      })
+        (entry, source),
+  };
+
   /// Receipts by [Entry.id]. Alerts accepted before 2.0.0 have none.
   Map<String, Map<String, dynamic>> get alertReceipts => {
     for (final row in database.select(

@@ -2109,6 +2109,109 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     return sure ?? false;
   }
 
+  /// What to call the merchant in [alert]: the name the user last gave it, or
+  /// a tidier form of the bank's. Renames follow the bank's own text, so one
+  /// DoorDash restaurant's name doesn't spread to the others.
+  String alertName(BankAlert alert, Iterable<Entry> existing) {
+    final name = tidyMerchant(alert.description);
+    if (!namesMerchant(alert.description)) return name;
+    final receipts = widget.database.alertReceipts;
+    Entry? last;
+    for (final entry in existing) {
+      if (receipts[entry.id]?['name'] case final String original
+          when merchantKey(original) == merchantKey(alert.description) &&
+              entry.name != original &&
+              namesMerchant(entry.name) &&
+              entry.name != entry.category &&
+              (last == null || !entry.date.isBefore(last.date))) {
+        last = entry;
+      }
+    }
+    return last?.name ?? name;
+  }
+
+  /// Drops [alert] when another app already reported the same purchase, on
+  /// [account] or, when that is null, on any shown one.
+  bool mergeAlert(BankAlert alert, List<Entry> existing, {String? account}) {
+    final db = widget.database;
+    final receipts = db.alertReceipts;
+    final merged = db.mergedAlerts;
+    for (final entry in existing) {
+      final receipt = receipts[entry.id];
+      final currency = entry.account.currency;
+      if (receipt != null &&
+          entry.kind == Kind.expense &&
+          (account == null
+              ? !excluded.contains(entry.account.key)
+              : entry.account.key == account) &&
+          (alert.currency == null || alert.currency == currency) &&
+          samePurchase(alert, receipt) &&
+          entry.cents == minorUnits(alert.amount, currency) &&
+          !merged.contains((entry.id, alert.source))) {
+        db.mergeBankAlert(alert.id, alert.source, entry.id);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Offers to save the next alerts like [alert] without review, now that the
+  /// user saved it on [account]. False when there is nothing to offer.
+  bool offerAutoAdd(BankAlert alert, String account) {
+    final suffix = alert.accountSuffix;
+    bool same(BankAlertRule rule) =>
+        rule.source == alert.source && rule.suffix == suffix;
+    if (suffix == null ||
+        !alert.certain ||
+        alert.movement != null ||
+        bankAlertRules.any(
+          (rule) =>
+              same(rule) &&
+              (rule.useAlertDate ||
+                  rule.account != account ||
+                  alert.postedDate != null),
+        )) {
+      return false;
+    }
+    final name = manual.accounts
+        .where((a) => a.key == account)
+        .firstOrNull
+        ?.name;
+    if (name == null) return false;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 10),
+        content: Text(
+          'Save the next ${bankAppNames[alert.source] ?? alert.source} alerts '
+          'for ••$suffix to $name automatically?',
+        ),
+        action: SnackBarAction(
+          label: 'Automate',
+          onPressed: () {
+            if (!mounted) return;
+            bankAlertRules = [
+              ...bankAlertRules.where((rule) => !same(rule)),
+              BankAlertRule(
+                source: alert.source,
+                suffix: suffix,
+                account: account,
+                // Later alerts already waiting are saved too.
+                since: alert.time,
+                useAlertDate: true,
+              ),
+            ];
+            widget.database.setSetting(
+              bankAlertRulesKey,
+              jsonEncode(bankAlertRules),
+            );
+            unawaited(refreshBankAlerts());
+          },
+        ),
+      ),
+    );
+    return true;
+  }
+
   bool autoAddBankAlert(
     BankAlert alert,
     BankAlertStatus current,
@@ -2120,8 +2223,18 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
                 alert.source == 'SMS · ${current.smsSender}'))) {
       return false;
     }
+    if (!alert.certain || alert.movement != null) return false;
+    // Wallet may show a phone-only number, so its alert needn't be linked to
+    // recognize a purchase the bank reported.
+    if (alert.source == googleWallet &&
+        !bankAlertRules.any(
+          (rule) =>
+              rule.source == alert.source && rule.suffix == alert.accountSuffix,
+        )) {
+      return mergeAlert(alert, existing);
+    }
     final matches = bankAlertRules.where((rule) => rule.recognizes(alert));
-    if (matches.length != 1 || alert.movement != null) return false;
+    if (matches.length != 1) return false;
     final rule = matches.single;
     final account = manual.accounts
         .where((a) => a.key == rule.account)
@@ -2140,6 +2253,7 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
     ).isAfter(DateTime(now.year, now.month, now.day))) {
       return false;
     }
+    if (mergeAlert(alert, existing, account: account.key)) return true;
     final cents = minorUnits(alert.amount, account.currency);
     if (cents <= 0 ||
         recorded(
@@ -2154,17 +2268,16 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       return false;
     }
     final db = widget.database;
+    final name = alertName(alert, existing);
     db.acceptBankAlert(alert.id, () {
       final id = db.saveManual(
         account: account.key,
         date: date,
-        name: alert.description,
+        name: name,
         cents: cents,
         kind: alert.kind,
       );
-      existing.add(
-        Entry(id, account, date, alert.description, cents, alert.kind),
-      );
+      existing.add(Entry(id, account, date, name, cents, alert.kind));
       return id;
     }, receipt: alert.receipt);
     return true;
@@ -2180,24 +2293,31 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
       final db = widget.database;
       final entries = [...bank.entries, ...manual.entries];
       final accepted = <String>[];
-      final remaining = <BankAlert>[];
+      var remaining = current.alerts.reversed.toList();
       var added = false;
       var failed = false;
-      for (final alert in current.alerts.reversed) {
-        if (db.hasAcceptedAlert(alert.id)) {
-          accepted.add(alert.id);
-          continue;
-        }
-        try {
-          if (!reviewingAlert && autoAddBankAlert(alert, current, entries)) {
+      // A saved alert can settle one before it, such as Wallet's for a
+      // purchase the bank reports a moment later.
+      for (var again = true; again;) {
+        again = false;
+        final waiting = <BankAlert>[];
+        for (final alert in remaining) {
+          if (db.hasAcceptedAlert(alert.id)) {
             accepted.add(alert.id);
-            added = true;
             continue;
           }
-        } on Exception {
-          failed = true;
+          try {
+            if (!reviewingAlert && autoAddBankAlert(alert, current, entries)) {
+              accepted.add(alert.id);
+              added = again = true;
+              continue;
+            }
+          } on Exception {
+            failed = true;
+          }
+          waiting.add(alert);
         }
-        remaining.add(alert);
+        remaining = waiting;
       }
       setState(() {
         if (added) manual = db.manualData;
@@ -2377,9 +2497,8 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
             senders.where((a) => a.type == AccountType.chequing).firstOrNull ??
             senders.where((a) => a.type != AccountType.other).firstOrNull;
       }
-      final suggested = moving
-          ? null
-          : suggestFor(alert.description, alert.kind);
+      final name = alertName(alert, entries);
+      final suggested = moving ? null : suggestFor(name, alert.kind);
       final result = await showManualEntrySheet(
         context,
         accounts: targets,
@@ -2398,7 +2517,9 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         initialTo: to,
         alert: (
           movement: alert.movement != null,
-          name: alert.description,
+          certain: alert.certain,
+          text: alert.text,
+          name: name,
           amount: alert.amount,
           date: date,
           currency: alert.currency,
@@ -2419,7 +2540,11 @@ class _WalletState extends State<Wallet> with WidgetsBindingObserver {
         entryTags = db.entryTags;
         if (sampleMode) setWorkspace(false);
       });
-      offerRuleFor(id);
+      if (result.kind != Kind.expense ||
+          alert.kind != Kind.expense ||
+          !offerAutoAdd(alert, result.account)) {
+        offerRuleFor(id);
+      }
       await dismissAlert(alert);
     } on Exception {
       if (mounted) {

@@ -16,6 +16,8 @@ internal data class ParsedBankAlert(
     val movement: String? = null,
     /** The alert reports posting, as opposed to the purchase itself. */
     val posted: Boolean = false,
+    /** False for a guess, which the user must check before it is saved. */
+    val certain: Boolean = true,
 )
 
 private val unrelated = Regex(
@@ -69,9 +71,24 @@ private fun parsePostedDate(value: String): String? {
 internal const val CIBC_PACKAGE = "com.cibc.android.mobi"
 // "CIBC … Visa card, 1234 MERCHANT $12.34" says nothing else, not even "purchase".
 private val cibcPurchase = Regex(
-    """^\s*CIBC\b[^\r\n,]*\bcard,\s*([0-9]{4})\s+([^\r\n]+?)\s+\$[0-9,]+\.[0-9]{2}\s*$""",
+    """^\s*CIBC\b[^\r\n,]*\bcard,\s*([0-9]{4})\s+([^\r\n$]+?)\s+\$([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{1,9})(\.[0-9]{2})\s*$""",
     RegexOption.IGNORE_CASE,
 )
+// Words in the merchant's place that may mean it wasn't a purchase.
+private val cibcOther = Regex(
+    """^payment\b|\b(?:thank you|refund(?:ed)?|return(?:ed)?|credit(?:ed)?|declined|reversed|reversal|cancel(?:l?ed)?|pre-?authori[sz](?:ation|ed))\b""",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Read before the general rules, which would trip over words in a merchant's name. */
+private fun parseCibcPurchase(title: String, body: String): ParsedBankAlert? {
+    if (unrelated.containsMatchIn(title) || transferOrPayment.containsMatchIn(title)) return null
+    val (suffix, merchant, whole, cents) = cibcPurchase.find(body)?.destructured ?: return null
+    val amount = whole.replace(",", "") + cents
+    if (cibcOther.containsMatchIn(merchant) || amount.toBigDecimal().signum() != 1) return null
+    return ParsedBankAlert(amount, null, merchant.take(80), "expense", suffix)
+}
+
 internal const val GOOGLE_WALLET_PACKAGE = "com.google.android.apps.walletnfcrel"
 private val walletPurchase = Regex(
     """\b(?:you paid|paid|contactless payment|tap.to.pay|payment (?:made|successful|complete))\b""",
@@ -134,8 +151,14 @@ private fun parseMovement(text: String): Triple<String, String, String>? {
     }
 }
 
+internal fun alertText(title: String, body: String) =
+    if (body.startsWith(title, ignoreCase = true)) body else "$title\n$body"
+
 internal fun parseBankAlert(title: String, body: String, source: String? = null): ParsedBankAlert? {
-    val text = if (body.startsWith(title, ignoreCase = true)) body else "$title\n$body"
+    if (source == CIBC_PACKAGE && cibcPurchase.containsMatchIn(body)) {
+        return parseCibcPurchase(title, body)
+    }
+    val text = alertText(title, body)
     if (text.length > 1000 || unrelated.containsMatchIn(text)) return null
     val wallet = source == GOOGLE_WALLET_PACKAGE
     if (wallet && walletExclusion.containsMatchIn(text)) return null
@@ -143,8 +166,7 @@ internal fun parseBankAlert(title: String, body: String, source: String? = null)
         parseMovement(text) ?: return null else null
     val value = money.findAll(text).singleOrNull() ?: return null
     val paidWith = if (wallet) walletCard.find(text.substring(value.range.last + 1)) else null
-    val cibc = if (source == CIBC_PACKAGE) cibcPurchase.find(body) else null
-    val event = if (movement != null) "" else if (cibc != null) "purchase" else activity.find(text)?.value?.lowercase()
+    val event = if (movement != null) "" else activity.find(text)?.value?.lowercase()
         ?: if (paidWith != null || wallet && walletPurchase.containsMatchIn(text)) "purchase"
         else return null
     val amount = (value.groups[2]?.value ?: value.groups[4]?.value ?: return null)
@@ -165,7 +187,7 @@ internal fun parseBankAlert(title: String, body: String, source: String? = null)
         "withdrawal" -> "expense" to "Withdrawal"
         else -> "expense" to "Card purchase"
     }
-    val name = cibc?.groupValues?.get(2) ?: if (event == "deposit" || event == "withdrawal") null else
+    val name = if (event == "deposit" || event == "withdrawal") null else
         (merchant.find(text.substring(value.range.last + 1))
             ?: merchantBeforeAmount.find(text.substring(0, value.range.first)))
             ?.groupValues?.get(1)?.trim()
@@ -173,7 +195,7 @@ internal fun parseBankAlert(title: String, body: String, source: String? = null)
                 paidWith != null && it.isNotEmpty() && it.lowercase() !in setOf("google wallet", "google pay") &&
                     listOf(money, activity, walletPurchase).none { word -> word.containsMatchIn(it) }
             }
-    val account = (cibc ?: paidWith)?.groupValues?.get(1)
+    val account = paidWith?.groupValues?.get(1)
         ?: accountSuffix.findAll(text).map { it.groupValues[1] }.distinct().singleOrNull()
     val date = if (unposted.containsMatchIn(text)) null else
         postedDate.findAll(text).map { it.groupValues[1] }.distinct().singleOrNull()
@@ -187,5 +209,69 @@ internal fun parseBankAlert(title: String, body: String, source: String? = null)
     }
     return ParsedBankAlert(
         amount, suffix ?: prefix, name?.take(80) ?: label, kind, account, date, posted = posted,
+    )
+}
+
+// What guessBankAlert skips: codes, money that didn't move, and advertising.
+// Unlike [unrelated] it allows words that real purchase alerts also carry, such
+// as "if you don't recognize this" and "over your $50 limit".
+private val notATransaction = Regex(
+    """\b(?:declined|failed|reversed|pre-?authori[sz](?:ation|ed)|on hold|suspicious|fraud|verify|verification|passcode|password|security code|code|one[- ]time|otp|low balance|payment due|due|statement|reward|offer|bonus|cash ?back|earn|save up to|promo(?:tion)?|unsuccessful|not completed|couldn['’]t|didn['’]t|try again|did you|do you recognize|cancel(?:l?ed)?)\b|\bsave \$|% off\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val anyMoney = Regex(
+    """(?<![\w.,])(?:(CA|US|C)?\$|(CAD|USD|EUR|GBP)\b\s*\$?|(€|£))\s*(\d{1,3}(?:,\d{3})+(?:\.\d{2})?|\d{1,9}(?:\.\d{2})?)(?!\d|[.,]\d)(?:\s*(CAD|USD|EUR|GBP)\b)?""",
+    RegexOption.IGNORE_CASE,
+)
+// "Limit: $50" isn't the amount, but the $80 in "over your $50 limit: $80" is.
+private val notTheAmount = Regex(
+    """(?<!\$[\d,.]{1,12}\s)\b(?:balance|limit|threshold|available|over|above|more than)\b[^$\d.!?\r\n]*$""",
+    RegexOption.IGNORE_CASE,
+)
+private val moneyIn = Regex("""\b(?:refund(?:ed)?|received|deposit(?:ed)?|credited|sent you)\b""", RegexOption.IGNORE_CASE)
+
+/**
+ * A draft for an alert parseBankAlert can't read, so it waits for review
+ * instead of being lost. Null when nothing says how much, or it isn't money
+ * that moved.
+ */
+internal fun guessBankAlert(title: String, body: String, source: String? = null): ParsedBankAlert? {
+    val text = alertText(title, body)
+    if (text.length > 1000 || notATransaction.containsMatchIn(text)) return null
+    val wallet = source == GOOGLE_WALLET_PACKAGE
+    if (wallet && walletExclusion.containsMatchIn(text)) return null
+    val moves = transferOrPayment.containsMatchIn(text)
+    if (moves && notMovedYet.containsMatchIn(text)) return null
+    val value = anyMoney.findAll(text)
+        .firstOrNull { !notTheAmount.containsMatchIn(text.substring(0, it.range.first)) } ?: return null
+    val amount = value.groupValues[4].replace(",", "")
+    if (amount.toBigDecimal().signum() != 1) return null
+    val sign = value.groupValues[1].uppercase()
+    val currency = when {
+        value.groupValues[5].isNotEmpty() -> value.groupValues[5].uppercase()
+        value.groupValues[2].isNotEmpty() -> value.groupValues[2].uppercase()
+        value.groupValues[3] == "€" -> "EUR"
+        value.groupValues[3] == "£" -> "GBP"
+        sign == "US" -> "USD"
+        sign.isNotEmpty() -> "CAD"
+        else -> null
+    }
+    val name = merchant.find(text.substring(value.range.last + 1))?.groupValues?.get(1)?.trim()
+        ?: merchantBeforeAmount.find(text.substring(0, value.range.first))?.groupValues?.get(1)?.trim()
+        ?: title.trim().takeIf {
+            wallet && it.isNotEmpty() && it.lowercase() !in setOf("google wallet", "google pay") &&
+                !anyMoney.containsMatchIn(it)
+        }
+    val incoming = moneyIn.find(text)?.value?.lowercase()
+    return ParsedBankAlert(
+        amount, currency, name?.take(80) ?: "Bank alert",
+        when {
+            incoming == null -> "expense"
+            incoming.startsWith("refund") && !moves -> "refund"
+            else -> "inflow"
+        },
+        accountSuffix.findAll(text).map { it.groupValues[1] }.distinct().singleOrNull(),
+        movement = if (moves && !wallet) "other" else null,
+        certain = false,
     )
 }
