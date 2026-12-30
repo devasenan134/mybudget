@@ -2,7 +2,7 @@
 
 Android releases are published on GitHub with a signed ARM64 APK. The app checks for them on start. See [Android releases](docs/releases.md) for how they are built.
 
-## Unreleased
+## 2.7.0 (build 5040)
 
 - An alert from a selected source that has an amount but unknown wording now waits in **Needs review** with Margin's best guess, instead of being lost. A guess is never saved by itself.
 - Reviewing an alert shows what the notification said. The text stays on the phone and is deleted when you save or dismiss the alert.
